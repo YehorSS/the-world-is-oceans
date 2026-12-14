@@ -16,18 +16,6 @@ class Furniture extends Block {
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) { builder.add(FACING); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        if (this == Fleet.rudder) {
-            Direction face = ctx.getClickedFace();
-            if (face.getAxis().isHorizontal()) return defaultBlockState().setValue(FACING, face.getOpposite());
-            // Placed above/below another rudder or hull: snap toward adjacent solid/rudder block if present
-            var level = ctx.getLevel();
-            var pos = ctx.getClickedPos();
-            for (Direction d : Direction.Plane.HORIZONTAL) {
-                var nb = level.getBlockState(pos.relative(d));
-                if (nb.isSolidRender() || nb.is(Fleet.rudder)) return defaultBlockState().setValue(FACING, d);
-            }
-            return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection());
-        }
         return defaultBlockState().setValue(FACING,ctx.getHorizontalDirection().getOpposite());
     }
     @Override protected BlockState rotate(BlockState state,Rotation rotation) {
@@ -125,5 +113,63 @@ final class Rail extends Furniture {
         if (e) shape = Shapes.or(shape, box(8, 0, 5.3, 16, 15, 10.7));
         if (w) shape = Shapes.or(shape, box(0, 0, 5.3, 8, 15, 10.7));
         return shape;
+    }
+}
+
+final class Rudder extends Furniture implements SimpleWaterloggedBlock {
+    static final net.minecraft.world.level.block.state.properties.BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
+
+    Rudder(Properties p) {
+        super(p);
+        registerDefaultState(defaultBlockState().setValue(WATERLOGGED, false));
+    }
+
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(WATERLOGGED);
+    }
+
+    @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        var level = ctx.getLevel();
+        var pos = ctx.getClickedPos();
+        boolean wet = level.getFluidState(pos).is(net.minecraft.world.level.material.Fluids.WATER);
+        Direction face = ctx.getClickedFace();
+        Direction facing = null;
+        if (face.getAxis().isHorizontal()) {
+            facing = face.getOpposite();
+        } else {
+            // Stacking above/below another rudder inherits its hull attachment direction first
+            var below = level.getBlockState(pos.below());
+            var above = level.getBlockState(pos.above());
+            if (below.is(Fleet.rudder)) facing = below.getValue(FACING);
+            else if (above.is(Fleet.rudder)) facing = above.getValue(FACING);
+            else {
+                for (Direction d : Direction.Plane.HORIZONTAL) {
+                    if (level.getBlockState(pos.relative(d)).isSolidRender()) { facing = d; break; }
+                }
+            }
+        }
+        if (facing == null) facing = ctx.getHorizontalDirection();
+        return defaultBlockState().setValue(FACING, facing).setValue(WATERLOGGED, wet);
+    }
+
+    @Override protected net.minecraft.world.level.material.FluidState getFluidState(BlockState state) {
+        return state.getValue(WATERLOGGED) ? net.minecraft.world.level.material.Fluids.WATER.getSource(false) : super.getFluidState(state);
+    }
+
+    @Override protected BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader level,
+            net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction dir, BlockPos otherPos,
+            BlockState neighbor, net.minecraft.util.RandomSource random) {
+        if (state.getValue(WATERLOGGED)) {
+            ticks.scheduleTick(pos, net.minecraft.world.level.material.Fluids.WATER,
+                net.minecraft.world.level.material.Fluids.WATER.getTickDelay(level));
+        }
+        return super.updateShape(state, level, ticks, pos, dir, otherPos, neighbor, random);
+    }
+
+    @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        return state.getValue(FACING).getAxis() == Direction.Axis.Z
+            ? box(5.5, 0, 0, 10.5, 16, 16)
+            : box(0, 0, 5.5, 16, 16, 10.5);
     }
 }

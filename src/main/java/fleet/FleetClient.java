@@ -337,10 +337,14 @@ public class FleetClient implements ClientModInitializer {
             }
             for (var block : state.rudders) {
                 var p = block.randomSeedPos;
+                var facing = block.blockState.getValue(Furniture.FACING);
+                // Pivot around the rudder pintle flush against the sternpost rather than block center
+                double px = facing.getStepX() * 0.33;
+                double pz = facing.getStepZ() * 0.33;
                 poses.pushPose();
-                poses.translate(p.getX(), p.getY(), p.getZ());
+                poses.translate(p.getX() + px, p.getY(), p.getZ() + pz);
                 poses.mulPose(Axis.YP.rotationDegrees(state.rudderAngle));
-                poses.translate(-0.5, 0, -0.5);
+                poses.translate(-0.5 - px, 0, -0.5 - pz);
                 output.submitMovingBlock(poses, block);
                 poses.popPose();
             }

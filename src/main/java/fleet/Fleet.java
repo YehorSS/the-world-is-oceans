@@ -70,7 +70,7 @@ public class Fleet implements ModInitializer {
         harborSign=block("harbor_sign",props -> new Furniture(props.noCollision()));
         bollard=block("bollard",Furniture::new);
         anchor=block("anchor",Furniture::new);
-        rudder=block("rudder",Furniture::new);
+        rudder=block("rudder",Rudder::new);
         cannon=block("cannon",props -> new Cannon(props.strength(3.0f).sound(SoundType.METAL)));
         cannonball = item("cannonball", props -> new Item(props.stacksTo(16)));
         leadShot = item("lead_shot", props -> new Item(props.stacksTo(64)));

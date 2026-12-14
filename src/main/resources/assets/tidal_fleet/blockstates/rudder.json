@@ -1,20 +1,8 @@
 {
-  "variants": {
-    "facing=north": {
-      "model": "tidal_fleet:block/rudder",
-      "y": 0
-    },
-    "facing=east": {
-      "model": "tidal_fleet:block/rudder",
-      "y": 90
-    },
-    "facing=south": {
-      "model": "tidal_fleet:block/rudder",
-      "y": 180
-    },
-    "facing=west": {
-      "model": "tidal_fleet:block/rudder",
-      "y": 270
-    }
-  }
+  "multipart": [
+    { "when": { "facing": "north" }, "apply": { "model": "tidal_fleet:block/rudder", "y": 0 } },
+    { "when": { "facing": "east"  }, "apply": { "model": "tidal_fleet:block/rudder", "y": 90 } },
+    { "when": { "facing": "south" }, "apply": { "model": "tidal_fleet:block/rudder", "y": 180 } },
+    { "when": { "facing": "west"  }, "apply": { "model": "tidal_fleet:block/rudder", "y": 270 } }
+  ]
 }
