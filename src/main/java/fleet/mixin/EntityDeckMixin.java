@@ -13,12 +13,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class EntityDeckMixin {
     @Inject(method = "collide", at = @At("HEAD"))
     private void fleetLocalDeckStart(Vec3 movement, CallbackInfoReturnable<Vec3> cir) {
-        DeckPhysics.SUPPRESS_AABB.set(Boolean.TRUE);
+        DeckPhysics.pushSuppress();
     }
 
     @Inject(method = "collide", at = @At("RETURN"), cancellable = true)
     private void fleetLocalDeckCollide(Vec3 movement, CallbackInfoReturnable<Vec3> cir) {
-        DeckPhysics.SUPPRESS_AABB.set(Boolean.FALSE);
+        DeckPhysics.popSuppress();
         Vec3 terrainSafe = cir.getReturnValue();
         Vec3 deckSafe = DeckPhysics.collide((Entity) (Object) this, terrainSafe);
         if (deckSafe != terrainSafe) cir.setReturnValue(deckSafe);

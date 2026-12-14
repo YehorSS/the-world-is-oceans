@@ -675,7 +675,8 @@ public final class Ship extends Entity {
             }
             var lp=before.local(e.position());
             double lf=DeckPhysics.localFloorY(layout,lp.x,lp.y,lp.z,e.getBbWidth()*0.5);
-            if(!Double.isNaN(lf) && e.getDeltaMovement().y<=.16) {
+            boolean airbornePlayer=e instanceof Player && !e.onGround() && !Double.isNaN(lf) && lp.y>lf+0.12;
+            if(!Double.isNaN(lf) && !airbornePlayer && e.getDeltaMovement().y<=.16) {
                 standing.put(e,lf);
                 footing.put(e,tickCount);
             } else if(aboveDeck(e)) standing.put(e,Double.NaN);
@@ -756,7 +757,10 @@ public final class Ship extends Entity {
                     if(level().isClientSide()) e.yRotO+=dYaw;
                 }
                 var vel=e.getDeltaMovement();
-                if(vel.y<0) e.setDeltaMovement(vel.x,0,vel.z);
+                if(e instanceof Player && level().isClientSide()) {
+                    // Keep normal standing gravity (-0.0784) so Entity.move preserves onGround=true while walking
+                    if(vel.y<-0.15) e.setDeltaMovement(vel.x,-0.08,vel.z);
+                } else if(vel.y<0) e.setDeltaMovement(vel.x,0,vel.z);
                 e.resetFallDistance();
                 e.setOnGround(true);
             }

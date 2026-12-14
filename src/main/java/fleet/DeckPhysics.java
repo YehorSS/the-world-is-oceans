@@ -15,7 +15,10 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class DeckPhysics {
     private static final double EPS = 1.0e-5;
-    public static final ThreadLocal<Boolean> SUPPRESS_AABB = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final ThreadLocal<Integer> SUPPRESS_DEPTH = ThreadLocal.withInitial(() -> 0);
+    public static void pushSuppress() { SUPPRESS_DEPTH.set(SUPPRESS_DEPTH.get() + 1); }
+    public static void popSuppress() { SUPPRESS_DEPTH.set(Math.max(0, SUPPRESS_DEPTH.get() - 1)); }
+    public static boolean suppressed() { return SUPPRESS_DEPTH.get() > 0; }
 
     /** Called from EntityDeckMixin after vanilla terrain collision. */
     public static Vec3 collide(Entity entity, Vec3 delta) {
@@ -62,18 +65,33 @@ public final class DeckPhysics {
         if (res == null) return worldDelta; // no contact with this ship
 
         double rdx = res[0], rdy = res[1], rdz = res[2];
+        boolean hitX = Math.abs(rdx - ld.x) > 1e-7;
+        boolean hitY = Math.abs(rdy - ld.y) > 1e-7;
+        boolean hitZ = Math.abs(rdz - ld.z) > 1e-7;
+        // Return the exact input vector when unobstructed so Entity.move never triggers false collisions from float rounding
+        if (!hitX && !hitY && !hitZ) return worldDelta;
+
         if (pureGravity) {
             // Convert local vertical stop back into world Y delta while preserving world X/Z = 0
             double worldY = rdy / Math.max(0.5, f.yy);
             return new Vec3(0, worldY, 0);
         }
         Vec3 worldOut = f.worldDir(rdx, rdy, rdz);
-        // Preserve exact ground-stop signal when local floor stopped downward fall
-        if (ld.y < -EPS && Math.abs(rdy - ld.y) > EPS && Math.abs(worldDelta.y) > EPS) {
-            // Ensure vanilla Entity.move sees verticalCollision = (movement.y != resolved.y)
-            if (Math.abs(worldOut.y - worldDelta.y) < 1e-6) {
-                worldOut = new Vec3(worldOut.x, worldDelta.y * 0.5, worldOut.z);
+        if (hitY && !hitX && !hitZ) {
+            // Pure floor/ceiling stop while walking: preserve exact world X/Z so tilted decks never cause false horizontalCollision
+            double wy = worldOut.y;
+            if (ld.y < -EPS && worldDelta.y < -EPS && Math.abs(wy - worldDelta.y) < 1e-6) {
+                wy = worldDelta.y * 0.5;
             }
+            return new Vec3(worldDelta.x, wy, worldDelta.z);
+        }
+        if (!hitY) {
+            // Pure wall/rail stop: preserve exact world Y so brushing a rail mid-jump never kills upward velocity
+            return new Vec3(worldOut.x, worldDelta.y, worldOut.z);
+        }
+        // Both horizontal and vertical contact: ensure vanilla Entity.move sees verticalCollision when floor stopped fall
+        if (ld.y < -EPS && worldDelta.y < -EPS && Math.abs(worldOut.y - worldDelta.y) < 1e-6) {
+            worldOut = new Vec3(worldOut.x, worldDelta.y * 0.5, worldOut.z);
         }
         return worldOut;
     }

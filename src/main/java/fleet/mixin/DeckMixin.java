@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public interface DeckMixin {
     @Inject(method = "getEntityCollisions", at = @At("RETURN"), cancellable = true)
     private void tidalFleetDeck(Entity moving, AABB area, CallbackInfoReturnable<List<VoxelShape>> result) {
-        if (fleet.DeckPhysics.SUPPRESS_AABB.get()
+        if (fleet.DeckPhysics.suppressed()
                 || !(this instanceof Level level)
                 || !(moving instanceof LivingEntity || moving instanceof net.minecraft.world.entity.item.ItemEntity)
                 || moving.isSpectator() || moving.isPassenger()) return;

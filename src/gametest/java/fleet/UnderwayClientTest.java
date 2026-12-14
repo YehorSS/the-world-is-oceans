@@ -106,8 +106,20 @@ public class UnderwayClientTest implements FabricClientGameTest {
             ctx.getInput().holdKeyFor(o->o.keyShift,3);
             ctx.waitFor(mc->!mc.player.isPassenger(),40);
             ctx.waitTicks(10);
-            ctx.runOnClient(mc->{mc.player.setYRot(0);mc.player.setXRot(17);mc.options.hideGui=true;});
+            var walkStart=ctx.computeOnClient(mc->{
+                mc.player.setYRot(0);mc.player.setXRot(17);mc.options.hideGui=true;
+                var s=Course.aboard(mc.player);
+                if(s==null || !mc.player.onGround()) throw new AssertionError("expected grounded on deck before walk");
+                return s.frame().local(mc.player.position());
+            });
             ctx.getInput().holdKeyFor(o->o.keyDown,5);
+            ctx.runOnClient(mc->{
+                var s=Course.aboard(mc.player);
+                if(s==null) throw new AssertionError("lost ship while walking");
+                var after=s.frame().local(mc.player.position());
+                if(after.z>walkStart.z-.55 || !mc.player.onGround())
+                    throw new AssertionError("deck walk blocked: start="+walkStart+" after="+after+" onGround="+mc.player.onGround());
+            });
             ctx.waitTicks(18);
             ctx.takeScreenshot("deck");
             ctx.runOnClient(mc->mc.options.hideGui=false);
