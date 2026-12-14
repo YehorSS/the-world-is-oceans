@@ -29,6 +29,13 @@ public final class DeckClient {
                 }
             }
             Ship.clientCarries.clear();
+            var b = FleetClient.beacon;
+            if (b != null && mc.level != null && mc.player != null && mc.player.tickCount % 4 == 0) {
+                for (int dy = 2; dy <= 18; dy += 4) {
+                    mc.level.addParticle(net.minecraft.core.particles.ParticleTypes.END_ROD,
+                        b.x() + 0.5, b.y() + dy, b.z() + 0.5, 0, 0.04, 0);
+                }
+            }
             while(key.consumeClick()) if(mc.screen==null) use(mc,true);
         });
     }

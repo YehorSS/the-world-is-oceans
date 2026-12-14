@@ -136,6 +136,7 @@ final class Port extends Block {
                 Helm.fail(player,"berth"); return;
             }
             ShipRegistry.registerOrUpdate(player.level(), ship);
+            ShipRegistry.guide(player, ship);
             player.sendSystemMessage(Component.translatable("fleet.delivery",ship.number(),
                 ship.blockPosition().getX(),ship.blockPosition().getZ()));
         } else if ((action>=6 && action<=11) || (action>=50 && action<=55)) {

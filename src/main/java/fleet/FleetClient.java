@@ -22,6 +22,8 @@ import net.minecraft.world.phys.AABB;
 public class FleetClient implements ClientModInitializer {
     static long crowns;
     static ShipRegistry.Summary summary;
+    static ShipRegistry.Beacon beacon;
+    static long beaconUntilMs;
 
     private static String crewPreview(ShipRegistry.Summary s) {
         if (s == null) return "";
@@ -38,6 +40,10 @@ public class FleetClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ShipRegistry.Summary.TYPE,(msg,ctx) -> {
             summary = msg;
             crowns = msg.crowns();
+        });
+        ClientPlayNetworking.registerGlobalReceiver(ShipRegistry.Beacon.TYPE,(msg,ctx) -> {
+            beacon = msg;
+            beaconUntilMs = System.currentTimeMillis() + 180_000L;
         });
         ScreenEvents.AFTER_INIT.register((mc,screen,w,h) -> {
             if (screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen) {
@@ -144,6 +150,42 @@ public class FleetClient implements ClientModInitializer {
         });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Fleet.id("perf_debug"), (graphics, tickCounter) -> renderPerfOverlay(graphics));
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Fleet.id("ship_beacon"), (graphics, tickCounter) -> renderShipBeacon(graphics));
+    }
+
+    private static final String[] COMPASS_ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
+    private static void renderShipBeacon(net.minecraft.client.gui.GuiGraphicsExtractor g) {
+        var b = beacon;
+        if (b == null) return;
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || System.currentTimeMillis() > beaconUntilMs) {
+            beacon = null;
+            return;
+        }
+        double dx = (b.x() + 0.5) - mc.player.getX();
+        double dz = (b.z() + 0.5) - mc.player.getZ();
+        double dist = Math.hypot(dx, dz);
+        if (dist < 7.0 || mc.player.getVehicle() instanceof Ship || Course.aboard(mc.player) != null) {
+            beacon = null;
+            return;
+        }
+        // Minecraft yaw: 0=+Z(S), 90=-X(W), 180=-Z(N), -90=+X(E). Target angle in same convention:
+        double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double rel = net.minecraft.util.Mth.wrapDegrees(targetYaw - mc.player.getYRot());
+        int sector = Math.floorMod((int) Math.round(rel / 45.0), 8);
+        Component label = Component.translatable("fleet.beaconHud",
+            COMPASS_ARROWS[sector], Math.round(dist), b.code(), b.x(), b.z());
+        int textW = mc.font.width(label);
+        int boxW = textW + 18;
+        int left = (g.guiWidth() - boxW) / 2;
+        int top = 8;
+        g.fill(left, top, left + boxW, top + 18, 0xDD142233);
+        g.fill(left, top, left + boxW, top + 1, 0xFFB88A49);
+        g.fill(left, top + 17, left + boxW, top + 18, 0xFFB88A49);
+        g.fill(left, top, left + 1, top + 18, 0xFFB88A49);
+        g.fill(left + boxW - 1, top, left + boxW, top + 18, 0xFFB88A49);
+        g.text(mc.font, label, left + 9, top + 5, 0xFFFFE58F, true);
     }
 
     private static long perfFlushMs = System.currentTimeMillis(), perfDumpMs = 0;

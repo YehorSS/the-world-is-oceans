@@ -85,6 +85,30 @@ final class ShipRegistry extends SavedData {
         @Override public Type<Restore> type() { return TYPE; }
     }
 
+    record Beacon(String code, int x, int y, int z) implements CustomPacketPayload {
+        static final Type<Beacon> TYPE = new Type<>(Fleet.id("ship_beacon"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Beacon> CODEC = StreamCodec.composite(
+            ByteBufCodecs.stringUtf8(16), Beacon::code,
+            ByteBufCodecs.VAR_INT, Beacon::x,
+            ByteBufCodecs.VAR_INT, Beacon::y,
+            ByteBufCodecs.VAR_INT, Beacon::z,
+            Beacon::new);
+        @Override public Type<Beacon> type() { return TYPE; }
+    }
+
+    static void guide(ServerPlayer player, Ship ship) {
+        BlockPos bp = ship.blockPosition();
+        if (ServerPlayNetworking.canSend(player, Beacon.TYPE)) {
+            ServerPlayNetworking.send(player, new Beacon(ship.number(), bp.getX(), bp.getY(), bp.getZ()));
+        }
+        // Launch an immediate vertical flare of golden particles over the ship so it is visible across the harbor
+        ServerLevel srv = player.level();
+        for (int dy = 2; dy <= 20; dy += 2) {
+            srv.sendParticles(player, net.minecraft.core.particles.ParticleTypes.END_ROD, true, false,
+                bp.getX() + 0.5, bp.getY() + dy, bp.getZ() + 0.5, 3, 0.25, 0.4, 0.25, 0.01);
+        }
+    }
+
     static final SavedDataType<ShipRegistry> TYPE = new SavedDataType<>(Fleet.id("registry"), ShipRegistry::new,
         Record.CODEC.listOf().xmap(ShipRegistry::new, r -> r.records), null);
 
@@ -98,6 +122,7 @@ final class ShipRegistry extends SavedData {
 
     static void setup() {
         PayloadTypeRegistry.clientboundPlay().register(Summary.TYPE, Summary.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Beacon.TYPE, Beacon.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Restore.TYPE, Restore.CODEC);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
             sync(handler.player));
@@ -195,6 +220,7 @@ final class ShipRegistry extends SavedData {
             try {
                 var existing = world.getEntity(UUID.fromString(rec.id));
                 if (existing instanceof Ship alive && alive.isAlive()) {
+                    guide(player, alive);
                     player.sendSystemMessage(Component.translatable("fleet.shipStillAlive",
                         rec.code, alive.blockPosition().getX(), alive.blockPosition().getZ()));
                     return false;
@@ -231,6 +257,7 @@ final class ShipRegistry extends SavedData {
             rec.value, false, false, berth.getX(), berth.getZ()));
         reg.setDirty();
         sync(player);
+        guide(player, ship);
         player.sendSystemMessage(Component.translatable("fleet.restored",
             rec.code, berth.getX(), berth.getZ()));
         return true;
