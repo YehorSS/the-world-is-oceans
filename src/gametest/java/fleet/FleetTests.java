@@ -554,6 +554,22 @@ public class FleetTests {
         Economy.get(world).towns.remove(desk.asLong());
         for (var p : BlockPos.betweenClosed(base.offset(-16, -2, -16), base.offset(16, 8, 16)))
             world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+
+        // Verify all 7 Shipyard classes & 8 NPC classes float with a dry main deck (belowDeckVol > mass)
+        for (int cls = 1; cls <= Shipyard.CLASSES; cls++) {
+            var hull = Shipyard.design(cls);
+            var h = new Hydrostatics(hull);
+            double belowDeckVol = h.cells.stream().filter(c -> c.pos().getY() < 0).mapToDouble(c -> c.volume()).sum();
+            if (belowDeckVol <= h.mass * 1.05)
+                throw new AssertionError("Shipyard class " + cls + " deck submerged! belowDeckVol=" + belowDeckVol + " mass=" + h.mass + " rooms=" + h.rooms.size());
+        }
+        for (int npc = 0; npc < Voyages.NAMES.length; npc++) {
+            var hull = Voyages.model(npc);
+            var h = new Hydrostatics(hull);
+            double belowDeckVol = h.cells.stream().filter(c -> c.pos().getY() < 0).mapToDouble(c -> c.volume()).sum();
+            if (belowDeckVol <= h.mass * 1.05)
+                throw new AssertionError("NPC class " + npc + " deck submerged! belowDeckVol=" + belowDeckVol + " mass=" + h.mass + " rooms=" + h.rooms.size());
+        }
         test.succeed();
     }
 }

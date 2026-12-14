@@ -97,7 +97,7 @@ final class Shipyard {
 
                 // Keel & hold floor
                 b.put(new BlockPos(x, keelY, z), Blocks.DARK_OAK_PLANKS.defaultBlockState());
-                // Hull sides up to main deck
+                // Hull sides up to main deck — strictly solid sealing blocks so the hold is 100% watertight!
                 for (int y = keelY + 1; y < helmDeckY; y++) {
                     if (side || stern || bow) {
                         Block wall = (y == helmDeckY - 1 && !bow) ? trim
@@ -105,24 +105,20 @@ final class Shipyard {
                         b.put(new BlockPos(x, y, z), wall.defaultBlockState());
                     }
                 }
-                // Main deck at y = -1
+                // Main deck at y = -1 (solid sealing planks)
                 b.put(new BlockPos(x, helmDeckY, z), Blocks.SPRUCE_PLANKS.defaultBlockState());
 
                 // Carved bulwarks / rails around perimeter (y = 0)
                 if (side || stern || bow) {
                     Direction outward = stern ? Direction.NORTH : bow ? Direction.SOUTH : x < 0 ? Direction.WEST : Direction.EAST;
-                    if (!bow) {
+                    if (stern && depth >= 2 && Math.abs(x) <= Math.max(1, beam - 2)) {
+                        b.put(new BlockPos(x, 0, z),
+                            Fleet.gallery.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+                    } else if (!bow) {
                         b.put(new BlockPos(x, 0, z), Fleet.rail.defaultBlockState().setValue(Furniture.FACING, outward));
                     } else {
                         b.put(new BlockPos(x, 0, z), Blocks.DARK_OAK_PLANKS.defaultBlockState());
                     }
-                }
-            }
-            // Stern gallery windows on larger ships
-            if (depth >= 2 && z == zMin) {
-                for (int x = -Math.max(1, beam - 2); x <= Math.max(1, beam - 2); x++) {
-                    b.put(new BlockPos(x, helmDeckY - 1, z),
-                        Fleet.gallery.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
                 }
             }
         }
@@ -225,7 +221,9 @@ final class Shipyard {
     }
 
     private static List<Part> toList(Map<BlockPos, BlockState> map) {
-        return map.entrySet().stream().map(e -> new Part(e.getKey(), e.getValue())).toList();
+        var list = new ArrayList<Part>(map.size());
+        for (var e : map.entrySet()) list.add(new Part(e.getKey(), e.getValue()));
+        return list;
     }
 
     static Ship prepare(ServerPlayer player, BlockPos desk, int size) {
@@ -262,7 +260,7 @@ final class Shipyard {
             ship.owner = player.getStringUUID();
             ship.registered = true;
             ship.setHull(hull);
-            ship.setPos(center.getX() + 0.5, y + 1, center.getZ() + 0.5);
+            ship.setPos(center.getX() + 0.5, y + 1.6, center.getZ() + 0.5);
             return ship;
         }
         return null;

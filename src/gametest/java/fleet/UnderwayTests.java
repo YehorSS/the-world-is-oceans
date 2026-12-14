@@ -181,13 +181,13 @@ public class UnderwayTests {
         ship.setPos(t.absolutePos(new BlockPos(3,135,3)).getCenter());
         ship.setYRot(127);
         ship.attitude(.13f,-.15f);
-        var mast=new BlockPos(0,5,1);
-        var root=new BlockPos(0,0,1);
+        var mast=new BlockPos(0,5,2);
+        var root=new BlockPos(0,0,2);
         var pos=ship.point(mast);
         if(Math.abs(pos.distanceTo(ship.point(root))-5)>.00001 || pos.subtract(ship.point(root)).horizontalDistance()<.7 ||
-            ship.frame().local(pos).distanceTo(new Vec3(0,5,1))>.00001) throw new AssertionError("rigid mast");
-        var eye=ship.frame().world(0,5.5,-2);
-        var hit=ship.layout.ray(ship,eye,ship.frame().world(0,5.5,1.3));
+            ship.frame().local(pos).distanceTo(new Vec3(0,5,2))>.00001) throw new AssertionError("rigid mast");
+        var eye=ship.frame().world(0,5.5,-1);
+        var hit=ship.layout.ray(ship,eye,ship.frame().world(0,5.5,2.3));
         if(hit==null || !hit.part().pos().equals(mast)) throw new AssertionError("tilted ray "+hit);
         var saved=reload(ship);
         if(saved.point(mast).distanceTo(pos)>.00001) throw new AssertionError("tilt persistence");
@@ -343,7 +343,7 @@ public class UnderwayTests {
         var w=t.getLevel();
         var o=t.absolutePos(new BlockPos(3,78,3));
         fill(w,o.offset(-4,-4,-4),o.offset(4,-1,12),Blocks.WATER);
-        fill(w,o.offset(-4,-4,7),o.offset(4,3,7),Blocks.STONE);
+        fill(w,o.offset(-4,-4,8),o.offset(4,3,8),Blocks.STONE);
         var ship=new Ship(Fleet.ship,w);
         ship.setHull(rigged());
         ship.setPos(o.getCenter());

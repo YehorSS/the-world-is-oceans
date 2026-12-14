@@ -54,7 +54,7 @@ final class Voyages {
             if (!navigable(level, p.getCenter(), yaw, kind)) continue;
             Ship s = new Ship(Fleet.ship, level);
             s.setVoyage(kind);
-            s.setPos(p.getX() + 0.5, p.getY() - 0.45, p.getZ() + 0.5);
+            s.setPos(p.getX() + 0.5, p.getY() + 1.35, p.getZ() + 0.5);
             s.setYRot(yaw);
             if (destPort != null) {
                 s.caravanDest = destPort;
@@ -85,7 +85,7 @@ final class Voyages {
                 s.setVoyage(kind);
                 s.caravanId = route.id;
                 s.caravanDest = to;
-                s.setPos(p.getX() + 0.5, p.getY() - 0.45, p.getZ() + 0.5);
+                s.setPos(p.getX() + 0.5, p.getY() + 1.35, p.getZ() + 0.5);
                 s.setYRot(heading);
                 s.setCustomName(Component.translatable("fleet.caravanName",
                     Component.translatable("fleet.good" + route.good)));
