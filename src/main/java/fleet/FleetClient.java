@@ -135,6 +135,60 @@ public class FleetClient implements ClientModInitializer {
         EntityRendererRegistry.register(Fleet.harborNpc, HarborNpcRenderer::new);
         EntityRendererRegistry.register(Fleet.cannonballEntity, ThrownItemRenderer::new);
         CostumeLayer.setup();
+        var perfKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
+            new net.minecraft.client.KeyMapping("key.tidal_fleet.perf", org.lwjgl.glfw.GLFW.GLFW_KEY_F8,
+                net.minecraft.client.KeyMapping.Category.GAMEPLAY));
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            while (perfKey.consumeClick()) PerfDebug.enabled = !PerfDebug.enabled;
+        });
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Fleet.id("perf_debug"), (graphics, tickCounter) -> renderPerfOverlay(graphics));
+    }
+
+    private static long perfFlushMs = System.currentTimeMillis(), perfDumpMs = 0;
+    private static List<String> perfLines = List.of();
+    private static void renderPerfOverlay(net.minecraft.client.gui.GuiGraphicsExtractor g) {
+        if (!PerfDebug.enabled) return;
+        PerfDebug.frames.incrementAndGet();
+        long now = System.currentTimeMillis();
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (now - perfFlushMs >= 1000) {
+            long f = Math.max(1, PerfDebug.frames.getAndSet(0));
+            double deckMs = PerfDebug.deckMixinNs.getAndSet(0) / 1_000_000.0;
+            long deckC = PerfDebug.deckMixinCalls.getAndSet(0);
+            double tickMs = PerfDebug.shipTickNs.getAndSet(0) / 1_000_000.0;
+            long tickN = PerfDebug.shipTickCount.getAndSet(0);
+            double extMs = PerfDebug.hullExtractNs.getAndSet(0) / 1_000_000.0 / f;
+            double subMs = PerfDebug.hullSubmitNs.getAndSet(0) / 1_000_000.0 / f;
+            double seaMs = PerfDebug.seaVisualsNs.getAndSet(0) / 1_000_000.0 / f;
+            long qPerFrame = PerfDebug.quadsDrawn.getAndSet(0) / f;
+            long sPerFrame = PerfDebug.shipsDrawn.getAndSet(0) / f;
+            int activeShips = mc.level == null ? 0 : Ship.activeCount(mc.level);
+            int entities = mc.level == null ? 0 : (int) mc.level.entitiesForRendering().spliterator().estimateSize();
+            perfLines = List.of(
+                String.format(Locale.ROOT, "Ocean Perf [F8]  FPS: %d  Ships: %d (drawn %d)  Entities: ~%d", mc.getFps(), activeShips, sPerFrame, entities),
+                String.format(Locale.ROOT, "Hull extract: %.3f ms/f  |  submit: %.3f ms/f  |  quads/f: %d", extMs, subMs, qPerFrame),
+                String.format(Locale.ROOT, "SeaVisuals:   %.3f ms/f  |  Ship tick: %.2f ms/s (%d ticks)", seaMs, tickMs, tickN),
+                String.format(Locale.ROOT, "DeckMixin:    %.2f ms/s (%d calls/s)  |  log: ocean_perf.txt", deckMs, deckC)
+            );
+            perfFlushMs = now;
+            if (now - perfDumpMs >= 3000) {
+                perfDumpMs = now;
+                try {
+                    java.nio.file.Files.writeString(mc.gameDirectory.toPath().resolve("ocean_perf.txt"),
+                        String.join("\n", perfLines) + "\n",
+                        java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                } catch (Exception ignored) {}
+            }
+        }
+        int w = 316, h = 10 + perfLines.size() * 11;
+        g.fill(4, 4, 4 + w, 4 + h, 0xCC0D1824);
+        g.fill(4, 4, 4 + w, 5, 0xFFB88A49);
+        int y = 9;
+        for (int i = 0; i < perfLines.size(); i++) {
+            g.text(mc.font, perfLines.get(i), 9, y, i == 0 ? 0xFFFFD575 : 0xFFD8ECF4, false);
+            y += 11;
+        }
     }
 
     static class State extends EntityRenderState {
@@ -155,6 +209,7 @@ public class FleetClient implements ClientModInitializer {
         }
 
         @Override public void extractRenderState(Ship ship, State state, float delta) {
+            long t0 = PerfDebug.start();
             super.extractRenderState(ship, state, delta);
             state.yaw = ship.getYRot(delta);
             state.roll=(float)Math.asin(ship.renderRoll(delta));
@@ -203,6 +258,7 @@ public class FleetClient implements ClientModInitializer {
                     }
                 }
             }
+            PerfDebug.hullExtract(t0);
         }
 
         @Override public void submit(State state, PoseStack poses, SubmitNodeCollector output, CameraRenderState camera) {

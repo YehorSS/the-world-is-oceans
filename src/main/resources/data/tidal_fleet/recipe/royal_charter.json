@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " G ",
+    "PEP",
+    " G "
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "P": "minecraft:paper",
+    "E": "minecraft:emerald"
+  },
+  "result": {
+    "id": "tidal_fleet:royal_charter",
+    "count": 1
+  }
+}

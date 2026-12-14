@@ -144,6 +144,8 @@ final class HullMesh {
     }
 
     void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, int light) {
+        long t0 = PerfDebug.start();
+        int quads = (solid.count + translucent.count) / 4;
         solid.draw(poses, output, RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS), light);
         translucent.draw(poses, output, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS), light);
         var sailType = RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS);
@@ -152,13 +154,16 @@ final class HullMesh {
             poses.translate(group.pivot.x, group.pivot.y, group.pivot.z);
             poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-angle));
             group.yards.draw(poses, output, sailType, light);
+            quads += group.yards.count / 4;
             if (group.cloth.count > 0) {
                 poses.pushPose();
                 poses.scale(1f, drop, 1f);
                 group.cloth.draw(poses, output, sailType, light);
+                quads += group.cloth.count / 4;
                 poses.popPose();
             }
             poses.popPose();
         }
+        PerfDebug.hullSubmit(t0, quads);
     }
 }

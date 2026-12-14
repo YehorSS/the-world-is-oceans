@@ -160,7 +160,34 @@ public final class Ship extends Entity {
     boolean ownedBy(Player player) { return owner.equals(player.getStringUUID()); }
     String number() { return registryCode.isEmpty() ? getStringUUID().substring(0,8).toUpperCase(Locale.ROOT) : registryCode; }
 
-    Ship(EntityType<? extends Ship> type, Level level) { super(type, level); }
+    private static final Map<Level, Set<Ship>> ACTIVE = Collections.synchronizedMap(new WeakHashMap<>());
+    static void track(Ship ship) {
+        if (ship.level() != null) ACTIVE.computeIfAbsent(ship.level(), l -> Collections.newSetFromMap(new WeakHashMap<>())).add(ship);
+    }
+    public static int activeCount(Level level) {
+        var set = ACTIVE.get(level);
+        if (set == null) return 0;
+        int n = 0;
+        synchronized (set) { for (var s : set) if (s.isAlive() && !s.parts.isEmpty()) n++; }
+        return n;
+    }
+    public static List<Ship> intersecting(Level level, AABB area) {
+        var set = ACTIVE.get(level);
+        if (set == null || set.isEmpty()) return List.of();
+        List<Ship> out = null;
+        synchronized (set) {
+            for (var s : set) {
+                if (!s.isAlive() || s.parts.isEmpty()) continue;
+                if (s.extent().intersects(area)) {
+                    if (out == null) out = new ArrayList<>(2);
+                    out.add(s);
+                }
+            }
+        }
+        return out == null ? List.of() : out;
+    }
+
+    Ship(EntityType<? extends Ship> type, Level level) { super(type, level); track(this); }
 
     @Override public InterpolationHandler getInterpolation() { return interpolation; }
     @Override public boolean isPickable() { return true; }
@@ -544,8 +571,10 @@ public final class Ship extends Entity {
     }
 
     @Override public void tick() {
+        long t0 = PerfDebug.start();
+        track(this);
         super.tick();
-        if (parts.isEmpty()) return;
+        if (parts.isEmpty()) { PerfDebug.shipTick(t0); return; }
         Vec3 previous = position();
         float yaw = getYRot();
         Map<Entity,Double> standing=new HashMap<>();
@@ -623,6 +652,7 @@ public final class Ship extends Entity {
         if(level().isClientSide() && bilge!=null) bilge.surface(roll(),pitch());
         if(level().isClientSide()) berths.clientTick();
         else berths.tick();
+        PerfDebug.shipTick(t0);
     }
 
     @Override public InteractionResult interact(Player player, InteractionHand hand, Vec3 hit) {

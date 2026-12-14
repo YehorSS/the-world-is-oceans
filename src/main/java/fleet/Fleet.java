@@ -19,7 +19,7 @@ public class Fleet implements ModInitializer {
     static Helm wheel;
     static Port port;
     static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon;
-    static Item cannonball, cutlass, rapier, captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber;
+    static Item cannonball, cutlass, rapier, captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber, royalCharter;
 
     private static <T extends Item> T item(String name, Function<Item.Properties, T> factory) {
         var key = ResourceKey.create(Registries.ITEM, id(name));
@@ -109,6 +109,7 @@ public class Fleet implements ModInitializer {
         seaPearl = item("sea_pearl", Item::new);
         ancientDoubloon = item("ancient_doubloon", Item::new);
         seaAmber = item("sea_amber", Item::new);
+        royalCharter = item("royal_charter", Kingdoms.RoyalCharterItem::new);
         Maintenance.setup();
         Trim.setup();
         mast = block("mast", Mast::new);
@@ -123,6 +124,7 @@ public class Fleet implements ModInitializer {
         Economy.setup();
         HarborFeature.setup();
         OceanFeatures.setup();
+        Kingdoms.setup();
         PayloadTypeRegistry.clientboundPlay().register(Launch.TYPE, Launch.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Launch.TYPE, Launch.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Launch.TYPE, (request, ctx) -> {
@@ -159,6 +161,7 @@ public class Fleet implements ModInitializer {
                     output.accept(seaPearl);
                     output.accept(ancientDoubloon);
                     output.accept(seaAmber);
+                    output.accept(royalCharter);
                     output.accept(port);
                 })
                 .build());

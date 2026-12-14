@@ -59,6 +59,12 @@ public final class HarborFeature extends Feature<NoneFeatureConfiguration> {
     }
 
     static boolean build(LevelAccessor level, BlockPos center, int tier) {
-        return HarborPlan.port(tier,center.asLong()).place(level,center,false);
+        int culture = Kingdoms.cultureAt(center);
+        boolean ok = HarborPlan.port(tier, culture).place(level, center, false);
+        if (ok && !(level instanceof net.minecraft.server.level.ServerLevel)
+                && level.getBlockState(center.offset(0, 0, -24)).isSolidRender()) {
+            Kingdoms.buildCoastalRoad(level, center, culture);
+        }
+        return ok;
     }
 }

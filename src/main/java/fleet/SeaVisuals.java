@@ -47,15 +47,18 @@ final class SeaVisuals {
         }
     }
     static void extract(Ship ship,float delta,List<DeckVisuals.Quad> out) {
+        long t0 = PerfDebug.start();
         var cam=net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().position();
         double distSq=ship.position().distanceToSqr(cam);
         if(distSq>56*56) return;
+        int before = out.size();
         var patch=patches.computeIfAbsent(ship,SeaVisuals::new);
         var world=(ClientLevel)ship.level();
         if(patch.refreshed==Long.MIN_VALUE || world.getGameTime()-patch.refreshed>=24 ||
                 Math.abs(ship.getX()-patch.x0-patch.radius)>5 || Math.abs(ship.getZ()-patch.z0-patch.radius)>5)
             patch.update(ship,world);
         if(patch.valid) patch.draw(ship,world,delta,out,2);
+        PerfDebug.seaVisuals(t0, out.size() - before);
     }
     private void draw(Ship ship,ClientLevel world,float delta,List<DeckVisuals.Quad> out,int step) {
         var sea=new SeaState(world.getGameTime()-1+delta,ship.wind(),ship.weather());

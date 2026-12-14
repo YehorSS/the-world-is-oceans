@@ -113,9 +113,15 @@ final class PortScreen extends LetterScreen {
             if (!offer.ship().isEmpty()) button(19, x, y + 23, 300, Component.translatable("fleet.sailor", number()));
             if (m(8) == 0) button(17, x, y + 46, 300, Component.translatable("fleet.rule" + m(0)));
             if (m(8) == 1) {
-                button(20, x, y + 46, 134, Component.translatable("fleet.tax" + m(0), m(9)));
-                button(24, x + 138, y + 46, 84, Component.translatable("fleet.taxRate", m(16)));
-                button(21, x + 226, y + 46, 74, Component.translatable("fleet.resign"));
+                button(20, x, y + 46, 108, Component.translatable("fleet.tax" + m(0), m(9)));
+                button(24, x + 111, y + 46, 62, Component.translatable("fleet.taxRate", m(16)));
+                button(60, x + 176, y + 46, 64, Component.translatable("fleet.diplomacyBtn"));
+                button(21, x + 243, y + 46, 57, Component.translatable("fleet.resign"));
+                for (int b = 0; b < 6; b++) {
+                    int bx = x + (b % 3) * 101;
+                    int by = y + 70 + (b / 3) * 22;
+                    button(61 + b, bx, by, 98, Component.translatable("fleet.bldgBtn." + Kingdoms.BUILDING_KEYS[b]));
+                }
             }
         } else {
             button(25, x, y, 148, Component.translatable("fleet.loanTake", Economy.LOAN_STEP));

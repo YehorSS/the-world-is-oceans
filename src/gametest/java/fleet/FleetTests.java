@@ -527,4 +527,32 @@ public class FleetTests {
         }
         test.succeed();
     }
+
+    @GameTest
+    public void kingdomsAndPerf(GameTestHelper test) {
+        var world = test.getLevel();
+        var player = test.makeMockServerPlayerInLevel();
+        Wallet.change(player, 200 - Wallet.balance(player));
+        var base = test.absolutePos(new BlockPos(2, 220, 2));
+        player.setPos(base.getX() + 0.5, base.getY(), base.getZ() + 0.5);
+
+        // 1. Found own city & kingdom with Royal Charter
+        var charter = new net.minecraft.world.item.ItemStack(Fleet.royalCharter);
+        if (!Kingdoms.foundKingdom(player, charter)) throw new AssertionError("found kingdom");
+        BlockPos desk = base.offset(0, 1, 0);
+        if (!world.getBlockState(desk).is(Fleet.port)) throw new AssertionError("capital desk");
+
+        // 2. Diplomacy cycle & player-ordered civic building (Tavern)
+        var kd = Kingdoms.get(world);
+        String rid = kd.realmForPort(desk);
+        if (kd.cycleDiplomacy(rid) != Kingdoms.ALLY) throw new AssertionError("diplomacy");
+        if (!Kingdoms.buildCivic(player, desk, 0)) throw new AssertionError("build tavern");
+        if (Kingdoms.buildCivic(player, desk, 0)) throw new AssertionError("duplicate tavern");
+
+        // Clean up blocks & town entry
+        Economy.get(world).towns.remove(desk.asLong());
+        for (var p : BlockPos.betweenClosed(base.offset(-16, -2, -16), base.offset(16, 8, 16)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        test.succeed();
+    }
 }

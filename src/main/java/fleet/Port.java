@@ -254,6 +254,13 @@ final class Port extends Block {
             }
             if(!removed) return;
             player.sendSystemMessage(Component.translatable("fleet.fleetRecalled"));
+        } else if(action==60 && city.governor.equals(id)) {
+            var kd = Kingdoms.get(player.level());
+            int rel = kd.cycleDiplomacy(kd.realmForPort(pos));
+            player.sendSystemMessage(Component.translatable("fleet.diplomacyChanged",
+                Component.translatable("fleet.rel" + rel)));
+        } else if(action>=61 && action<=66) {
+            Kingdoms.buildCivic(player, pos, action - 61);
         } else return;
         if (action<13 || (action>=50 && action<=55)) {
             city.trade++;
