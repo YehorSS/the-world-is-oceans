@@ -327,7 +327,9 @@ public final class Ship extends Entity {
     }
 
     @Override protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dims, float scale) {
-        return new Vec3(0, 1, 0);
+        boolean blocked = layout.at.containsKey(new BlockPos(0, 0, -1));
+        Vec3 behind = blocked ? frame().world(0, 0.45, -0.35) : frame().world(0, 0.35, -0.78);
+        return behind.subtract(position());
     }
 
     @Override public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
