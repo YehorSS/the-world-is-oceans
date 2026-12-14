@@ -17,7 +17,7 @@ final class SeaVisuals {
     private long refreshed=Long.MIN_VALUE;
     private boolean valid;
     private SeaVisuals(Ship ship) {
-        radius=ship.voyage>=0 ? 12 : Math.clamp((int)ship.layout.radius+11,15,26);
+        radius=ship.voyage>=0 ? 10 : Math.clamp((int)ship.layout.radius+8,12,18);
         side=2*radius+1;
         damping=new double[side*side];
         grid=new Vec3[side*side];
@@ -39,7 +39,7 @@ final class SeaVisuals {
         }
         if(!valid) return;
         var q=new BlockPos.MutableBlockPos();
-        for(int z=0;z<side;z++) for(int x=0;x<side;x++) {
+        for(int z=0;z<side;z+=2) for(int x=0;x<side;x+=2) {
             q.set(x0+x,y0,z0+z);
             var fluid=world.getFluidState(q);
             damping[z*side+x]=fluid.is(FluidTags.WATER) && fluid.isSource() && world.getBlockState(q.above()).isAir()
@@ -49,13 +49,13 @@ final class SeaVisuals {
     static void extract(Ship ship,float delta,List<DeckVisuals.Quad> out) {
         var cam=net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().position();
         double distSq=ship.position().distanceToSqr(cam);
-        if(distSq>72*72) return;
+        if(distSq>56*56) return;
         var patch=patches.computeIfAbsent(ship,SeaVisuals::new);
         var world=(ClientLevel)ship.level();
-        if(patch.refreshed==Long.MIN_VALUE || world.getGameTime()-patch.refreshed>=12 ||
-                Math.abs(ship.getX()-patch.x0-patch.radius)>2 || Math.abs(ship.getZ()-patch.z0-patch.radius)>2)
+        if(patch.refreshed==Long.MIN_VALUE || world.getGameTime()-patch.refreshed>=24 ||
+                Math.abs(ship.getX()-patch.x0-patch.radius)>5 || Math.abs(ship.getZ()-patch.z0-patch.radius)>5)
             patch.update(ship,world);
-        if(patch.valid) patch.draw(ship,world,delta,out,distSq>36*36?2:1);
+        if(patch.valid) patch.draw(ship,world,delta,out,2);
     }
     private void draw(Ship ship,ClientLevel world,float delta,List<DeckVisuals.Quad> out,int step) {
         var sea=new SeaState(world.getGameTime()-1+delta,ship.wind(),ship.weather());

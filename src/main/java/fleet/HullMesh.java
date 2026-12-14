@@ -1,0 +1,164 @@
+package fleet;
+
+import com.mojang.blaze3d.vertex.*;
+import java.util.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.*;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.*;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.phys.Vec3;
+
+/** Pre-baked, neighbor-culled ship geometry so moving ships render in a handful of batched draw calls. */
+final class HullMesh {
+    private static final Direction[] DIRS = {
+        Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null
+    };
+
+    private static final class Batch {
+        // 8 floats per vertex: x, y, z, u, v, nx, ny, nz + 1 int argb shade
+        float[] verts = new float[256];
+        int[] colors = new int[32];
+        int count;
+
+        void add(BakedQuad q, float ox, float oy, float oz) {
+            int needed = (count + 4) * 8;
+            if (needed > verts.length) {
+                verts = Arrays.copyOf(verts, Math.max(needed, verts.length * 2));
+                colors = Arrays.copyOf(colors, verts.length / 8);
+            }
+            var dir = q.direction();
+            float nx = dir.getStepX(), ny = dir.getStepY(), nz = dir.getStepZ();
+            int shade = switch (dir) {
+                case UP -> 0xFFFFFFFF;
+                case DOWN -> 0xFF888888;
+                case NORTH, SOUTH -> 0xFFCCCCCC;
+                case EAST, WEST -> 0xFFA8A8A8;
+            };
+            for (int i = 0; i < 4; i++) {
+                var p = q.position(i);
+                long uv = q.packedUV(i);
+                int off = (count + i) * 8;
+                verts[off] = p.x() + ox;
+                verts[off + 1] = p.y() + oy;
+                verts[off + 2] = p.z() + oz;
+                verts[off + 3] = UVPair.unpackU(uv);
+                verts[off + 4] = UVPair.unpackV(uv);
+                verts[off + 5] = nx;
+                verts[off + 6] = ny;
+                verts[off + 7] = nz;
+                colors[count + i] = shade;
+            }
+            count += 4;
+        }
+
+        void draw(PoseStack poses, SubmitNodeCollector out, net.minecraft.client.renderer.rendertype.RenderType type, int light) {
+            if (count == 0) return;
+            final float[] v = verts;
+            final int[] c = colors;
+            final int n = count;
+            out.submitCustomGeometry(poses, type, (pose, consumer) -> {
+                for (int i = 0; i < n; i++) {
+                    int off = i * 8;
+                    consumer.addVertex(pose, v[off], v[off + 1], v[off + 2])
+                        .setColor(c[i])
+                        .setUv(v[off + 3], v[off + 4])
+                        .setOverlay(OverlayTexture.NO_OVERLAY)
+                        .setLight(light)
+                        .setNormal(pose, v[off + 5], v[off + 6], v[off + 7]);
+                }
+            });
+        }
+    }
+
+    record SailGroup(Vec3 pivot, Batch yards, Batch cloth) {}
+
+    final List<Part> sourceParts;
+    final Batch solid = new Batch();
+    final Batch translucent = new Batch();
+    final List<SailGroup> sails = new ArrayList<>();
+    final List<Part> spires = new ArrayList<>();
+    final List<Part> entities = new ArrayList<>();
+
+    private HullMesh(Ship ship) {
+        this.sourceParts = ship.parts;
+        var models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
+        var modelParts = new ArrayList<BlockStateModelPart>(4);
+        var rand = RandomSource.create(42L);
+        var sailMap = new LinkedHashMap<Vec3, SailGroup>();
+
+        for (Part part : ship.parts) {
+            var state = part.state();
+            if (state.is(Fleet.spire)) { spires.add(part); continue; }
+            if (state.getBlock() instanceof EntityBlock) { entities.add(part); continue; }
+
+            var pos = part.pos();
+            float ox = pos.getX() - 0.5f, oy = pos.getY(), oz = pos.getZ() - 0.5f;
+            var pivot = ship.pivots.get(pos);
+            Batch targetCutout = solid;
+            Batch targetTrans = translucent;
+            if (pivot != null) {
+                var group = sailMap.computeIfAbsent(pivot, p -> new SailGroup(p, new Batch(), new Batch()));
+                targetCutout = state.is(Fleet.sail) ? group.cloth : group.yards;
+                targetTrans = targetCutout;
+                ox -= (float) pivot.x;
+                oy -= (float) pivot.y;
+                oz -= (float) pivot.z;
+            }
+
+            modelParts.clear();
+            var model = models.get(state);
+            rand.setSeed(pos.asLong());
+            model.collectParts(rand, modelParts);
+            for (var mp : modelParts) {
+                for (var dir : DIRS) {
+                    if (dir != null && pivot == null) {
+                        var neighbor = ship.layout.at.get(pos.relative(dir));
+                        if (neighbor != null && neighbor.seals()) continue;
+                    }
+                    var quads = mp.getQuads(dir);
+                    for (int i = 0; i < quads.size(); i++) {
+                        var q = quads.get(i);
+                        boolean trans = (q.materialInfo().flags() & BakedQuad.FLAG_TRANSLUCENT) != 0;
+                        (trans ? targetTrans : targetCutout).add(q, ox, oy, oz);
+                    }
+                }
+            }
+        }
+        sails.addAll(sailMap.values());
+    }
+
+    private static final Map<Ship, HullMesh> cache = new WeakHashMap<>();
+
+    static HullMesh get(Ship ship) {
+        var existing = cache.get(ship);
+        if (existing != null && existing.sourceParts == ship.parts) return existing;
+        var built = new HullMesh(ship);
+        cache.put(ship, built);
+        return built;
+    }
+
+    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, int light) {
+        solid.draw(poses, output, RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS), light);
+        translucent.draw(poses, output, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS), light);
+        var sailType = RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS);
+        for (var group : sails) {
+            poses.pushPose();
+            poses.translate(group.pivot.x, group.pivot.y, group.pivot.z);
+            poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-angle));
+            group.yards.draw(poses, output, sailType, light);
+            if (group.cloth.count > 0) {
+                poses.pushPose();
+                poses.scale(1f, drop, 1f);
+                group.cloth.draw(poses, output, sailType, light);
+                poses.popPose();
+            }
+            poses.popPose();
+        }
+    }
+}

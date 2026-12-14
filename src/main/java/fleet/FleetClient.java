@@ -138,11 +138,12 @@ public class FleetClient implements ClientModInitializer {
     }
 
     static class State extends EntityRenderState {
-        float yaw, angle, drop, pennant,roll,pitch;
-        final List<net.minecraft.world.phys.Vec3> pivots=new ArrayList<>();
-        final List<MovingBlockRenderState> blocks = new ArrayList<>();
-        final DeckVisuals details=new DeckVisuals();
-        final Map<Integer,net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState> furniture=new HashMap<>();
+        float yaw, angle, drop, pennant, roll, pitch;
+        HullMesh mesh;
+        final List<MovingBlockRenderState> spires = new ArrayList<>();
+        final List<net.minecraft.core.BlockPos> entityPositions = new ArrayList<>();
+        final List<net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState> furniture = new ArrayList<>();
+        final DeckVisuals details = new DeckVisuals();
     }
 
     static class Renderer extends EntityRenderer<Ship, State> {
@@ -164,38 +165,43 @@ public class FleetClient implements ClientModInitializer {
             state.pennant=(float)(-90-wind.relative(state.yaw+180)+flutter);
             state.angle=ship.visualAngle;
             state.drop=ship.visualDrop;
-            state.pivots.clear();
-            state.blocks.clear();
+            state.spires.clear();
+            state.entityPositions.clear();
             state.furniture.clear();
             state.details.extract(ship,delta);
             var level = (net.minecraft.client.multiplayer.ClientLevel) ship.level();
-            var biome = level.getBiome(ship.blockPosition());
             var cam = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().position();
             double distSq = ship.position().distanceToSqr(cam);
-            boolean far = distSq > 96 * 96;
-            boolean drawBe = distSq <= 64 * 64;
-            var dispatcher = drawBe ? net.minecraft.client.Minecraft.getInstance().getBlockEntityRenderDispatcher() : null;
-            for (Part part : ship.parts) {
-                var ps = part.state();
-                if (far && (ps.is(Fleet.shroud) || ps.is(Fleet.bollard) || ps.is(Fleet.harborSign)
-                        || ps.is(Fleet.pump) || ps.is(Fleet.anchor) || ps.is(Fleet.winch))) continue;
-                var block = new MovingBlockRenderState();
-                block.blockPos = net.minecraft.core.BlockPos.containing(ship.point(part.pos()));
-                block.randomSeedPos = part.pos();
-                block.blockState = ps;
-                block.biome = biome;
-                block.cardinalLighting = level.cardinalLighting();
-                block.lightEngine = level.getLightEngine();
-                if (drawBe && ps.getBlock() instanceof net.minecraft.world.level.block.EntityBlock provider) {
-                    var be = beCache.computeIfAbsent(ps, s -> provider.newBlockEntity(net.minecraft.core.BlockPos.ZERO, s));
-                    if (be != null) {
-                        be.setLevel(level);
-                        var data = dispatcher.tryExtractRenderState(be, delta, null);
-                        if (data != null) state.furniture.put(state.blocks.size(), data);
+            var mesh = state.mesh = HullMesh.get(ship);
+            if (distSq <= 96 * 96 && !mesh.spires.isEmpty()) {
+                var biome = level.getBiome(ship.blockPosition());
+                for (Part part : mesh.spires) {
+                    var block = new MovingBlockRenderState();
+                    block.blockPos = ship.blockPosition();
+                    block.randomSeedPos = part.pos();
+                    block.blockState = part.state();
+                    block.biome = biome;
+                    block.cardinalLighting = level.cardinalLighting();
+                    block.lightEngine = level.getLightEngine();
+                    state.spires.add(block);
+                }
+            }
+            if (distSq <= 64 * 64 && !mesh.entities.isEmpty()) {
+                var dispatcher = net.minecraft.client.Minecraft.getInstance().getBlockEntityRenderDispatcher();
+                for (Part part : mesh.entities) {
+                    var ps = part.state();
+                    if (ps.getBlock() instanceof net.minecraft.world.level.block.EntityBlock provider) {
+                        var be = beCache.computeIfAbsent(ps, s -> provider.newBlockEntity(net.minecraft.core.BlockPos.ZERO, s));
+                        if (be != null) {
+                            be.setLevel(level);
+                            var data = dispatcher.tryExtractRenderState(be, delta, null);
+                            if (data != null) {
+                                state.entityPositions.add(part.pos());
+                                state.furniture.add(data);
+                            }
+                        }
                     }
                 }
-                state.blocks.add(block);
-                state.pivots.add(ship.pivots.get(part.pos()));
             }
         }
 
@@ -205,27 +211,25 @@ public class FleetClient implements ClientModInitializer {
             poses.pushPose();
             poses.mulPose(Axis.ZP.rotation(state.roll));
             poses.mulPose(Axis.XP.rotation(state.pitch));
-            int i = 0;
-            for (var block : state.blocks) {
+            if (state.mesh != null) {
+                state.mesh.submit(poses, output, state.angle, state.drop, state.lightCoords);
+            }
+            for (var block : state.spires) {
                 var p = block.randomSeedPos;
                 poses.pushPose();
-                if(block.blockState.is(Fleet.spire)) {
-                    poses.translate(p.getX(),0,p.getZ());
-                    poses.mulPose(Axis.YP.rotationDegrees(state.pennant));
-                    poses.translate(-p.getX(),0,-p.getZ());
-                }
-                var pivot=state.pivots.get(i);
-                if(pivot!=null) {
-                    poses.translate(pivot.x,pivot.y,pivot.z);
-                    poses.mulPose(Axis.YP.rotationDegrees(-state.angle));
-                    if(block.blockState.is(Fleet.sail)) poses.scale(1,state.drop,1);
-                    poses.translate(-pivot.x,-pivot.y,-pivot.z);
-                }
-                poses.translate(p.getX()-0.5,p.getY(),p.getZ()-0.5);
-                var furniture=state.furniture.get(i++);
-                if(furniture!=null) net.minecraft.client.Minecraft.getInstance().getBlockEntityRenderDispatcher()
-                    .submit(furniture,poses,output,camera);
-                else output.submitMovingBlock(poses, block);
+                poses.translate(p.getX(), 0, p.getZ());
+                poses.mulPose(Axis.YP.rotationDegrees(state.pennant));
+                poses.translate(-0.5, p.getY(), -0.5);
+                output.submitMovingBlock(poses, block);
+                poses.popPose();
+            }
+            var beDispatcher = state.furniture.isEmpty() ? null
+                : net.minecraft.client.Minecraft.getInstance().getBlockEntityRenderDispatcher();
+            for (int i = 0; i < state.furniture.size(); i++) {
+                var p = state.entityPositions.get(i);
+                poses.pushPose();
+                poses.translate(p.getX() - 0.5, p.getY(), p.getZ() - 0.5);
+                beDispatcher.submit(state.furniture.get(i), poses, output, camera);
                 poses.popPose();
             }
             poses.popPose();
