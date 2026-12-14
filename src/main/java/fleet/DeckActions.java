@@ -204,10 +204,14 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         while(!next.isEmpty()) {
             var p=next.remove();
             if(!reached.add(p)) continue;
-            for(var side:Direction.values()) {
-                var neighbor=p.relative(side);
-                if(blocks.contains(neighbor) && !reached.contains(neighbor)) next.add(neighbor);
-            }
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dz = -1; dz <= 1; dz++) {
+                        int m = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+                        if (m != 1 && m != 2) continue;
+                        var neighbor = p.offset(dx, dy, dz);
+                        if (blocks.contains(neighbor) && !reached.contains(neighbor)) next.add(neighbor);
+                    }
         }
         return reached.size()==blocks.size();
     }

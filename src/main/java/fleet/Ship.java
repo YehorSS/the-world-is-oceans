@@ -371,7 +371,7 @@ public final class Ship extends Entity {
     private boolean clear(Vec3 origin, float yaw) { return clear(origin,yaw,Vec3.ZERO); }
 
     private List<Ship> traffic=List.of();
-    private String lastObstacle="";
+    String lastObstacle="";
     private boolean occupied(AABB area) {
         for(var other:traffic) if(!Double.isNaN(other.layout.query(area,other.position(),other.getYRot(),
                 other.roll(),other.pitch(),null,Double.NaN))) return true;
@@ -728,7 +728,7 @@ public final class Ship extends Entity {
         var blocks = parts.stream().map(p -> p.rotate(turns)).toList();
         for (Part part : blocks) {
             BlockPos p = base.offset(part.pos());
-            if (!Helm.editable(level, player, p) || !level.getBlockState(p).isAir()
+            if (!Helm.editable(level, player, p) || !level.getBlockState(p).canBeReplaced()
                 || !level.getEntities(this, new AABB(p).deflate(0.01),
                     e -> e instanceof LivingEntity && e != player).isEmpty())
                 return Helm.fail(player, "space");

@@ -10,7 +10,7 @@ import net.minecraft.world.phys.AABB;
 
 /** Network snapshots use the synced block registry. Saves keep named block states. */
 final class HullData {
-    static final int LIMIT=4096, RADIUS=40, DOWN=12, UP=32, SEARCH=60;
+    static final int LIMIT=8192, RADIUS=64, DOWN=24, UP=64, SEARCH=88;
     static final EntityDataSerializer<CompoundTag> SERIALIZER=EntityDataSerializer.forValueType(ByteBufCodecs.COMPOUND_TAG);
     static void register() {
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityDataRegistry.register(Fleet.id("hull_data"),SERIALIZER);

@@ -59,7 +59,12 @@ final class Helm extends Furniture {
             if (!editable(level, player, p)) return fail(player, "space");
             if (level.getFluidState(p.below()).is(FluidTags.WATER)) supports++;
             hull.add(new Part(offset, state).rotate(-turns));
-            for (Direction d : Direction.values()) queue.add(p.relative(d));
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dz = -1; dz <= 1; dz++) {
+                        int m = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+                        if (m == 1 || m == 2) queue.add(p.offset(dx, dy, dz));
+                    }
         }
         if (supports < 2 || hull.size() < 3) return fail(player, "base");
         Ship ship = new Ship(Fleet.ship, level);

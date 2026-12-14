@@ -41,7 +41,7 @@ public class UnderwayTests {
         var collision=new ArrayList<net.minecraft.world.phys.shapes.VoxelShape>();
         ship.addDeckShapes(AABB.ofSize(ship.point(p).add(0,.95,0),.2,.3,.2),collision);
         if(collision.isEmpty()) throw new AssertionError("far corner collision");
-        if(!HullData.fits(new BlockPos(-40,-12,40)) || HullData.fits(new BlockPos(0,33,0))) throw new AssertionError("limits");
+        if(!HullData.fits(new BlockPos(-HullData.RADIUS,-HullData.DOWN,HullData.RADIUS)) || HullData.fits(new BlockPos(0,HullData.UP+1,0))) throw new AssertionError("limits");
         t.succeed();
     }
     @GameTest public void cargoVoyage(GameTestHelper t) {

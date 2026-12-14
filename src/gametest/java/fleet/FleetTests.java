@@ -605,6 +605,85 @@ public class FleetTests {
         }
         for (var p : BlockPos.betweenClosed(bp.offset(-1, -3, -1), bp.offset(8, 2, 3)))
             world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+
+        // Large ship stress test (~1200+ blocks, 41 blocks long, diagonal acacia stairs, lanterns, rotated launch)
+        var lo = test.absolutePos(new BlockPos(3, 105, 3));
+        for (var p : BlockPos.betweenClosed(lo.offset(-26, -8, -12), lo.offset(34, -1, 12)))
+            world.setBlock(p, Blocks.WATER.defaultBlockState(), 2);
+        var placed = new java.util.HashSet<BlockPos>();
+        // Build hull oriented along +X (yaw = -90 / 270 deg) to test rotated launch & coordinate alignment
+        for (int x = -16; x <= 24; x++) {
+            int halfW = Math.min(4, Math.min(x + 17, 25 - x));
+            for (int y = -3; y <= -1; y++) {
+                int w = Math.max(1, halfW - (-1 - y));
+                for (int z = -w; z <= w; z++) {
+                    boolean shell = y == -3 || y == -1 || Math.abs(z) == w || x == -16 || x == 24;
+                    if (!shell) continue;
+                    var p = lo.offset(x, y, z);
+                    world.setBlock(p, Blocks.SPRUCE_PLANKS.defaultBlockState(), 2);
+                    placed.add(p);
+                }
+            }
+            if (halfW >= 2 && x > -15 && x < 23) {
+                for (int s : new int[]{-1, 1}) {
+                    var p = lo.offset(x, 0, s * halfW);
+                    world.setBlock(p, Fleet.rail.defaultBlockState(), 2);
+                    placed.add(p);
+                }
+            }
+        }
+        // Helm at origin, diagonal acacia staircase with NO support under steps, lanterns, mast + yard + sail, rudder
+        world.setBlock(lo, Fleet.wheel.defaultBlockState(), 2); placed.add(lo);
+        for (int step = 0; step < 4; step++) {
+            var sp = lo.offset(4 + step, step, 2);
+            world.setBlock(sp, Blocks.ACACIA_STAIRS.defaultBlockState(), 2);
+            placed.add(sp);
+        }
+        world.setBlock(lo.offset(-15, 0, 0), Blocks.LANTERN.defaultBlockState(), 2); placed.add(lo.offset(-15, 0, 0));
+        world.setBlock(lo.offset(-16, -4, 0), Fleet.rudder.defaultBlockState(), 2); placed.add(lo.offset(-16, -4, 0));
+        for (int y = 0; y <= 10; y++) {
+            var mp2 = lo.offset(10, y, 0);
+            world.setBlock(mp2, Fleet.mast.defaultBlockState(), 2); placed.add(mp2);
+        }
+        for (int z = -3; z <= 3; z++) {
+            var yp = lo.offset(11, 8, z);
+            world.setBlock(yp, Fleet.mast.defaultBlockState().setValue(Mast.AXIS, net.minecraft.core.Direction.Axis.Z), 2);
+            placed.add(yp);
+            for (int dy = 1; dy <= 3; dy++) {
+                var sp = lo.offset(11, 8 - dy, z);
+                world.setBlock(sp, Fleet.sail.defaultBlockState().setValue(Sail.FACING, net.minecraft.core.Direction.EAST), 2);
+                placed.add(sp);
+            }
+        }
+        player.setYRot(-90f);
+        player.setPos(lo.getX() + 0.5, lo.getY() + 1, lo.getZ() + 0.5);
+        var launched = Helm.launch(world, player, lo);
+        if (launched != net.minecraft.world.InteractionResult.SUCCESS)
+            throw new AssertionError("large ship launch failed: " + launched);
+        // Verify ZERO leftover blocks in the world (including diagonal acacia stairs & lantern!)
+        for (var p : placed) {
+            if (!world.getBlockState(p).isAir())
+                throw new AssertionError("leftover block after large ship launch: " + world.getBlockState(p) + " at " + p);
+        }
+        var largeShip = (Ship) player.getVehicle();
+        if (largeShip == null || largeShip.parts.size() != placed.size())
+            throw new AssertionError("large ship part count mismatch: " + (largeShip == null ? 0 : largeShip.parts.size()) + " vs " + placed.size());
+        // Verify every part's world position matches its original block center (zero coordinate divergence)
+        for (var part : largeShip.parts) {
+            var wp = BlockPos.containing(largeShip.point(part.pos()));
+            if (!placed.contains(wp))
+                throw new AssertionError("coordinate divergence for part " + part.pos() + " -> world " + wp);
+        }
+        // Verify sailing forward for 25 ticks produces ZERO false obstacles
+        largeShip.trim(4, 0);
+        largeShip.lastObstacle = "";
+        for (int i = 0; i < 25; i++) largeShip.tick();
+        if (!largeShip.lastObstacle.isEmpty())
+            throw new AssertionError("false obstacle on large ship: " + largeShip.lastObstacle);
+        player.stopRiding();
+        largeShip.discard();
+        for (var p : BlockPos.betweenClosed(lo.offset(-26, -8, -12), lo.offset(34, 12, 12)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
         test.succeed();
     }
 }
