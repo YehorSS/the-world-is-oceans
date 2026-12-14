@@ -71,18 +71,33 @@ final class DeckLayout {
             for(int y=Math.max(bottom,(int)Math.floor((area.minY-base)/f.yy-1.8));y<=Math.min(top,(area.maxY-base)/f.yy+.24);y++) {
                 var part=at.get(key.set(x,y,z));
                 if(part==null) continue;
-                for(var shape:shapes.get(part.state())) {
+                var subBoxes = shapes.get(part.state());
+                boolean multi = subBoxes.size() > 1;
+                for(var shape:subBoxes) {
+                    if (output != null && multi) {
+                        double lx0 = x + shape.minX - .5, lx1 = x + shape.maxX - .5;
+                        double lz0 = z + shape.minZ - .5, lz1 = z + shape.maxZ - .5;
+                        double hr = Math.max(w, d) * .5;
+                        if (mid.x + hr <= lx0 + .02 || mid.x - hr >= lx1 - .02 || mid.z + hr <= lz0 + .02 || mid.z - hr >= lz1 - .02)
+                            continue;
+                    }
                     Vec3 m=shape.getCenter();
                     var pos=f.world(x+m.x-.5,y+m.y,z+m.z-.5);
                     double sx=shape.getXsize(),sy=shape.getYsize(),sz=shape.getZsize();
-                    // Keep floor-level slabs/planks smooth under rotated/tilted hulls so feet don't snag on plank seams.
-                    double spanX = output!=null && pos.y+sy*.5 <= area.minY+.42 ? Math.min(1.04, f.spanX(sx,sy,sz)) : f.spanX(sx,sy,sz);
-                    double spanZ = output!=null && pos.y+sy*.5 <= area.minY+.42 ? Math.min(1.04, f.spanZ(sx,sy,sz)) : f.spanZ(sx,sy,sz);
+                    // Keep floor/stair sub-boxes tight under rotated/tilted hulls so feet and heads don't snag on seams or stairs.
+                    double spanX = output!=null && (multi || pos.y+sy*.5 <= area.minY+.58) ? Math.min(Math.max(sx, sz) + .04, f.spanX(sx,sy,sz)) : f.spanX(sx,sy,sz);
+                    double spanZ = output!=null && (multi || pos.y+sy*.5 <= area.minY+.58) ? Math.min(Math.max(sx, sz) + .04, f.spanZ(sx,sy,sz)) : f.spanZ(sx,sy,sz);
+                    if (output != null && multi) {
+                        double rotX = sx * Math.abs(f.xx) + sz * Math.abs(f.zx);
+                        double rotZ = sx * Math.abs(f.xz) + sz * Math.abs(f.zz);
+                        spanX = Math.min(spanX, Math.max(Math.min(sx, sz), rotX * .82));
+                        spanZ = Math.min(spanZ, Math.max(Math.min(sx, sz), rotZ * .82));
+                    }
                     var box=AABB.ofSize(pos,spanX,sy*f.yy,spanZ);
                     if(!box.intersects(area)) continue;
                     if(output==null && Double.isNaN(feet)) return box.maxY;
                     if(output!=null) output.add(Shapes.create(box));
-                    if(Math.abs(box.maxY-feet)<.36 && (Double.isNaN(highest) || box.maxY>highest)) highest=box.maxY;
+                    if(box.maxY-feet>-.36 && box.maxY-feet<.54 && (Double.isNaN(highest) || box.maxY>highest)) highest=box.maxY;
                 }
             }
         }

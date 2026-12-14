@@ -31,6 +31,14 @@ record Part(BlockPos pos, BlockState state) {
         if (state.is(Fleet.sail)) return 0.02;
         if (state.is(Fleet.mast) || state.is(Fleet.spire)) return 0.1;
         if (state.is(BlockTags.WOODEN_FENCES)) return 0.18;
+        if (state.is(BlockTags.WOODEN_TRAPDOORS) || state.is(BlockTags.WOODEN_DOORS)
+            || state.is(BlockTags.FENCE_GATES) || state.is(BlockTags.WOOL_CARPETS)
+            || state.is(net.minecraft.world.level.block.Blocks.LANTERN)
+            || state.is(net.minecraft.world.level.block.Blocks.SOUL_LANTERN)
+            || state.is(net.minecraft.world.level.block.Blocks.TORCH)
+            || state.is(net.minecraft.world.level.block.Blocks.WALL_TORCH)
+            || state.is(net.minecraft.world.level.block.Blocks.LADDER)
+            || state.is(net.minecraft.world.level.block.Blocks.GLASS_PANE)) return 0.08;
         if (state.is(BlockTags.WOODEN_STAIRS)) return 0.75;
         if (state.is(BlockTags.WOODEN_SLABS) && !doubleSlab()) return 0.5;
         return 1;
@@ -59,6 +67,14 @@ record Part(BlockPos pos, BlockState state) {
         if (state.is(BlockTags.WOOL)) return 0.08;
         if (state.is(BlockTags.WOODEN_SLABS) && doubleSlab()) return 0.48;
         if (state.is(BlockTags.WOODEN_FENCES) || state.is(BlockTags.WOODEN_SLABS)) return 0.24;
+        if (state.is(BlockTags.WOODEN_TRAPDOORS) || state.is(BlockTags.WOODEN_DOORS)
+            || state.is(BlockTags.FENCE_GATES) || state.is(BlockTags.WOOL_CARPETS)
+            || state.is(net.minecraft.world.level.block.Blocks.LANTERN)
+            || state.is(net.minecraft.world.level.block.Blocks.SOUL_LANTERN)
+            || state.is(net.minecraft.world.level.block.Blocks.TORCH)
+            || state.is(net.minecraft.world.level.block.Blocks.WALL_TORCH)
+            || state.is(net.minecraft.world.level.block.Blocks.LADDER)
+            || state.is(net.minecraft.world.level.block.Blocks.GLASS_PANE)) return 0.08;
         return 0.5;
     }
 
@@ -71,9 +87,15 @@ record Part(BlockPos pos, BlockState state) {
         if(s.hasBlockEntity()) return Cargo.holds(s) || s.is(BlockTags.BEDS);
         return
             (s.is(net.minecraft.world.level.block.Blocks.IRON_BLOCK) || s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)
-            || s.getBlock() instanceof Furniture || s.is(Fleet.sail) || s.is(Fleet.mast) || s.is(Fleet.spire) || s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOOL)
-            || s.is(BlockTags.WOODEN_FENCES) || s.is(BlockTags.WOODEN_SLABS)
-            || s.is(BlockTags.WOODEN_STAIRS));
+            || s.getBlock() instanceof Furniture || s.is(Fleet.sail) || s.is(Fleet.mast) || s.is(Fleet.spire)
+            || s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOOL) || s.is(BlockTags.WOOL_CARPETS)
+            || s.is(BlockTags.WOODEN_FENCES) || s.is(BlockTags.WOODEN_SLABS) || s.is(BlockTags.WOODEN_STAIRS)
+            || s.is(BlockTags.WOODEN_TRAPDOORS) || s.is(BlockTags.WOODEN_DOORS) || s.is(BlockTags.FENCE_GATES)
+            || s.is(net.minecraft.world.level.block.Blocks.LANTERN) || s.is(net.minecraft.world.level.block.Blocks.SOUL_LANTERN)
+            || s.is(net.minecraft.world.level.block.Blocks.TORCH) || s.is(net.minecraft.world.level.block.Blocks.WALL_TORCH)
+            || s.is(net.minecraft.world.level.block.Blocks.LADDER)
+            || s.is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE)
+            || s.is(net.minecraft.world.level.block.Blocks.GLASS) || s.is(net.minecraft.world.level.block.Blocks.GLASS_PANE));
     }
 }
 

@@ -371,10 +371,25 @@ public final class Ship extends Entity {
     private boolean clear(Vec3 origin, float yaw) { return clear(origin,yaw,Vec3.ZERO); }
 
     private List<Ship> traffic=List.of();
+    private String lastObstacle="";
     private boolean occupied(AABB area) {
         for(var other:traffic) if(!Double.isNaN(other.layout.query(area,other.position(),other.getYRot(),
                 other.roll(),other.pitch(),null,Double.NaN))) return true;
         return false;
+    }
+
+    private String describeCollision(AABB area, Part part) {
+        if (!level().getWorldBorder().isWithinBounds(area)) return "world_border";
+        if (occupied(area)) return "ship";
+        var min = BlockPos.containing(area.minX, area.minY, area.minZ);
+        var max = BlockPos.containing(area.maxX, area.maxY, area.maxZ);
+        for (var p : BlockPos.betweenClosed(min, max)) {
+            var bs = level().getBlockState(p);
+            if (!bs.getCollisionShape(level(), p).isEmpty()) {
+                return bs.getBlock().getName().getString() + " @ " + p.getX() + "," + p.getY() + "," + p.getZ();
+            }
+        }
+        return "block @ " + min.getX() + "," + min.getY() + "," + min.getZ();
     }
 
     private boolean clear(Vec3 origin, float yaw, Vec3 impact) {
@@ -386,9 +401,12 @@ public final class Ship extends Entity {
                         && !level().getBlockCollisions(this,region).iterator().hasNext()) continue;
             }
             for (Part part : section.parts) {
+                if (part.state().getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty())
+                    continue;
                 AABB area = box(part,frame).deflate(0.025);
                 if (!level().getWorldBorder().isWithinBounds(area) || occupied(area) ||
                     level().getBlockCollisions(this, area).iterator().hasNext()) {
+                    lastObstacle = describeCollision(area, part);
                     if (depthAt(part.pos())>.08 && bilge.impact(part,impact)) {
                         updateBilge();
                         if (getFirstPassenger() instanceof ServerPlayer pilot)
@@ -554,8 +572,10 @@ public final class Ship extends Entity {
             horizontal=Vec3.ZERO;
             if(holding() || drop()>0) {
                 stop();
+                var msg = net.minecraft.network.chat.Component.translatable("fleet.obstacle")
+                    .append(lastObstacle.isEmpty() ? "" : " (" + lastObstacle + ")");
                 for(var nearby:level().players()) if(ownedBy(nearby))
-                    nearby.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.obstacle"));
+                    nearby.sendSystemMessage(msg);
             }
         }
         if (Math.abs(vy)>1e-7 && !clear(position().add(horizontal).add(0, vy, 0), getYRot())) vy = 0;
