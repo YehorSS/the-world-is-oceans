@@ -229,6 +229,17 @@ public final class Ship extends Entity {
         updated.set(index,new Part(p,state));
         setHull(updated);
     }
+
+    /** Locally destroy a single block on the ship (combat impact). Never breaks the helm or last block. */
+    boolean breakPart(BlockPos p) {
+        if (parts.size() <= 4) return false;
+        Part target = layout.at.get(p);
+        if (target == null || target.state().is(Fleet.wheel)) return false;
+        var updated = new ArrayList<>(parts);
+        if (!updated.remove(target)) return false;
+        setHull(updated);
+        return true;
+    }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
         if(DATA.equals(key) && entityData.get(DATA).startsWith("npc:")) {
@@ -485,15 +496,9 @@ public final class Ship extends Entity {
             }
         }
 
-        bilge.tick(this::depthAt,roll(),pitch());
-        roll-=bilge.momentX+cargo.momentX;
-        pitch-=bilge.momentZ+cargo.momentZ;
-        if(tickCount%6==0) for(var leak:bilge.holes) {
-            if(depthAt(leak)<=.08) continue;
-            var point=point(leak);
-            ((ServerLevel)level()).sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
-                    point.x,point.y+.7,point.z,4,.2,.16,.2,.05);
-        }
+        // Leak/flooding mechanic disabled; skip bilge water ingress
+        roll-=cargo.momentX;
+        pitch-=cargo.momentZ;
         updateBilge();
         if (bilge.breach != null && bilge.water >= bilge.capacity * 0.99 && !owner.isEmpty() && (insured || registered)) {
             ServerLevel srv = (ServerLevel) level();
@@ -722,8 +727,6 @@ public final class Ship extends Entity {
                 if(sailDamage()>0) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.sailWearHud",sailDamage()).withColor(0xFFE082));
             }
-            if(flood()>0 || hole().isPresent()) panel.append(net.minecraft.network.chat.Component.translatable(
-                hole().isPresent()?"fleet.alert":"fleet.wet",flood()).withColor(0xFF9353));
             pilot.sendOverlayMessage(panel);
         }
         var now=frame();
@@ -782,7 +785,6 @@ public final class Ship extends Entity {
         if (!ownedBy(player)) return Helm.fail(player, "owner");
         if(mooring.active()) return Helm.fail(player,"tied");
         if(cargo.busy() || !berths.empty()) return Helm.fail(player,"busy");
-        if (hole().isPresent() || flood()>0) return Helm.fail(player,"drainfirst");
         if (isRemoved() || isVehicle())
             return Helm.fail(player, "cargo");
         BlockPos base = blockPosition();

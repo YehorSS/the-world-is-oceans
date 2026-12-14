@@ -188,10 +188,6 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
                 ship.cargo.boxes.get(other).setBlockState(single);
             }
         }
-        if(part.seals() && ship.hydro.skin.contains(p) && ship.hydro.inside(p)>=0) {
-            ship.gaps.add(p);
-            ship.bilge.puncture(p);
-        }
         ship.cargo.boxes.remove(p);
         var remaining = new ArrayList<>(next.values());
         Mast.connectParts(remaining);

@@ -1,6 +1,212 @@
 ﻿{
-  "parent": "minecraft:item/handheld",
+  "texture_size": [64, 64],
   "textures": {
-    "layer0": "tidal_fleet:item/flintlock_pistol"
+    "0": "tidal_fleet:item/firearms_3d",
+    "particle": "tidal_fleet:item/firearms_3d"
+  },
+  "elements": [
+    {
+      "name": "pistol_grip",
+      "from": [7.0, 1.6, 11.4],
+      "to": [9.0, 7.2, 14.0],
+      "rotation": { "angle": -26, "axis": "x", "origin": [8, 6.8, 12.2] },
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "east":  { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "south": { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "west":  { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "up":    { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "down":  { "uv": [0, 0, 8, 8], "texture": "#0" }
+      }
+    },
+    {
+      "name": "pommel_brass",
+      "from": [6.85, 0.7, 11.2],
+      "to": [9.15, 2.0, 14.2],
+      "rotation": { "angle": -26, "axis": "x", "origin": [8, 6.8, 12.2] },
+      "faces": {
+        "north": { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "east":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "south": { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "west":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "up":    { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "down":  { "uv": [0, 8, 8, 16], "texture": "#0" }
+      }
+    },
+    {
+      "name": "body_stock",
+      "from": [7.05, 5.6, 1.8],
+      "to": [8.95, 7.6, 12.4],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "east":  { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "south": { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "west":  { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "up":    { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "down":  { "uv": [0, 0, 8, 8], "texture": "#0" }
+      }
+    },
+    {
+      "name": "barrel",
+      "from": [7.2, 7.2, -1.5],
+      "to": [8.8, 8.8, 11.4],
+      "faces": {
+        "north": { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "east":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "west":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "up":    { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "down":  { "uv": [8, 0, 16, 8], "texture": "#0" }
+      }
+    },
+    {
+      "name": "muzzle_bore",
+      "from": [7.5, 7.5, -1.65],
+      "to": [8.5, 8.5, -1.45],
+      "faces": {
+        "north": { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "east":  { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "west":  { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "up":    { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "down":  { "uv": [8, 8, 16, 16], "texture": "#0" }
+      }
+    },
+    {
+      "name": "front_sight",
+      "from": [7.8, 8.8, -0.8],
+      "to": [8.2, 9.4, 0.0],
+      "faces": {
+        "north": { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "east":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "south": { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "west":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "up":    { "uv": [0, 8, 8, 16], "texture": "#0" }
+      }
+    },
+    {
+      "name": "brass_band",
+      "from": [6.95, 5.5, 1.5],
+      "to": [9.05, 8.9, 2.8],
+      "faces": {
+        "north": { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "east":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "south": { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "west":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "up":    { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "down":  { "uv": [0, 8, 8, 16], "texture": "#0" }
+      }
+    },
+    {
+      "name": "ramrod",
+      "from": [7.7, 5.1, -0.5],
+      "to": [8.3, 5.6, 8.0],
+      "faces": {
+        "north": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "east":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "west":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "down":  { "uv": [8, 0, 16, 8], "texture": "#0" }
+      }
+    },
+    {
+      "name": "flintlock_plate",
+      "from": [8.9, 6.0, 7.2],
+      "to": [9.3, 7.8, 11.4],
+      "faces": {
+        "north": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "east":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "west":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "up":    { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "down":  { "uv": [8, 0, 16, 8], "texture": "#0" }
+      }
+    },
+    {
+      "name": "hammer_cock",
+      "from": [9.15, 7.3, 9.2],
+      "to": [9.7, 9.8, 10.7],
+      "rotation": { "angle": 22, "axis": "x", "origin": [9.4, 7.5, 9.9] },
+      "faces": {
+        "north": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "east":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "west":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "up":    { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "down":  { "uv": [8, 0, 16, 8], "texture": "#0" }
+      }
+    },
+    {
+      "name": "frizzen",
+      "from": [8.95, 7.6, 7.4],
+      "to": [9.6, 9.3, 8.3],
+      "faces": {
+        "north": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "east":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "west":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "up":    { "uv": [8, 0, 16, 8], "texture": "#0" }
+      }
+    },
+    {
+      "name": "trigger_guard",
+      "from": [7.55, 3.8, 8.2],
+      "to": [8.45, 5.6, 11.6],
+      "faces": {
+        "north": { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "east":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "south": { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "west":  { "uv": [0, 8, 8, 16], "texture": "#0" },
+        "down":  { "uv": [0, 8, 8, 16], "texture": "#0" }
+      }
+    },
+    {
+      "name": "trigger",
+      "from": [7.8, 4.3, 9.7],
+      "to": [8.2, 5.6, 10.3],
+      "rotation": { "angle": 18, "axis": "x", "origin": [8, 5.5, 10.0] },
+      "faces": {
+        "north": { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "east":  { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "south": { "uv": [8, 8, 16, 16], "texture": "#0" },
+        "west":  { "uv": [8, 8, 16, 16], "texture": "#0" }
+      }
+    }
+  ],
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [4, 4, 0],
+      "translation": [-1.4, 3.8, -1.8],
+      "scale": [0.90, 0.90, 0.95]
+    },
+    "firstperson_lefthand": {
+      "rotation": [4, 4, 0],
+      "translation": [-1.4, 3.8, -1.8],
+      "scale": [0.90, 0.90, 0.95]
+    },
+    "thirdperson_righthand": {
+      "rotation": [0, 0, 0],
+      "translation": [0.0, 2.0, -1.5],
+      "scale": [0.78, 0.78, 0.82]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [0, 0, 0],
+      "translation": [0.0, 2.0, -1.5],
+      "scale": [0.78, 0.78, 0.82]
+    },
+    "gui": {
+      "rotation": [16, 130, -22],
+      "translation": [0.0, 1.5, 0],
+      "scale": [0.82, 0.82, 0.82]
+    },
+    "ground": {
+      "rotation": [0, 0, 90],
+      "translation": [0, 2.0, 0],
+      "scale": [0.65, 0.65, 0.65]
+    },
+    "fixed": {
+      "rotation": [0, 90, 0],
+      "translation": [0, 0.5, 0],
+      "scale": [0.75, 0.75, 0.75]
+    }
   }
 }

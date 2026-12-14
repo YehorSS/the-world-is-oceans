@@ -77,4 +77,30 @@ final class Ballistics {
         }
         return best;
     }
+
+    /**
+     * Try a grazing ricochet off a hard surface with normal `n` (unit vector).
+     * Returns reflected velocity if impact angle is shallow (< ~20 deg) and speed is sufficient, else null.
+     */
+    static Vec3 trySolidRicochet(Vec3 vel, Vec3 normal, int ricochets, boolean hardSurface) {
+        if (!hardSurface || ricochets >= 2) return null;
+        double speed = vel.length();
+        if (speed < 0.45) return null;
+        double vn = vel.dot(normal);
+        if (vn >= 0) return null; // moving away from surface
+        double cosAngle = -vn / speed;
+        if (cosAngle > 0.34) return null; // steeper than ~20 deg -> penetrate/stop instead of ricochet
+        // Reflect with 62% energy retention
+        return vel.subtract(normal.scale(2.0 * vn)).scale(0.62);
+    }
+
+    /** Scale damage by current kinetic velocity relative to nominal muzzle speed. */
+    static float kineticDamage(float baseDamage, double speed, int kind, boolean headshot, boolean submerged) {
+        double ref = kind == CANNONBALL ? 1.55 : kind == LEAD_SHOT ? 2.8 : 1.9;
+        double factor = Math.clamp(speed / ref, 0.35, 1.35);
+        float dmg = (float) (baseDamage * factor);
+        if (headshot) dmg *= 1.6f;
+        if (submerged) dmg *= 0.4f;
+        return dmg;
+    }
 }

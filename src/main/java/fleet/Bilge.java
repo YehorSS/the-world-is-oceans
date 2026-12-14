@@ -63,12 +63,8 @@ final class Bilge {
         breach=holes.isEmpty()?null:holes.getFirst();
     }
     boolean impact(Part hit,Vec3 velocity) {
-        if(impactDelay>0 || holes.contains(hit.pos()) || velocity.horizontalDistance()<.16 ||
-            !(hit.state().is(BlockTags.PLANKS) || hit.state().is(BlockTags.LOGS)
-                || hit.state().is(BlockTags.WOODEN_STAIRS) || hit.state().is(BlockTags.WOODEN_SLABS))) return false;
-        puncture(hit.pos());
-        impactDelay=40;
-        return true;
+        // Hull leak/flooding mechanic disabled; combat uses direct local block destruction instead
+        return false;
     }
     void bail(int index,double volume) {
         if(index<0 || index>=amounts.length || amounts[index]<=0) index=fullest();

@@ -114,7 +114,6 @@ final class Port extends Block {
                 ShipRegistry.registerOrUpdate(player.level(), ship);
                 player.sendSystemMessage(Component.translatable("fleet.registered",ship.number()));
             } else if (action==2 && ship.registered && order.quote==value(ship)) {
-                if (ship.flood()>0 || ship.hole().isPresent()) { Helm.fail(player,"drainfirst"); return; }
                 if(ship.cargo.busy() || ship.cargo.loaded() || !ship.berths.empty() || ship.mooring.active()) {
                     Helm.fail(player,"busy"); return;
                 }

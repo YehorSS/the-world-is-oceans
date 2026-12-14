@@ -209,22 +209,7 @@ public class FleetTests {
         world.setBlockAndUpdate(wall,Blocks.STONE.defaultBlockState());
         ship.setDeltaMovement(0,0,0.3);
         ship.tick();
-        if(ship.hole().isEmpty()) throw new AssertionError("no hull impact");
-        for(int i=0;i<30;i++) ship.tick();
-        if(ship.flood()==0) throw new AssertionError("dry hold");
-        player.getInventory().add(new net.minecraft.world.item.ItemStack(Blocks.OAK_PLANKS));
-        ship.service(player,1);
-        double after=ship.bilge.water;
-        for(int i=0;i<12;i++) ship.tick();
-        if(ship.hole().isPresent() || ship.bilge.water!=after) throw new AssertionError("repair");
-        player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.REDSTONE));
-        ship.service(player,3);
-        for(int i=0;i<40;i++) ship.tick();
-        if(ship.power()<=0 || ship.flood()!=0) throw new AssertionError("pump");
-        ship.bilge.water=0.8;
-        player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BUCKET));
-        ship.service(player,2);
-        if(ship.bilge.water>0) throw new AssertionError("bail");
+        if(ship.hole().isPresent() || ship.flood()!=0) throw new AssertionError("leak mechanic should be disabled");
         var wind=Sailing.sample(20,0);
         if(new SeaState(20,wind,0).height(1,2)==0 || new SeaState(20,wind,1).height(1,2)==new SeaState(40,wind,1).height(1,2))
             throw new AssertionError("wave physics");
@@ -874,6 +859,19 @@ public class FleetTests {
         for (var l : megaHydro.layers) layeredCount += l.cells().length;
         if (layeredCount != megaHydro.cells.size() || megaHydro.layers.length < 15)
             throw new AssertionError("Hydrostatics layer indexing mismatch: " + layeredCount + " vs " + megaHydro.cells.size());
+
+        // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
+        Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);
+        if (graze == null || graze.y <= 0) throw new AssertionError("expected grazing solid ricochet");
+        if (Ballistics.trySolidRicochet(new Vec3(0, -1.5, 0), new Vec3(0, 1, 0), 0, true) != null)
+            throw new AssertionError("perpendicular hit should not ricochet");
+        float bodyDmg = Ballistics.kineticDamage(14.5f, 3.0, Ballistics.LEAD_SHOT, false, false);
+        float headDmg = Ballistics.kineticDamage(14.5f, 3.0, Ballistics.LEAD_SHOT, true, false);
+        if (headDmg <= bodyDmg * 1.5f) throw new AssertionError("headshot multiplier missing");
+        int partsBefore = ship.parts.size();
+        if (!ship.breakPart(new BlockPos(2, -1, 0)) || ship.parts.size() != partsBefore - 1)
+            throw new AssertionError("local hull block destruction failed");
+        if (ship.breakPart(BlockPos.ZERO)) throw new AssertionError("helm must never be broken by combat");
 
         // Cleanup
         shots.forEach(Cannonball::discard);

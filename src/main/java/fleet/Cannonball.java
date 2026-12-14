@@ -105,22 +105,7 @@ public final class Cannonball extends ThrowableItemProjectile {
             Entity ignore = age <= 4 && sourceShipId >= 0 ? srv.getEntity(sourceShipId) : null;
             DeckLayout.Hit shipHit = Ballistics.sweepShips(srv, prevPos, nextPos, ignore);
             if (shipHit != null) {
-                Ship ship = shipHit.ship();
-                Vec3 hitWorld = ship.frame().world(shipHit.local().getLocation().subtract(0.5, 0, 0.5));
-                setPos(hitWorld);
-                if (spec.breaches()) {
-                    if (ship.bilge != null) {
-                        ship.bilge.puncture(shipHit.part().pos());
-                        ship.syncWater();
-                    }
-                    ship.applyRecoil(shipHit.part().pos(), vel.normalize().scale(-1), 16.0);
-                    impact(srv, true);
-                } else {
-                    srv.sendParticles(ParticleTypes.CRIT, hitWorld.x, hitWorld.y, hitWorld.z, 5, 0.12, 0.12, 0.12, 0.08);
-                    srv.playSound(null, hitWorld.x, hitWorld.y, hitWorld.z, SoundEvents.WOOD_HIT,
-                        SoundSource.BLOCKS, 0.9f, 1.1f);
-                    discard();
-                }
+                handleShipImpact(srv, shipHit, vel, spec);
                 return;
             }
         }
@@ -141,28 +126,172 @@ public final class Cannonball extends ThrowableItemProjectile {
         }
     }
 
+    private void handleShipImpact(ServerLevel srv, DeckLayout.Hit shipHit, Vec3 vel, Ballistics.Spec spec) {
+        Ship ship = shipHit.ship();
+        Part part = shipHit.part();
+        var state = part.state();
+        Vec3 hitWorld = ship.frame().world(shipHit.local().getLocation().subtract(0.5, 0, 0.5));
+        var face = shipHit.local().getDirection();
+        Vec3 worldNormal = ship.frame().worldDir(face.getStepX(), face.getStepY(), face.getStepZ()).normalize();
+        setPos(hitWorld);
+
+        // 1. Sails: tear canvas and punch straight through with minimal slowdown
+        if (state.is(Fleet.sail)) {
+            ship.sailDamage(ship.sailDamage() + (spec.breaches() ? 8 : 2));
+            srv.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state),
+                hitWorld.x, hitWorld.y, hitWorld.z, spec.breaches() ? 14 : 5, 0.25, 0.25, 0.25, 0.08);
+            srv.playSound(null, hitWorld.x, hitWorld.y, hitWorld.z, SoundEvents.WOOL_BREAK,
+                SoundSource.BLOCKS, 1.0f, 0.9f);
+            if (spec.breaches()) ship.breakPart(part.pos());
+            // Punch through sail canvas
+            Vec3 through = vel.scale(spec.breaches() ? 0.85 : 0.72);
+            setPos(hitWorld.add(vel.normalize().scale(0.55)));
+            setDeltaMovement(through);
+            return;
+        }
+
+        // 2. Grazing ricochet off solid hull armor at shallow angle
+        boolean hardHull = state.getDestroySpeed(srv, net.minecraft.core.BlockPos.ZERO) >= 1.5f;
+        Vec3 bounced = Ballistics.trySolidRicochet(vel, worldNormal, ricochets, hardHull);
+        if (bounced != null) {
+            ricochets++;
+            setPos(hitWorld.add(worldNormal.scale(0.18)));
+            setDeltaMovement(bounced);
+            ship.applyRecoil(part.pos(), vel.normalize().scale(-1), spec.breaches() ? 6.0 : 1.0);
+            srv.sendParticles(ParticleTypes.CRIT, hitWorld.x, hitWorld.y, hitWorld.z, 8, 0.15, 0.15, 0.15, 0.12);
+            srv.playSound(null, hitWorld.x, hitWorld.y, hitWorld.z, SoundEvents.ANVIL_PLACE,
+                SoundSource.BLOCKS, 0.85f, 1.55f + 0.15f * ricochets);
+            return;
+        }
+
+        // 3. Direct impact: material-accurate splinters + hull breach/destruction + splinter blast
+        srv.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state),
+            hitWorld.x, hitWorld.y, hitWorld.z, spec.breaches() ? 22 : 7, 0.3, 0.3, 0.3, 0.14);
+
+        if (spec.breaches()) {
+            double speed = vel.length();
+            ship.applyRecoil(part.pos(), vel.normalize().scale(-1), 16.0);
+
+            // Local hull destruction: break impacted block and 1 adjacent plank on high-energy hits
+            boolean broke = ship.breakPart(part.pos());
+            if (broke && speed > 1.15) {
+                for (var dir : net.minecraft.core.Direction.values()) {
+                    var adj = part.pos().relative(dir);
+                    Part nb = ship.layout.at.get(adj);
+                    if (nb != null && !nb.state().is(Fleet.wheel) && !nb.state().is(Fleet.cannon)) {
+                        ship.breakPart(adj);
+                        break;
+                    }
+                }
+            }
+
+            // Wooden splinter blast hurts crew/entities behind the hit bulwark
+            AABB blast = AABB.ofSize(hitWorld, 6.4, 4.0, 6.4);
+            for (LivingEntity victim : srv.getEntitiesOfClass(LivingEntity.class, blast)) {
+                double d = victim.position().distanceTo(hitWorld);
+                if (d < 3.2) {
+                    float splinterDmg = (float) (5.5 * (1.0 - d / 3.2));
+                    victim.hurtServer(srv, damageSources().thrown(this, getOwner()), splinterDmg);
+                    Vec3 away = victim.position().subtract(hitWorld).normalize();
+                    victim.push(away.x * 0.45, 0.22, away.z * 0.45);
+                }
+            }
+
+            // High-energy cannonballs can punch clean through thin wooden bulwarks
+            if (broke && speed > 1.1) {
+                srv.sendParticles(ParticleTypes.EXPLOSION, hitWorld.x, hitWorld.y, hitWorld.z, 1, 0.15, 0.15, 0.15, 0.0);
+                srv.playSound(null, hitWorld.x, hitWorld.y, hitWorld.z, SoundEvents.GENERIC_EXPLODE.value(),
+                    SoundSource.BLOCKS, 1.3f, 0.95f);
+                setPos(hitWorld.add(vel.normalize().scale(0.85)));
+                setDeltaMovement(vel.scale(0.45));
+                return;
+            }
+            impact(srv, true);
+        } else {
+            // Fragile deck props (glass/lanterns) shatter from musket fire
+            if (state.getDestroySpeed(srv, net.minecraft.core.BlockPos.ZERO) <= 0.6f) {
+                ship.breakPart(part.pos());
+            }
+            srv.sendParticles(ParticleTypes.CRIT, hitWorld.x, hitWorld.y, hitWorld.z, 5, 0.12, 0.12, 0.12, 0.08);
+            srv.playSound(null, hitWorld.x, hitWorld.y, hitWorld.z, SoundEvents.WOOD_HIT,
+                SoundSource.BLOCKS, 0.9f, 1.1f);
+            discard();
+        }
+    }
+
     @Override protected void onHitEntity(EntityHitResult hit) {
         super.onHitEntity(hit);
         if (level() instanceof ServerLevel srv) {
             Entity target = hit.getEntity();
             if (target instanceof Ship) return; // Handled cleanly by swept hull raycast above
-            Ballistics.Spec spec = Ballistics.spec(kind());
-            float dmg = customDamage > 0 ? customDamage : spec.damage();
-            if (submerged) dmg *= 0.4f;
+            int k = kind();
+            Ballistics.Spec spec = Ballistics.spec(k);
+            Vec3 vel = getDeltaMovement();
+            double speed = vel.length();
+            boolean headshot = k == Ballistics.LEAD_SHOT && target instanceof LivingEntity
+                && hit.getLocation().y >= target.getEyeY() - 0.28;
+            float baseDmg = customDamage > 0 ? customDamage : spec.damage();
+            float dmg = Ballistics.kineticDamage(baseDmg, speed, k, headshot, submerged);
+
             Entity owner = getOwner();
             target.hurtServer(srv, damageSources().thrown(this, owner), dmg);
-            Vec3 vel = getDeltaMovement();
             if (vel.lengthSqr() > 1e-4) {
                 Vec3 push = vel.normalize().scale(spec.knockback() * (submerged ? 0.35 : 1.0));
-                target.push(push.x, spec.heavy() ? 0.35 : 0.12, push.z);
+                target.push(push.x, spec.heavy() ? 0.35 : 0.14, push.z);
+            }
+            if (headshot) {
+                srv.sendParticles(ParticleTypes.CRIT, hit.getLocation().x, hit.getLocation().y, hit.getLocation().z,
+                    12, 0.15, 0.15, 0.15, 0.15);
+                srv.playSound(null, hit.getLocation().x, hit.getLocation().y, hit.getLocation().z,
+                    SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0f, 1.6f);
+            }
+            // Heavy cannonballs punch through soft targets if still moving fast
+            if (spec.heavy() && speed > 1.0 && !target.isAlive()) {
+                setDeltaMovement(vel.scale(0.75));
+                return;
             }
             impact(srv, spec.heavy());
         }
     }
 
     @Override protected void onHitBlock(BlockHitResult hit) {
+        if (level() instanceof ServerLevel srv) {
+            var pos = hit.getBlockPos();
+            var state = srv.getBlockState(pos);
+            Vec3 vel = getDeltaMovement();
+            var face = hit.getDirection();
+            Vec3 normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
+            float hardness = state.getDestroySpeed(srv, pos);
+
+            // Grazing ricochet off hard stone/metal terrain
+            Vec3 bounced = Ballistics.trySolidRicochet(vel, normal, ricochets, hardness >= 1.5f);
+            if (bounced != null) {
+                ricochets++;
+                Vec3 loc = hit.getLocation();
+                setPos(loc.add(normal.scale(0.12)));
+                setDeltaMovement(bounced);
+                srv.sendParticles(ParticleTypes.CRIT, loc.x, loc.y, loc.z, 8, 0.12, 0.12, 0.12, 0.12);
+                srv.playSound(null, loc.x, loc.y, loc.z, SoundEvents.ANVIL_PLACE,
+                    SoundSource.BLOCKS, 0.75f, 1.6f + 0.15f * ricochets);
+                return;
+            }
+
+            // Material-accurate debris particles on block impact
+            Vec3 loc = hit.getLocation();
+            Ballistics.Spec spec = Ballistics.spec(kind());
+            srv.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state),
+                loc.x, loc.y, loc.z, spec.heavy() ? 18 : 6, 0.22, 0.22, 0.22, 0.12);
+
+            // Fragile blocks (glass, leaves) shatter on any shot
+            if (hardness >= 0f && hardness <= 0.45f) {
+                srv.destroyBlock(pos, false, getOwner());
+                setDeltaMovement(vel.scale(0.85));
+                return;
+            }
+            impact(srv, spec.heavy());
+            return;
+        }
         super.onHitBlock(hit);
-        if (level() instanceof ServerLevel srv) impact(srv, Ballistics.spec(kind()).heavy());
     }
 
     private void impact(ServerLevel srv, boolean heavy) {
