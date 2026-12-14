@@ -85,6 +85,7 @@ final class HullMesh {
     final List<SailGroup> sails = new ArrayList<>();
     final List<Part> spires = new ArrayList<>();
     final List<Part> cannons = new ArrayList<>();
+    final List<Part> rudders = new ArrayList<>();
     final List<Part> entities = new ArrayList<>();
 
     private static boolean isFineDetail(net.minecraft.world.level.block.state.BlockState s) {
@@ -134,6 +135,7 @@ final class HullMesh {
             var state = part.state();
             if (state.is(Fleet.spire)) { spires.add(part); continue; }
             if (state.is(Fleet.cannon)) { cannons.add(part); continue; }
+            if (state.is(Fleet.rudder)) { rudders.add(part); continue; }
             if (state.getBlock() instanceof EntityBlock) { entities.add(part); continue; }
 
             var pos = part.pos();
@@ -193,7 +195,7 @@ final class HullMesh {
         return built;
     }
 
-    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, int light, boolean far) {
+    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, float billow, int light, boolean far) {
         long t0 = PerfDebug.start();
         Batch hull = far ? farSolid : solid;
         int quads = (hull.count + translucent.count) / 4;
@@ -209,7 +211,7 @@ final class HullMesh {
             Batch clothBatch = far ? group.farCloth : group.cloth;
             if (clothBatch.count > 0) {
                 poses.pushPose();
-                poses.scale(1f, drop, 1f);
+                poses.scale(1f, drop, 1f + billow * 0.35f);
                 clothBatch.draw(poses, output, sailType, light);
                 quads += clothBatch.count / 4;
                 poses.popPose();

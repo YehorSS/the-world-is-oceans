@@ -5,7 +5,9 @@ import net.minecraft.core.*;
 
 final class Hydrostatics {
     record Cell(BlockPos pos,double volume,double mass,boolean sail) {}
+    record Layer(int y,Cell[] cells,int maxAbsX,int maxAbsZ,int sailCount) {}
     final List<Cell> cells=new ArrayList<>();
+    final Layer[] layers;
     final List<List<BlockPos>> rooms=new ArrayList<>();
     final Map<BlockPos,Integer> roomAt=new HashMap<>();
     final Set<BlockPos> skin=new HashSet<>();
@@ -34,7 +36,7 @@ final class Hydrostatics {
             inertia+=part.mass()*(1+p.getX()*p.getX()+p.getZ()*p.getZ());
             cells.add(new Cell(p,part.volume(),part.mass(),sail));
         }
-        if(parts.isEmpty()) return;
+        if(parts.isEmpty()) { layers=new Layer[0]; return; }
         // Flat padded grid: first flood the sea, then label every connected interior.
         --x0; --y0; --z0;
         int w=x1-x0+2,h=y1-y0+2,d=z1-z0+2, layer=w*d;
@@ -77,6 +79,21 @@ final class Hydrostatics {
             int a=p.getX()-x0+(p.getZ()-z0)*w+(p.getY()-y0)*layer;
             if(!part.seals() || grid[a-1]==2 || grid[a+1]==2 || grid[a-w]==2 ||
                 grid[a+w]==2 || grid[a-layer]==2 || grid[a+layer]==2) skin.add(p);
+        }
+        // Group cells by local Y for O(1) dry-layer culling on mega-ships (exact buoyancy match).
+        var byY = new TreeMap<Integer, List<Cell>>();
+        for (var c : cells) byY.computeIfAbsent(c.pos().getY(), k -> new ArrayList<>()).add(c);
+        layers = new Layer[byY.size()];
+        int li = 0;
+        for (var e : byY.entrySet()) {
+            var list = e.getValue();
+            int mx = 0, mz = 0, sc = 0;
+            for (var c : list) {
+                mx = Math.max(mx, Math.abs(c.pos().getX()));
+                mz = Math.max(mz, Math.abs(c.pos().getZ()));
+                if (c.sail()) sc++;
+            }
+            layers[li++] = new Layer(e.getKey(), list.toArray(new Cell[0]), mx, mz, sc);
         }
     }
     int inside(BlockPos p) {

@@ -57,7 +57,7 @@ public final class Ship extends Entity {
     private static final EntityDataAccessor<Integer> DROP=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ANGLE=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     final Map<BlockPos,Vec3> pivots=new HashMap<>();
-    float visualAngle, visualDrop=.08f;
+    float visualAngle, visualDrop=.08f, visualRudder, visualBillow;
     boolean hasWinch(){ return parts.stream().anyMatch(p->p.state().is(Fleet.winch)); }
     int drop(){ return entityData.get(DROP); }
     int angle(){ return entityData.get(ANGLE); }
@@ -448,23 +448,35 @@ public final class Ship extends Entity {
                 ship->ship!=this && ship.isAlive() && ship.extent().intersects(area));
         var body=frame();
         double flowX=0,flowZ=0;
-        for(var cell:hydro.cells) {
-            Vec3 at=body.point(cell.pos());
-            double depth=sea.depth(level(),at,false);
-            if(depth>0) {
-                var p=BlockPos.containing(at);
-                var fluid=level().getFluidState(p);
-                if(!fluid.isSource() && fluid.is(FluidTags.WATER)) {
-                    var current=fluid.getFlow(level(),p);
-                    double contact=Math.min(1,depth)*cell.volume();
-                    flowX+=current.x*contact; flowZ+=current.z*contact;
-                }
+        double seaRef=SeaPhysics.surfaceAt(level(),sea,getX(),getY(),getZ());
+        double maxWaterY=Double.isNaN(seaRef)?Double.POSITIVE_INFINITY:seaRef+sea.energy*2.5+1.6;
+        double oy=position().y, ayx=Math.abs(body.yx), ayz=Math.abs(body.yz);
+        roll-=hydro.momentX;
+        pitch-=hydro.momentZ;
+        for(var layer:hydro.layers) {
+            double layerMinY=oy+layer.y()*body.yy-ayx*layer.maxAbsX()-ayz*layer.maxAbsZ();
+            if(layerMinY>maxWaterY) {
+                exposed+=layer.sailCount();
+                continue;
             }
-            if(cell.sail()) exposed+=1-Math.clamp(depth,0,1);
-            double up = cell.volume()*Math.clamp(depth, 0, 1);
-            lift += up;
-            roll += (up-cell.mass())*cell.pos().getX();
-            pitch += (up-cell.mass())*cell.pos().getZ();
+            for(var cell:layer.cells()) {
+                Vec3 at=body.point(cell.pos());
+                double depth=sea.depth(level(),at,false);
+                if(depth>0) {
+                    var p=BlockPos.containing(at);
+                    var fluid=level().getFluidState(p);
+                    if(!fluid.isSource() && fluid.is(FluidTags.WATER)) {
+                        var current=fluid.getFlow(level(),p);
+                        double contact=Math.min(1,depth)*cell.volume();
+                        flowX+=current.x*contact; flowZ+=current.z*contact;
+                    }
+                    double up=cell.volume()*Math.min(1,depth);
+                    lift+=up;
+                    roll+=up*cell.pos().getX();
+                    pitch+=up*cell.pos().getZ();
+                }
+                if(cell.sail()) exposed+=1-Math.clamp(depth,0,1);
+            }
         }
 
         bilge.tick(this::depthAt,roll(),pitch());
@@ -641,6 +653,12 @@ public final class Ship extends Entity {
             visualAngle+=(angle()-visualAngle)*0.2f;
             visualDrop+=(Math.max(0.08f,drop()/4f)-visualDrop)*0.2f;
             interpolation.interpolate();
+            float targetRudder = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(getYRot() - yaw) * 14f, -34f, 34f);
+            visualRudder += (targetRudder - visualRudder) * 0.22f;
+            float drive = drop() > 0 ? (float) Math.clamp(wind().drive(bearing(), angle()) * wind().speed() / 10.0, 0.0, 1.0) : 0f;
+            float wavePulse = 0.08f * (float) Math.sin((tickCount + getId()) * 0.14);
+            float targetBillow = drop() > 0 ? (0.18f + 0.82f * drive + wavePulse) * (drop() / 4f) : 0f;
+            visualBillow += (targetBillow - visualBillow) * 0.14f;
         }
         else {
             if(tickCount<=1 || tickCount%5==0) {

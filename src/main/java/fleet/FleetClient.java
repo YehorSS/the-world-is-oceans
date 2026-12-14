@@ -194,11 +194,12 @@ public class FleetClient implements ClientModInitializer {
 
     static class State extends EntityRenderState {
         int shipId;
-        float yaw, angle, drop, pennant, roll, pitch;
+        float yaw, angle, drop, pennant, roll, pitch, rudderAngle, billow;
         boolean far;
         HullMesh mesh;
         final List<MovingBlockRenderState> spires = new ArrayList<>();
         final List<MovingBlockRenderState> cannons = new ArrayList<>();
+        final List<MovingBlockRenderState> rudders = new ArrayList<>();
         final List<net.minecraft.core.BlockPos> entityPositions = new ArrayList<>();
         final List<net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState> furniture = new ArrayList<>();
         final DeckVisuals details = new DeckVisuals();
@@ -225,8 +226,11 @@ public class FleetClient implements ClientModInitializer {
             state.pennant=(float)(-90-wind.relative(state.yaw+180)+flutter);
             state.angle=ship.visualAngle;
             state.drop=ship.visualDrop;
+            state.rudderAngle=ship.visualRudder;
+            state.billow=ship.visualBillow;
             state.spires.clear();
             state.cannons.clear();
+            state.rudders.clear();
             state.entityPositions.clear();
             state.furniture.clear();
             state.details.extract(ship,delta);
@@ -235,7 +239,7 @@ public class FleetClient implements ClientModInitializer {
             double distSq = ship.position().distanceToSqr(cam);
             state.far = distSq > 36 * 36 || (ship.voyage >= 0 && distSq > 20 * 20);
             var mesh = state.mesh = HullMesh.get(ship);
-            if (distSq <= 96 * 96 && (!mesh.spires.isEmpty() || !mesh.cannons.isEmpty())) {
+            if (distSq <= 96 * 96 && (!mesh.spires.isEmpty() || !mesh.cannons.isEmpty() || !mesh.rudders.isEmpty())) {
                 var biome = level.getBiome(ship.blockPosition());
                 for (Part part : mesh.spires) {
                     var block = new MovingBlockRenderState();
@@ -256,6 +260,16 @@ public class FleetClient implements ClientModInitializer {
                     block.cardinalLighting = level.cardinalLighting();
                     block.lightEngine = level.getLightEngine();
                     state.cannons.add(block);
+                }
+                for (Part part : mesh.rudders) {
+                    var block = new MovingBlockRenderState();
+                    block.blockPos = ship.blockPosition();
+                    block.randomSeedPos = part.pos();
+                    block.blockState = part.state();
+                    block.biome = biome;
+                    block.cardinalLighting = level.cardinalLighting();
+                    block.lightEngine = level.getLightEngine();
+                    state.rudders.add(block);
                 }
             }
             if (distSq <= 64 * 64 && !mesh.entities.isEmpty()) {
@@ -285,7 +299,7 @@ public class FleetClient implements ClientModInitializer {
             poses.mulPose(Axis.ZP.rotation(state.roll));
             poses.mulPose(Axis.XP.rotation(state.pitch));
             if (state.mesh != null) {
-                state.mesh.submit(poses, output, state.angle, state.drop, state.lightCoords, state.far);
+                state.mesh.submit(poses, output, state.angle, state.drop, state.billow, state.lightCoords, state.far);
             }
             for (var block : state.spires) {
                 var p = block.randomSeedPos;
@@ -318,6 +332,15 @@ public class FleetClient implements ClientModInitializer {
                 } else {
                     poses.translate(p.getX() - 0.5, p.getY(), p.getZ() - 0.5);
                 }
+                output.submitMovingBlock(poses, block);
+                poses.popPose();
+            }
+            for (var block : state.rudders) {
+                var p = block.randomSeedPos;
+                poses.pushPose();
+                poses.translate(p.getX(), p.getY(), p.getZ());
+                poses.mulPose(Axis.YP.rotationDegrees(state.rudderAngle));
+                poses.translate(-0.5, 0, -0.5);
                 output.submitMovingBlock(poses, block);
                 poses.popPose();
             }

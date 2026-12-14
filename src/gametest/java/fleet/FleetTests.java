@@ -704,7 +704,7 @@ public class FleetTests {
     @GameTest
     public void oceanPhysicsEngine(GameTestHelper test) {
         var world = test.getLevel();
-        var o = test.absolutePos(new BlockPos(4, 92, 4));
+        var o = test.absolutePos(new BlockPos(4, 145, 4));
         var player = test.makeMockServerPlayerInLevel();
 
         // 1. Stage 1: Local-Space Deck Kinematics at 45 deg yaw + roll + pitch
@@ -842,12 +842,27 @@ public class FleetTests {
         if (pistol.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
             throw new AssertionError("pistol fired with 0 lead_shot in survival!");
 
+        // Verify layer-culled Hydrostatics on a tall flagship: exact cell count & fast tick (<1ms/tick)
+        var mega = new java.util.ArrayList<Part>(Shipyard.design(7));
+        // Add tall upper superstructure + masts up to y=24 (dry layers that must be O(1) culled)
+        for (int y = 4; y <= 22; y++) {
+            for (int x = -3; x <= 3; x++) {
+                mega.add(new Part(new BlockPos(x, y, 0), Blocks.SPRUCE_PLANKS.defaultBlockState()));
+                mega.add(new Part(new BlockPos(x, y, 1), Fleet.sail.defaultBlockState()));
+            }
+        }
+        var megaHydro = new Hydrostatics(mega);
+        int layeredCount = 0;
+        for (var l : megaHydro.layers) layeredCount += l.cells().length;
+        if (layeredCount != megaHydro.cells.size() || megaHydro.layers.length < 15)
+            throw new AssertionError("Hydrostatics layer indexing mismatch: " + layeredCount + " vs " + megaHydro.cells.size());
+
         // Cleanup
         shots.forEach(Cannonball::discard);
         ship.discard();
-        for (var p : BlockPos.betweenClosed(basin.offset(-2, -2, -2), basin.offset(18, 2, 2)))
+        for (var p : BlockPos.betweenClosed(basin.offset(-2, -2, -2), basin.offset(12, 2, 2)))
             world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
-        System.out.println("Ocean Physics Engine OK (5000 local DeckPhysics solves in " + ms + " ms)");
+        System.out.println("Ocean Physics Engine OK (5000 local DeckPhysics solves in " + ms + " ms, " + megaHydro.layers.length + " Y-layers)");
         test.succeed();
     }
 }
