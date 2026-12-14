@@ -375,6 +375,7 @@ public final class Ship extends Entity {
 
     private List<Ship> traffic=List.of();
     String lastObstacle="";
+    private int obstacleNoticeTick = -100;
     private boolean occupied(AABB area) {
         for(var other:traffic) if(!Double.isNaN(other.layout.query(area,other.position(),other.getYRot(),
                 other.roll(),other.pitch(),null,Double.NaN))) return true;
@@ -572,8 +573,13 @@ public final class Ship extends Entity {
         if (Math.abs(nextHelm - helmAngle()) > 0.015f || (nextHelm == 0f && helmAngle() != 0f))
             entityData.set(HELM_ANGLE, nextHelm);
         float yaw = getYRot() + (float)turnRate;
-        if(Math.abs(turnRate)>.0001 && mooring.permits(position(),yaw) && clear(position(), yaw)) setYRot(yaw);
-        else turnRate=0;
+        if (Math.abs(turnRate) > .0001 && mooring.permits(position(), yaw)) {
+            if (clear(position(), yaw)) setYRot(yaw);
+            else if (clear(position().add(0, 0.25, 0), yaw)) {
+                setPos(position().add(0, 0.06, 0));
+                setYRot(yaw);
+            } else turnRate = 0;
+        } else turnRate = 0;
         if(rudder!=0 && holding()) course(bearing());
         double speed=wind().speedPerTick(getYRot()+180d,angle(),area(drop()),mass);
         // Only a craft without sails can be paddled, and only while its pilot is rowing.
@@ -604,13 +610,27 @@ public final class Ship extends Entity {
         if(horizontal.horizontalDistance()>.8) horizontal=horizontal.normalize().scale(.8);
         horizontal=mooring.restrain(horizontal);
         if(horizontal.horizontalDistanceSqr()>1e-10 && !clear(position().add(horizontal),getYRot(),horizontal)) {
-            horizontal=Vec3.ZERO;
-            if(holding() || drop()>0) {
-                stop();
-                var msg = net.minecraft.network.chat.Component.translatable("fleet.obstacle")
-                    .append(lastObstacle.isEmpty() ? "" : " (" + lastObstacle + ")");
-                for(var nearby:level().players()) if(ownedBy(nearby))
-                    nearby.sendSystemMessage(msg);
+            // If only scraping a shallow sandbar underneath (<0.30 blocks), ride gently over it at reduced speed instead of trapping the ship.
+            if (clear(position().add(horizontal.scale(0.55)).add(0, 0.30, 0), getYRot())) {
+                horizontal = horizontal.scale(0.45);
+                vy = Math.max(vy, 0.06);
+                lastObstacle = "";
+            } else if (Math.abs(horizontal.x) > 1e-4 && clear(position().add(horizontal.x * 0.7, 0, 0), getYRot())) {
+                horizontal = new Vec3(horizontal.x * 0.7, 0, 0);
+            } else if (Math.abs(horizontal.z) > 1e-4 && clear(position().add(0, 0, horizontal.z * 0.7), getYRot())) {
+                horizontal = new Vec3(0, 0, horizontal.z * 0.7);
+            } else {
+                horizontal=Vec3.ZERO;
+                if(holding() || drop()>0) {
+                    stop();
+                    if (tickCount - obstacleNoticeTick >= 60) {
+                        obstacleNoticeTick = tickCount;
+                        var msg = net.minecraft.network.chat.Component.translatable("fleet.obstacle")
+                            .append(lastObstacle.isEmpty() ? "" : " (" + lastObstacle + ")");
+                        for(var nearby:level().players()) if(ownedBy(nearby))
+                            nearby.sendSystemMessage(msg);
+                    }
+                }
             }
         }
         if (Math.abs(vy)>1e-7 && !clear(position().add(horizontal).add(0, vy, 0), getYRot())) vy = 0;

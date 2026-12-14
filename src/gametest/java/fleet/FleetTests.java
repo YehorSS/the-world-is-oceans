@@ -764,6 +764,17 @@ public class FleetTests {
         if (sunkLocal.z < 0.28 || sunkLocal.y < 0.035)
             throw new AssertionError("wave-heave floor penetration froze movement! local=" + sunkLocal);
 
+        // 1c3. Real Entity.move(MoverType.SELF) integration over 10 ticks on rotated/heeled ship (clear lane at x=2)
+        Vec3 walkStart = f.world(2.0, 0.0, -1.5);
+        player.setPos(walkStart);
+        player.setOnGround(true);
+        for (int t = 0; t < 10; t++) {
+            player.move(net.minecraft.world.entity.MoverType.SELF, f.worldDir(0, -0.08, 0.18));
+        }
+        double walkedDist = f.local(player.position()).z - (-1.5);
+        if (walkedDist < 1.7 || Math.abs(f.local(player.position()).y) > 0.15)
+            throw new AssertionError("Entity.move on rotated ship failed! walkedZ=" + walkedDist + " localY=" + f.local(player.position()).y);
+
         // 1d. Performance check: 5000 local-space collision solves < 150ms (<0.03ms/call)
         long t0 = System.nanoTime();
         for (int i = 0; i < 5000; i++) DeckPhysics.collideShip(ship, player, walkForward);
