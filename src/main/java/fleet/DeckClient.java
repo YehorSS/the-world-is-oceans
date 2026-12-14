@@ -21,6 +21,10 @@ public final class DeckClient {
     public static boolean use(Minecraft mc,boolean remove) {
         var player=mc.player;
         if(player==null || player.isPassenger() || player.isSpectator() || player.isSleeping()) return false;
+        if(CannonScreen.handleClick(remove)) {
+            player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            return true;
+        }
         var hit=DeckActions.aim(player);
         if(hit==null) return false;
         var state=hit.part().state();

@@ -336,5 +336,7 @@
   "fleet.cannonFireBtn": "FIRE!",
   "fleet.cannonYaw": "Horizontal aim: %s°",
   "fleet.cannonPitch": "Barrel elevation: %s°",
-  "fleet.cannonRange": "Estimated range: ~%s blocks"
+  "fleet.cannonRange": "Estimated range: ~%s blocks",
+  "fleet.cannonHudReady": "Cannon loaded  ·  [LMB / RMB] FIRE at aim  ·  [Shift] Leave",
+  "fleet.cannonHudEmpty": "Cannon empty  ·  [R / RMB] Load cannonball  ·  [Shift] Leave"
 }

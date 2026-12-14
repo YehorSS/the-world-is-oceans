@@ -26,6 +26,7 @@ final class SailScreen extends LetterScreen {
         var key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.tidal_fleet.trim",GLFW.GLFW_KEY_R,KeyMapping.Category.GAMEPLAY));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while(key.consumeClick()) if(mc.player!=null && mc.screen==null) {
+                if(CannonScreen.handleReloadKey()) continue;
                 var s=Course.aboard(mc.player);
                 if(s!=null) open(mc,s);
             }

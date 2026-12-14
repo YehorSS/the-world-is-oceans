@@ -194,6 +194,7 @@ public class FleetClient implements ClientModInitializer {
 
     static class State extends EntityRenderState {
         float yaw, angle, drop, pennant, roll, pitch;
+        boolean far;
         HullMesh mesh;
         final List<MovingBlockRenderState> spires = new ArrayList<>();
         final List<net.minecraft.core.BlockPos> entityPositions = new ArrayList<>();
@@ -228,6 +229,7 @@ public class FleetClient implements ClientModInitializer {
             var level = (net.minecraft.client.multiplayer.ClientLevel) ship.level();
             var cam = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().position();
             double distSq = ship.position().distanceToSqr(cam);
+            state.far = distSq > 48 * 48;
             var mesh = state.mesh = HullMesh.get(ship);
             if (distSq <= 96 * 96 && !mesh.spires.isEmpty()) {
                 var biome = level.getBiome(ship.blockPosition());
@@ -269,7 +271,7 @@ public class FleetClient implements ClientModInitializer {
             poses.mulPose(Axis.ZP.rotation(state.roll));
             poses.mulPose(Axis.XP.rotation(state.pitch));
             if (state.mesh != null) {
-                state.mesh.submit(poses, output, state.angle, state.drop, state.lightCoords);
+                state.mesh.submit(poses, output, state.angle, state.drop, state.lightCoords, state.far);
             }
             for (var block : state.spires) {
                 var p = block.randomSeedPos;

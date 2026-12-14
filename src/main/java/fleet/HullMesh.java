@@ -80,10 +80,17 @@ final class HullMesh {
 
     final List<Part> sourceParts;
     final Batch solid = new Batch();
+    final Batch farSolid = new Batch();
     final Batch translucent = new Batch();
     final List<SailGroup> sails = new ArrayList<>();
     final List<Part> spires = new ArrayList<>();
     final List<Part> entities = new ArrayList<>();
+
+    private static boolean isFineDetail(net.minecraft.world.level.block.state.BlockState s) {
+        return s.is(Fleet.shroud) || s.is(Fleet.rail) || s.is(Fleet.bollard) || s.is(Fleet.harborSign)
+            || s.is(net.minecraft.world.level.block.Blocks.LANTERN)
+            || s.is(net.minecraft.tags.BlockTags.FENCES);
+    }
 
     private HullMesh(Ship ship) {
         this.sourceParts = ship.parts;
@@ -111,6 +118,7 @@ final class HullMesh {
                 oz -= (float) pivot.z;
             }
 
+            boolean detail = pivot == null && isFineDetail(state);
             modelParts.clear();
             var model = models.get(state);
             rand.setSeed(pos.asLong());
@@ -119,13 +127,17 @@ final class HullMesh {
                 for (var dir : DIRS) {
                     if (dir != null && pivot == null) {
                         var neighbor = ship.layout.at.get(pos.relative(dir));
-                        if (neighbor != null && neighbor.seals()) continue;
+                        if (neighbor != null && (neighbor.seals() || neighbor.state().isSolidRender())) continue;
                     }
                     var quads = mp.getQuads(dir);
                     for (int i = 0; i < quads.size(); i++) {
                         var q = quads.get(i);
                         boolean trans = (q.materialInfo().flags() & BakedQuad.FLAG_TRANSLUCENT) != 0;
-                        (trans ? targetTrans : targetCutout).add(q, ox, oy, oz);
+                        if (trans) targetTrans.add(q, ox, oy, oz);
+                        else {
+                            targetCutout.add(q, ox, oy, oz);
+                            if (pivot == null && !detail) farSolid.add(q, ox, oy, oz);
+                        }
                     }
                 }
             }
@@ -143,10 +155,11 @@ final class HullMesh {
         return built;
     }
 
-    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, int light) {
+    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, int light, boolean far) {
         long t0 = PerfDebug.start();
-        int quads = (solid.count + translucent.count) / 4;
-        solid.draw(poses, output, RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS), light);
+        Batch hull = far ? farSolid : solid;
+        int quads = (hull.count + translucent.count) / 4;
+        hull.draw(poses, output, RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS), light);
         translucent.draw(poses, output, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS), light);
         var sailType = RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS);
         for (var group : sails) {

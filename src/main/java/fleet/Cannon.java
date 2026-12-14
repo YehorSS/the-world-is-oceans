@@ -1,6 +1,7 @@
 package fleet;
 
 import java.util.*;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.*;
 import net.minecraft.core.particles.ParticleTypes;
@@ -19,140 +20,162 @@ import net.minecraft.world.phys.*;
 
 final class Cannon extends Furniture {
     private static final Map<UUID, Long> cooldowns = new WeakHashMap<>();
-    private static final Map<String, State> states = new HashMap<>();
+    private static final Set<String> loaded = new HashSet<>();
+    private static final Map<UUID, Gunner> gunners = new HashMap<>();
 
-    static final class State {
-        boolean loaded;
-        int yaw;   // -45..45 degrees relative to cannon facing
-        int pitch = 10; // -15..45 degrees elevation
+    static final class Gunner {
+        final int shipId;
+        final BlockPos pos;
+        final Direction facing;
+        Gunner(int shipId, BlockPos pos, Direction facing) {
+            this.shipId = shipId;
+            this.pos = pos.immutable();
+            this.facing = facing;
+        }
+        String key() { return shipId + ":" + pos.asLong(); }
     }
 
-    /** Server -> Client: open cannon aiming & loading screen. */
-    record Open(int shipId, BlockPos pos, boolean loaded, int yaw, int pitch) implements CustomPacketPayload {
-        static final Type<Open> TYPE = new Type<>(Fleet.id("cannon_open"));
-        static final StreamCodec<RegistryFriendlyByteBuf, Open> CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, Open::shipId, BlockPos.STREAM_CODEC, Open::pos,
-            ByteBufCodecs.BOOL, Open::loaded, ByteBufCodecs.VAR_INT, Open::yaw,
-            ByteBufCodecs.VAR_INT, Open::pitch, Open::new);
-        @Override public Type<Open> type() { return TYPE; }
+    /** Server -> Client: whether player is currently manning a cannon and if it's loaded. */
+    record Sync(boolean active, boolean loaded) implements CustomPacketPayload {
+        static final Type<Sync> TYPE = new Type<>(Fleet.id("cannon_sync"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Sync> CODEC = StreamCodec.composite(
+            ByteBufCodecs.BOOL, Sync::active, ByteBufCodecs.BOOL, Sync::loaded, Sync::new);
+        @Override public Type<Sync> type() { return TYPE; }
     }
 
-    /** Client -> Server: action 0=aim only, 1=load cannonball, 2=fire! */
-    record Control(int shipId, BlockPos pos, int action, int yaw, int pitch) implements CustomPacketPayload {
-        static final Type<Control> TYPE = new Type<>(Fleet.id("cannon_ctrl"));
-        static final StreamCodec<RegistryFriendlyByteBuf, Control> CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, Control::shipId, BlockPos.STREAM_CODEC, Control::pos,
-            ByteBufCodecs.VAR_INT, Control::action, ByteBufCodecs.VAR_INT, Control::yaw,
-            ByteBufCodecs.VAR_INT, Control::pitch, Control::new);
-        @Override public Type<Control> type() { return TYPE; }
+    /** Client -> Server: action 1=load cannonball, 2=fire along mouse look, 3=leave cannon. */
+    record Action(int action) implements CustomPacketPayload {
+        static final Type<Action> TYPE = new Type<>(Fleet.id("cannon_act"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Action> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, Action::action, Action::new);
+        @Override public Type<Action> type() { return TYPE; }
     }
 
     Cannon(Properties properties) { super(properties); }
 
-    private static String key(int shipId, BlockPos pos) { return shipId + ":" + pos.asLong(); }
-    static State stateOf(int shipId, BlockPos pos) { return states.computeIfAbsent(key(shipId, pos), k -> new State()); }
-
     static void setup() {
-        PayloadTypeRegistry.clientboundPlay().register(Open.TYPE, Open.CODEC);
-        PayloadTypeRegistry.serverboundPlay().register(Control.TYPE, Control.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(Control.TYPE, (req, ctx) -> handleControl(ctx.player(), req));
+        PayloadTypeRegistry.clientboundPlay().register(Sync.TYPE, Sync.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Action.TYPE, Action.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Action.TYPE, (req, ctx) -> handleAction(ctx.player(), req.action()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> gunners.remove(handler.player.getUUID()));
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (gunners.isEmpty()) return;
+            var it = gunners.entrySet().iterator();
+            while (it.hasNext()) {
+                var e = it.next();
+                ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+                if (p == null || !p.isAlive() || p.isSpectator() || p.isShiftKeyDown()) {
+                    it.remove();
+                    if (p != null) sendSync(p, false, false);
+                    continue;
+                }
+                Gunner g = e.getValue();
+                Vec3 breech = breechPos(p.level(), g);
+                if (breech == null) {
+                    it.remove();
+                    sendSync(p, false, false);
+                    continue;
+                }
+                if (p.position().distanceToSqr(breech) > 0.04) {
+                    p.setPos(breech.x, breech.y, breech.z);
+                    p.setDeltaMovement(Vec3.ZERO);
+                    p.resetFallDistance();
+                }
+                if (p.tickCount % 5 == 0) {
+                    boolean isLoaded = loaded.contains(g.key()) || p.hasInfiniteMaterials();
+                    p.sendOverlayMessage(Component.translatable(isLoaded ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
+                }
+            }
+        });
+    }
+
+    private static void sendSync(ServerPlayer player, boolean active, boolean isLoaded) {
+        if (ServerPlayNetworking.canSend(player, Sync.TYPE))
+            ServerPlayNetworking.send(player, new Sync(active, isLoaded));
+    }
+
+    private static Vec3 breechPos(ServerLevel world, Gunner g) {
+        if (g.shipId >= 0) {
+            if (!(world.getEntity(g.shipId) instanceof Ship s) || !s.isAlive()) return null;
+            var part = s.layout.at.get(g.pos);
+            if (part == null || !part.state().is(Fleet.cannon)) return null;
+            return s.frame().point(g.pos.relative(g.facing.getOpposite())).add(0, 0.05, 0);
+        }
+        if (!world.isLoaded(g.pos) || !world.getBlockState(g.pos).is(Fleet.cannon)) return null;
+        return Vec3.atBottomCenterOf(g.pos.relative(g.facing.getOpposite()));
     }
 
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                          Player player, BlockHitResult hit) {
-        if (player instanceof ServerPlayer sp) openFor(sp, -1, pos, state.getValue(FACING), null);
+        if (player instanceof ServerPlayer sp) mount(sp, -1, pos, state.getValue(FACING));
         return InteractionResult.SUCCESS;
     }
 
     @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
                                                     BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (player instanceof ServerPlayer sp) openFor(sp, -1, pos, state.getValue(FACING), null);
+        if (player instanceof ServerPlayer sp) {
+            mount(sp, -1, pos, state.getValue(FACING));
+            if (stack.is(Fleet.cannonball)) handleAction(sp, 1);
+        }
         return InteractionResult.SUCCESS;
     }
 
     static void openOnDeck(Ship ship, ServerPlayer player, Part part) {
-        openFor(player, ship.getId(), part.pos(), part.state().getValue(FACING), ship);
+        mount(player, ship.getId(), part.pos(), part.state().getValue(FACING));
+        if (player.getMainHandItem().is(Fleet.cannonball)) handleAction(player, 1);
     }
 
-    private static void openFor(ServerPlayer player, int shipId, BlockPos pos, Direction facing, Ship ship) {
-        // Position the gunner neatly behind the breech (opposite of facing), not on top of the cannon
-        Vec3 breech;
-        if (ship != null) {
-            breech = ship.frame().point(pos.relative(facing.getOpposite())).add(0, 0.05, 0);
-        } else {
-            breech = Vec3.atBottomCenterOf(pos.relative(facing.getOpposite()));
-        }
-        if (player.position().distanceToSqr(breech) < 9.0 && player.level().getBlockState(BlockPos.containing(breech)).isAir()) {
-            player.teleportTo(breech.x, breech.y, breech.z);
-        }
-        var st = stateOf(shipId, pos);
-        if (ServerPlayNetworking.canSend(player, Open.TYPE)) {
-            ServerPlayNetworking.send(player, new Open(shipId, pos, st.loaded, st.yaw, st.pitch));
-        }
+    private static void mount(ServerPlayer player, int shipId, BlockPos pos, Direction facing) {
+        var g = new Gunner(shipId, pos, facing);
+        Vec3 breech = breechPos(player.level(), g);
+        if (breech == null) return;
+        gunners.put(player.getUUID(), g);
+        player.teleportTo(breech.x, breech.y, breech.z);
+        boolean isLoaded = loaded.contains(g.key()) || player.hasInfiniteMaterials();
+        sendSync(player, true, isLoaded);
+        player.sendOverlayMessage(Component.translatable(isLoaded ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
     }
 
-    private static void handleControl(ServerPlayer player, Control req) {
+    private static void handleAction(ServerPlayer player, int action) {
+        Gunner g = gunners.get(player.getUUID());
+        if (g == null) return;
+        if (action == 3) {
+            gunners.remove(player.getUUID());
+            sendSync(player, false, false);
+            return;
+        }
         ServerLevel world = player.level();
-        int yaw = Math.clamp(req.yaw, -45, 45);
-        int pitch = Math.clamp(req.pitch, -15, 45);
-        Ship ship = null;
-        BlockState blockState;
-        if (req.shipId >= 0) {
-            if (!(world.getEntity(req.shipId) instanceof Ship s) || !s.isAlive()) return;
-            var part = s.layout.at.get(req.pos);
-            if (part == null || !part.state().is(Fleet.cannon)) return;
-            if (s.point(req.pos).distanceToSqr(player.position()) > 64) return;
-            ship = s;
-            blockState = part.state();
-        } else {
-            if (!req.pos.closerToCenterThan(player.position(), 8)) return;
-            blockState = world.getBlockState(req.pos);
-            if (!blockState.is(Fleet.cannon)) return;
-        }
-        var st = stateOf(req.shipId, req.pos);
-        st.yaw = yaw;
-        st.pitch = pitch;
-
-        if (req.action == 1) {
-            if (st.loaded) return;
+        String key = g.key();
+        if (action == 1) {
+            if (loaded.contains(key)) return;
             if (!player.hasInfiniteMaterials() && !Port.pay(player, Fleet.cannonball, 1)) {
                 Helm.fail(player, "needCannonball");
                 return;
             }
-            st.loaded = true;
+            loaded.add(key);
             world.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.0f, 0.7f);
-            if (ServerPlayNetworking.canSend(player, Open.TYPE))
-                ServerPlayNetworking.send(player, new Open(req.shipId, req.pos, st.loaded, st.yaw, st.pitch));
+            sendSync(player, true, true);
+            player.sendOverlayMessage(Component.translatable("fleet.cannonHudReady"));
             return;
         }
-
-        if (req.action == 2) {
-            if (!st.loaded && !player.hasInfiniteMaterials()) {
+        if (action == 2) {
+            if (!loaded.contains(key) && !player.hasInfiniteMaterials()) {
                 Helm.fail(player, "cannonEmpty");
                 return;
             }
-            Direction facing = blockState.getValue(FACING);
+            Vec3 aimDir = player.getLookAngle().normalize();
             Vec3 muzzle;
-            Vec3 baseDir;
-            if (ship != null) {
-                var frame = ship.frame();
-                Vec3 base = frame.point(req.pos).add(0, 0.62, 0);
-                Vec3 ahead = frame.point(req.pos.relative(facing)).add(0, 0.62, 0);
-                baseDir = ahead.subtract(base).normalize();
-                muzzle = base.add(baseDir.scale(0.95));
+            if (g.shipId >= 0 && world.getEntity(g.shipId) instanceof Ship s && s.isAlive()) {
+                muzzle = s.frame().point(g.pos).add(0, 0.68, 0).add(aimDir.scale(1.05));
             } else {
-                baseDir = new Vec3(facing.getStepX(), 0, facing.getStepZ());
-                muzzle = Vec3.atCenterOf(req.pos).add(baseDir.scale(0.85)).add(0, 0.14, 0);
+                muzzle = Vec3.atCenterOf(g.pos).add(0, 0.18, 0).add(aimDir.scale(1.05));
             }
-            // Apply gunner yaw & pitch aiming
-            Vec3 horizontal = new Vec3(baseDir.x, 0, baseDir.z).normalize().yRot((float) Math.toRadians(-yaw));
-            double pRad = Math.toRadians(pitch);
-            Vec3 aimDir = new Vec3(horizontal.x * Math.cos(pRad), Math.sin(pRad), horizontal.z * Math.cos(pRad)).normalize();
             if (fireLoaded(world, player, muzzle, aimDir)) {
-                st.loaded = false;
-                if (ServerPlayNetworking.canSend(player, Open.TYPE))
-                    ServerPlayNetworking.send(player, new Open(req.shipId, req.pos, false, st.yaw, st.pitch));
+                loaded.remove(key);
+                sendSync(player, true, player.hasInfiniteMaterials());
+                player.sendOverlayMessage(Component.translatable(
+                    player.hasInfiniteMaterials() ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
             }
         }
     }
@@ -163,7 +186,7 @@ final class Cannon extends Furniture {
         if (now < ready) return false;
         cooldowns.put(player.getUUID(), now + 24);
         Cannonball ball = new Cannonball(world, player, muzzle);
-        ball.setDeltaMovement(dir.scale(1.9));
+        ball.setDeltaMovement(dir.scale(1.95));
         world.addFreshEntity(ball);
         world.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 8, 0.12, 0.12, 0.12, 0.08);
         world.sendParticles(ParticleTypes.LARGE_SMOKE, muzzle.x, muzzle.y, muzzle.z, 12, 0.2, 0.2, 0.2, 0.05);

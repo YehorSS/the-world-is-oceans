@@ -336,5 +336,7 @@
   "fleet.cannonFireBtn": "ОГОНЬ!",
   "fleet.cannonYaw": "Наводка влево/вправо: %s°",
   "fleet.cannonPitch": "Возвышение ствола: %s°",
-  "fleet.cannonRange": "Примерная дальность: ~%s блоков"
+  "fleet.cannonRange": "Примерная дальность: ~%s блоков",
+  "fleet.cannonHudReady": "Пушка заряжена  ·  [ЛКМ / ПКМ] ОГОНЬ по прицелу  ·  [Shift] Отойти",
+  "fleet.cannonHudEmpty": "Пушка пуста  ·  [R / ПКМ] Зарядить ядро  ·  [Shift] Отойти"
 }
