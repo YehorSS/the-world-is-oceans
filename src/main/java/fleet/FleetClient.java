@@ -117,6 +117,7 @@ public class FleetClient implements ClientModInitializer {
                 }
             }));
         PortScreen.initNetwork();
+        CannonScreen.initNetwork();
         SailScreen.setup();
         BilgeScreen.setup();
         DeckClient.setup();

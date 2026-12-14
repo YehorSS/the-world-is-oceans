@@ -597,8 +597,8 @@ public final class Ship extends Entity {
                 e instanceof LivingEntity living && living.isSleeping()) {
                 footing.remove(e); continue;
             }
-            double feet=layout.query(e.getBoundingBox().inflate(0,.17,0),previous,yaw,lastRoll,lastPitch,null,e.getY());
-            if(!Double.isNaN(feet) && e.getDeltaMovement().y<=.12) {
+            double feet=layout.query(e.getBoundingBox().inflate(0,.32,0),previous,yaw,lastRoll,lastPitch,null,e.getY());
+            if(!Double.isNaN(feet) && e.getDeltaMovement().y<=.16) {
                 standing.put(e,feet);
                 footing.put(e,tickCount);
             } else if(aboveDeck(e)) standing.put(e,Double.NaN);
@@ -639,21 +639,28 @@ public final class Ship extends Entity {
         }
         var before=new HullFrame(previous,yaw,lastRoll,lastPitch);
         var now=frame();
+        float dYaw=getYRot()-yaw;
         for(var e:standing.keySet()) {
             var local=before.local(e.position());
             var dest=now.world(local);
             var target=e.getBoundingBox().move(dest.subtract(e.position()));
             // A jump inherits the moving frame without cancelling vanilla vertical motion.
             if(Double.isNaN(standing.get(e))) {
-                if(!level().getBlockCollisions(e,target.deflate(.001)).iterator().hasNext()) e.setPos(dest);
+                if(!level().getBlockCollisions(e,target.deflate(.001)).iterator().hasNext()) {
+                    e.setPos(dest);
+                    if(Math.abs(dYaw)>0.0001f) e.setYRot(e.getYRot()+dYaw);
+                }
                 continue;
             }
             double expected=dest.y+standing.get(e)-e.getY();
-            double y=layout.query(target.move(0,expected-dest.y,0).inflate(0,.18,0),position(),getYRot(),roll(),pitch(),null,expected);
+            double y=layout.query(target.move(0,expected-dest.y,0).inflate(0,.32,0),position(),getYRot(),roll(),pitch(),null,expected);
             if(Double.isNaN(y)) continue;
             var moved=target.move(0,y-dest.y,0);
             if(!level().getBlockCollisions(e,moved.deflate(.001)).iterator().hasNext()) {
                 e.setPos(dest.x,y,dest.z);
+                if(Math.abs(dYaw)>0.0001f) e.setYRot(e.getYRot()+dYaw);
+                var vel=e.getDeltaMovement();
+                if(vel.y<0) e.setDeltaMovement(vel.x,0,vel.z);
                 e.resetFallDistance();
                 e.setOnGround(true);
             }

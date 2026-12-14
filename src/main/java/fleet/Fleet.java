@@ -113,6 +113,7 @@ public class Fleet implements ModInitializer {
         royalCharter = item("royal_charter", Kingdoms.RoyalCharterItem::new);
         Maintenance.setup();
         Trim.setup();
+        Cannon.setup();
         mast = block("mast", Mast::new);
         sail = block("sail", props -> new Sail(props.noCollision().sound(SoundType.WOOL)));
         spire = block("spire", Spire::new);

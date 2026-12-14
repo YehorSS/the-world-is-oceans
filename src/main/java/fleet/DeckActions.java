@@ -69,7 +69,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         if(state.is(BlockTags.BEDS)) { ship.berths.sleep(player,part);return; }
         if(state.is(Fleet.anchor)) { ship.mooring.toggleAnchor(player,p);return; }
         if(state.is(Fleet.bollard)) { ship.mooring.toggleRope(player,p);return; }
-        if(state.is(Fleet.cannon)) { Cannon.fireFromDeck(ship,player,part);return; }
+        if(state.is(Fleet.cannon)) { Cannon.openOnDeck(ship,player,part);return; }
         if(hand.getItem() instanceof BlockItem) place(ship,player,hit);
     }
 
@@ -125,8 +125,9 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
     }
     static void remove(Ship ship,ServerPlayer player,Part part) {
         var p=part.pos();
+        boolean needsHardTool = part.state().is(Blocks.OBSIDIAN) || part.state().is(Blocks.IRON_BLOCK);
         if(part.state().is(Fleet.wheel) || !canEdit(ship,player,p) || ship.bilge.holes.contains(p)
-                || !player.hasInfiniteMaterials() && !player.hasCorrectToolForDrops(part.state())) {
+                || (needsHardTool && !player.hasInfiniteMaterials() && !player.hasCorrectToolForDrops(part.state()))) {
             Helm.fail(player,"busy");return;
         }
         var box=ship.cargo.boxes.get(p);

@@ -327,5 +327,14 @@
   "fleet.bldgBtn.warehouse_bldg": "Склад · 30",
   "fleet.bldgBtn.manor": "Особняк · 30",
   "fleet.bldgBtn.temple": "Храм · 30",
-  "block.tidal_fleet.rudder": "Подводный руль"
+  "block.tidal_fleet.rudder": "Подводный руль",
+  "fleet.cannonReady": "Статус: Заряжена (готова к выстрелу!)",
+  "fleet.cannonEmptyStatus": "Статус: Пусто — зарядите ядро",
+  "fleet.cannonEmpty": "Пушка не заряжена! Нажмите «Зарядить ядро».",
+  "fleet.cannonLoadBtn": "Зарядить ядро",
+  "fleet.cannonLoadedBtn": "Заряжена ✓",
+  "fleet.cannonFireBtn": "ОГОНЬ!",
+  "fleet.cannonYaw": "Наводка влево/вправо: %s°",
+  "fleet.cannonPitch": "Возвышение ствола: %s°",
+  "fleet.cannonRange": "Примерная дальность: ~%s блоков"
 }

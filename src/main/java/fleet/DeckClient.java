@@ -29,10 +29,11 @@ public final class DeckClient {
             return true;
         }
         if(!remove && !state.is(Fleet.wheel) && !state.is(Fleet.anchor) && !state.is(Fleet.bollard)
-                && !state.is(net.minecraft.tags.BlockTags.BEDS) && !Cargo.holds(state)
+                && !state.is(Fleet.cannon) && !state.is(net.minecraft.tags.BlockTags.BEDS) && !Cargo.holds(state)
                 && !(player.getMainHandItem().getItem() instanceof net.minecraft.world.item.BlockItem)) return false;
-        if(!remove && mc.hitResult instanceof EntityHitResult other && !(other.getEntity() instanceof Ship)
+        if(mc.hitResult instanceof EntityHitResult other && !(other.getEntity() instanceof Ship)
                 && other.getLocation().distanceTo(player.getEyePosition())<hit.distance()) return false;
+        if(remove && !hit.ship().ownedBy(player)) return false;
         ClientPlayNetworking.send(new DeckActions(hit.ship().getId(),hit.part().pos(),remove));
         player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         return true;

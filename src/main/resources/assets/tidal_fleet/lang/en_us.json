@@ -327,5 +327,14 @@
   "fleet.bldgBtn.warehouse_bldg": "Warehouse · 30",
   "fleet.bldgBtn.manor": "Manor · 30",
   "fleet.bldgBtn.temple": "Temple · 30",
-  "block.tidal_fleet.rudder": "Underwater rudder"
+  "block.tidal_fleet.rudder": "Underwater rudder",
+  "fleet.cannonReady": "Status: Loaded (ready to fire!)",
+  "fleet.cannonEmptyStatus": "Status: Empty — load a cannonball",
+  "fleet.cannonEmpty": "Cannon is empty! Click 'Load cannonball' first.",
+  "fleet.cannonLoadBtn": "Load cannonball",
+  "fleet.cannonLoadedBtn": "Loaded ✓",
+  "fleet.cannonFireBtn": "FIRE!",
+  "fleet.cannonYaw": "Horizontal aim: %s°",
+  "fleet.cannonPitch": "Barrel elevation: %s°",
+  "fleet.cannonRange": "Estimated range: ~%s blocks"
 }
