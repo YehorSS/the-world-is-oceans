@@ -121,6 +121,16 @@ public class UnderwayClientTest implements FabricClientGameTest {
                     throw new AssertionError("deck walk blocked: start="+walkStart+" after="+after+" onGround="+mc.player.onGround());
             });
             ctx.waitTicks(18);
+            // Verify zero sub-tick sawtooth jitter between player camera and moving ship across partialTick [0..1]
+            ctx.runOnClient(mc->{
+                var s=Course.aboard(mc.player);
+                if(s==null) throw new AssertionError("lost ship after walk");
+                var off0=mc.player.getPosition(0f).subtract(s.getPosition(0f));
+                var off5=mc.player.getPosition(0.5f).subtract(s.getPosition(0.5f));
+                var off1=mc.player.getPosition(1f).subtract(s.getPosition(1f));
+                double jitter=Math.max(off0.distanceTo(off1),off0.distanceTo(off5));
+                if(jitter>0.03) throw new AssertionError("high-speed sub-tick jitter="+jitter+" off0="+off0+" off1="+off1);
+            });
             ctx.takeScreenshot("deck");
             ctx.runOnClient(mc->mc.options.hideGui=false);
             ctx.getInput().pressKey(org.lwjgl.glfw.GLFW.GLFW_KEY_R);

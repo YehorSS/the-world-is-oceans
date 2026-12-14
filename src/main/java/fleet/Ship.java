@@ -109,6 +109,8 @@ public final class Ship extends Entity {
     private static final EntityDataAccessor<Float> ROLL = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> PITCH = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> HELM_ANGLE = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
+    record Carry(Entity entity, int entityTick, double dx, double dy, double dz, float dYaw) {}
+    static final List<Carry> clientCarries = new ArrayList<>();
     private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
     Hydrostatics hydro;
     float roll() { return entityData.get(ROLL); }
@@ -736,11 +738,8 @@ public final class Ship extends Entity {
                 if(!level().getBlockCollisions(e,target.deflate(.001)).iterator().hasNext()) {
                     double dx=dest.x-e.getX(), dy=dest.y-e.getY(), dz=dest.z-e.getZ();
                     e.setPos(dest);
-                    if(level().isClientSide()) { e.xo+=dx; e.yo+=dy; e.zo+=dz; }
-                    if(Math.abs(dYaw)>0.0001f) {
-                        e.setYRot(e.getYRot()+dYaw);
-                        if(level().isClientSide()) e.yRotO+=dYaw;
-                    }
+                    if(Math.abs(dYaw)>0.0001f) e.setYRot(e.getYRot()+dYaw);
+                    if(level().isClientSide()) clientCarries.add(new Carry(e,e.tickCount,dx,dy,dz,dYaw));
                 }
                 continue;
             }
@@ -751,11 +750,8 @@ public final class Ship extends Entity {
             if(!level().getBlockCollisions(e,moved.deflate(.001)).iterator().hasNext()) {
                 double dx=dest.x-e.getX(), dy=dest.y-e.getY(), dz=dest.z-e.getZ();
                 e.setPos(dest.x,dest.y,dest.z);
-                if(level().isClientSide()) { e.xo+=dx; e.yo+=dy; e.zo+=dz; }
-                if(Math.abs(dYaw)>0.0001f) {
-                    e.setYRot(e.getYRot()+dYaw);
-                    if(level().isClientSide()) e.yRotO+=dYaw;
-                }
+                if(Math.abs(dYaw)>0.0001f) e.setYRot(e.getYRot()+dYaw);
+                if(level().isClientSide()) clientCarries.add(new Carry(e,e.tickCount,dx,dy,dz,dYaw));
                 var vel=e.getDeltaMovement();
                 if(e instanceof Player && level().isClientSide()) {
                     // Keep normal standing gravity (-0.0784) so Entity.move preserves onGround=true while walking

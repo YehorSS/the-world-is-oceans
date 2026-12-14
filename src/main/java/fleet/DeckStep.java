@@ -45,7 +45,7 @@ public record DeckStep(int id,Vec3 world,Vec3 local) implements CustomPacketPayl
         var landing=landings.get(player);
         boolean rejoin=landing!=null && landing.id==step.id && player.level().getGameTime()<=landing.until &&
             landing.local.distanceToSqr(step.local)<2.25 && point.distanceToSqr(player.position())<64;
-        if(!rejoin && !(point.distanceToSqr(player.position())<6.25)) return move;
+        if(!rejoin && !(point.distanceToSqr(player.position())<16.0)) return move;
         double lf=DeckPhysics.localFloorY(ship.layout,step.local.x,step.local.y,step.local.z,player.getBbWidth()*0.5);
         Vec3 dest;
         if(!Double.isNaN(lf) && (move.isOnGround() || Math.abs(lf-step.local.y)<0.18)) {

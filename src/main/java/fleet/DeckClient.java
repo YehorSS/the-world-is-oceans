@@ -16,7 +16,21 @@ public final class DeckClient {
     }
     static void setup() {
         var key=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.tidal_fleet.remove",GLFW.GLFW_KEY_V,KeyMapping.Category.GAMEPLAY));
-        ClientTickEvents.END_CLIENT_TICK.register(mc->{while(key.consumeClick()) if(mc.screen==null) use(mc,true);});
+        ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            // Keep carried entities' previous-tick pose (xo/yo/zo/yRotO) aligned with the ship's
+            // previous-tick pose regardless of entity tick order, eliminating high-speed 20Hz sawtooth jitter.
+            for (var c : Ship.clientCarries) {
+                var e = c.entity();
+                if (!e.isRemoved() && e.tickCount > c.entityTick()) {
+                    e.xo -= c.dx();
+                    e.yo -= c.dy();
+                    e.zo -= c.dz();
+                    if (Math.abs(c.dYaw()) > 0.0001f) e.yRotO -= c.dYaw();
+                }
+            }
+            Ship.clientCarries.clear();
+            while(key.consumeClick()) if(mc.screen==null) use(mc,true);
+        });
     }
     public static boolean use(Minecraft mc,boolean remove) {
         var player=mc.player;
