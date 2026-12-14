@@ -76,7 +76,7 @@ final class HullMesh {
         }
     }
 
-    record SailGroup(Vec3 pivot, Batch yards, Batch cloth) {}
+    record SailGroup(Vec3 pivot, Batch yards, Batch cloth, Batch farCloth) {}
 
     final List<Part> sourceParts;
     final Batch solid = new Batch();
@@ -87,9 +87,39 @@ final class HullMesh {
     final List<Part> entities = new ArrayList<>();
 
     private static boolean isFineDetail(net.minecraft.world.level.block.state.BlockState s) {
-        return s.is(Fleet.shroud) || s.is(Fleet.rail) || s.is(Fleet.bollard) || s.is(Fleet.harborSign)
-            || s.is(net.minecraft.world.level.block.Blocks.LANTERN)
+        return s.is(Fleet.shroud) || s.is(Fleet.rail) || s.is(Fleet.gallery) || s.is(Fleet.bollard)
+            || s.is(Fleet.harborSign) || s.is(net.minecraft.world.level.block.Blocks.LANTERN)
             || s.is(net.minecraft.tags.BlockTags.FENCES);
+    }
+
+    private static void addSimpleSail(Batch b, BakedQuad sample, float ox, float oy, float oz) {
+        int needed = (b.count + 8) * 8;
+        if (needed > b.verts.length) {
+            b.verts = Arrays.copyOf(b.verts, Math.max(needed, b.verts.length * 2));
+            b.colors = Arrays.copyOf(b.colors, b.verts.length / 8);
+        }
+        float u0 = UVPair.unpackU(sample.packedUV(0)), v0 = UVPair.unpackV(sample.packedUV(0));
+        float u1 = UVPair.unpackU(sample.packedUV(2)), v1 = UVPair.unpackV(sample.packedUV(2));
+        float[][] front = {{0,0,.5f,u0,v1},{1,0,.5f,u1,v1},{1,1,.5f,u1,v0},{0,1,.5f,u0,v0}};
+        float[][] back  = {{0,1,.5f,u0,v0},{1,1,.5f,u1,v0},{1,0,.5f,u1,v1},{0,0,.5f,u0,v1}};
+        for (int s = 0; s < 2; s++) {
+            float[][] quad = s == 0 ? front : back;
+            float nz = s == 0 ? 1f : -1f;
+            int shade = s == 0 ? 0xFFF2F0E6 : 0xFFD2D0C6;
+            for (int i = 0; i < 4; i++) {
+                int off = (b.count + i) * 8;
+                b.verts[off] = quad[i][0] + ox;
+                b.verts[off + 1] = quad[i][1] + oy;
+                b.verts[off + 2] = quad[i][2] + oz;
+                b.verts[off + 3] = quad[i][3];
+                b.verts[off + 4] = quad[i][4];
+                b.verts[off + 5] = 0;
+                b.verts[off + 6] = 0;
+                b.verts[off + 7] = nz;
+                b.colors[b.count + i] = shade;
+            }
+            b.count += 4;
+        }
     }
 
     private HullMesh(Ship ship) {
@@ -109,9 +139,10 @@ final class HullMesh {
             var pivot = ship.pivots.get(pos);
             Batch targetCutout = solid;
             Batch targetTrans = translucent;
+            SailGroup sailGroup = null;
             if (pivot != null) {
-                var group = sailMap.computeIfAbsent(pivot, p -> new SailGroup(p, new Batch(), new Batch()));
-                targetCutout = state.is(Fleet.sail) ? group.cloth : group.yards;
+                sailGroup = sailMap.computeIfAbsent(pivot, p -> new SailGroup(p, new Batch(), new Batch(), new Batch()));
+                targetCutout = state.is(Fleet.sail) ? sailGroup.cloth : sailGroup.yards;
                 targetTrans = targetCutout;
                 ox -= (float) pivot.x;
                 oy -= (float) pivot.y;
@@ -119,6 +150,7 @@ final class HullMesh {
             }
 
             boolean detail = pivot == null && isFineDetail(state);
+            boolean simpleSailAdded = false;
             modelParts.clear();
             var model = models.get(state);
             rand.setSeed(pos.asLong());
@@ -137,6 +169,10 @@ final class HullMesh {
                         else {
                             targetCutout.add(q, ox, oy, oz);
                             if (pivot == null && !detail) farSolid.add(q, ox, oy, oz);
+                            if (sailGroup != null && state.is(Fleet.sail) && !simpleSailAdded) {
+                                addSimpleSail(sailGroup.farCloth, q, ox, oy, oz);
+                                simpleSailAdded = true;
+                            }
                         }
                     }
                 }
@@ -168,11 +204,12 @@ final class HullMesh {
             poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-angle));
             group.yards.draw(poses, output, sailType, light);
             quads += group.yards.count / 4;
-            if (group.cloth.count > 0) {
+            Batch clothBatch = far ? group.farCloth : group.cloth;
+            if (clothBatch.count > 0) {
                 poses.pushPose();
                 poses.scale(1f, drop, 1f);
-                group.cloth.draw(poses, output, sailType, light);
-                quads += group.cloth.count / 4;
+                clothBatch.draw(poses, output, sailType, light);
+                quads += clothBatch.count / 4;
                 poses.popPose();
             }
             poses.popPose();

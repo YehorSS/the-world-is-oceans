@@ -338,5 +338,15 @@
   "fleet.cannonPitch": "Возвышение ствола: %s°",
   "fleet.cannonRange": "Примерная дальность: ~%s блоков",
   "fleet.cannonHudReady": "Пушка заряжена  ·  [ЛКМ / ПКМ] ОГОНЬ по прицелу  ·  [Shift] Отойти",
-  "fleet.cannonHudEmpty": "Пушка пуста  ·  [R / ПКМ] Зарядить ядро  ·  [Shift] Отойти"
+  "fleet.cannonHudEmpty": "Пушка пуста  ·  [R / ПКМ] Зарядить ядро  ·  [Shift] Отойти",
+  "fleet.buy4": "Купить шхуну (2 мачты, 4 пушки) · %s",
+  "fleet.buy5": "Купить бриг (2 мачты, трюм) · %s",
+  "fleet.buy6": "Купить каравеллу (3 мачты) · %s",
+  "fleet.buy7": "Купить галеон (3 мачты, 6 пушек) · %s",
+  "fleet.moreShips": "Каталог верфи (%s из %s) →",
+  "fleet.sloop": "Шлюп",
+  "fleet.cutter": "Куттер",
+  "fleet.schooner": "Шхуна",
+  "fleet.traderName": "Купеческий %s · %s",
+  "fleet.patrolName": "Морской патруль · %s"
 }

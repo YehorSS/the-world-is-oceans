@@ -647,18 +647,28 @@ public final class Ship extends Entity {
             // A jump inherits the moving frame without cancelling vanilla vertical motion.
             if(Double.isNaN(standing.get(e))) {
                 if(!level().getBlockCollisions(e,target.deflate(.001)).iterator().hasNext()) {
+                    double dx=dest.x-e.getX(), dy=dest.y-e.getY(), dz=dest.z-e.getZ();
                     e.setPos(dest);
-                    if(Math.abs(dYaw)>0.0001f) e.setYRot(e.getYRot()+dYaw);
+                    if(level().isClientSide()) { e.xo+=dx; e.yo+=dy; e.zo+=dz; }
+                    if(Math.abs(dYaw)>0.0001f) {
+                        e.setYRot(e.getYRot()+dYaw);
+                        if(level().isClientSide()) e.yRotO+=dYaw;
+                    }
                 }
                 continue;
             }
             double expected=dest.y+standing.get(e)-e.getY();
-            double y=layout.query(target.move(0,expected-dest.y,0).inflate(0,.32,0),position(),getYRot(),roll(),pitch(),null,expected);
+            double y=layout.query(target.move(0,expected-dest.y,0).inflate(0,.36,0),position(),getYRot(),roll(),pitch(),null,expected);
             if(Double.isNaN(y)) continue;
             var moved=target.move(0,y-dest.y,0);
             if(!level().getBlockCollisions(e,moved.deflate(.001)).iterator().hasNext()) {
+                double dx=dest.x-e.getX(), dy=y-e.getY(), dz=dest.z-e.getZ();
                 e.setPos(dest.x,y,dest.z);
-                if(Math.abs(dYaw)>0.0001f) e.setYRot(e.getYRot()+dYaw);
+                if(level().isClientSide()) { e.xo+=dx; e.yo+=dy; e.zo+=dz; }
+                if(Math.abs(dYaw)>0.0001f) {
+                    e.setYRot(e.getYRot()+dYaw);
+                    if(level().isClientSide()) e.yRotO+=dYaw;
+                }
                 var vel=e.getDeltaMovement();
                 if(vel.y<0) e.setDeltaMovement(vel.x,0,vel.z);
                 e.resetFallDistance();

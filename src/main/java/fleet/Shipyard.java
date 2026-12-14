@@ -4,63 +4,267 @@ import java.util.*;
 import net.minecraft.core.*;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
 final class Shipyard {
+    static final int CLASSES = 7;
+
+    static int maxClassForTier(int tier) {
+        return switch (Math.clamp(tier, 1, 3)) {
+            case 1 -> 2; // Raft, Sloop
+            case 2 -> 4; // + Cutter, Schooner
+            default -> 7; // + Brig, Caravel, Galleon
+        };
+    }
+
+    static int price(int cls) {
+        return switch (cls) {
+            case 1 -> 12;   // Raft
+            case 2 -> 28;   // Sloop
+            case 3 -> 48;   // Cutter
+            case 4 -> 75;   // Schooner
+            case 5 -> 110;  // Brig
+            case 6 -> 145;  // Caravel
+            default -> 195; // Galleon
+        };
+    }
+
+    /** Symmetric, detailed hull designs with clear space behind the helm (local 0,0,0) and underwater rudders. */
     static List<Part> design(int size) {
-        var hull = new ArrayList<Part>();
-        int half = size+1;
-        for (int z=-half;z<=half;z++) {
-            int width = (size==3 ? 2 : 1) - (Math.abs(z)==half ? 1 : 0);
-            for (int x=-width;x<=width;x++) {
-                hull.add(new Part(new BlockPos(x,-1,z), Blocks.SPRUCE_PLANKS.defaultBlockState()));
-                if (size>1 && Math.abs(x)==width && Math.abs(z)>1)
-                    hull.add(new Part(new BlockPos(x,0,z),Blocks.DARK_OAK_PLANKS.defaultBlockState()));
+        if (size <= 1) return raft();
+        int halfLen = switch (size) {
+            case 2 -> 5;  // Sloop 11x5
+            case 3 -> 7;  // Cutter 15x5
+            case 4 -> 9;  // Schooner 19x7
+            case 5 -> 10; // Brig 21x7
+            case 6 -> 11; // Caravel 23x7
+            default -> 13; // Galleon 27x9
+        };
+        int beam = size <= 3 ? 2 : size <= 6 ? 3 : 4;
+        int depth = size <= 2 ? 1 : size <= 4 ? 2 : 3;
+        int masts = size <= 3 ? 1 : size <= 5 ? 2 : 3;
+        int cannonsPerSide = size <= 2 ? 0 : size == 3 ? 1 : size <= 6 ? 2 : 3;
+        return buildVessel(halfLen, beam, depth, masts, cannonsPerSide, size, true);
+    }
+
+    private static List<Part> raft() {
+        Map<BlockPos, BlockState> b = new LinkedHashMap<>();
+        for (int z = -3; z <= 3; z++) {
+            for (int x = -1; x <= 1; x++) {
+                Block deck = Math.abs(x) == 1 ? Blocks.SPRUCE_LOG : Blocks.SPRUCE_PLANKS;
+                b.put(new BlockPos(x, -1, z), deck.defaultBlockState());
             }
         }
-        hull.add(new Part(BlockPos.ZERO,Fleet.wheel.defaultBlockState()));
-        if (size>1) {
-            hull.add(new Part(new BlockPos(1,0,0),Fleet.winch.defaultBlockState()));
-            int height = size+3;
-            for (int y=0;y<=height;y++)
-                hull.add(new Part(new BlockPos(0,y,1),Fleet.mast.defaultBlockState()));
-            hull.add(new Part(new BlockPos(0,height+1,1),Fleet.spire.defaultBlockState()));
-            for (int x=1-size;x<size;x++) {
-                hull.add(new Part(new BlockPos(x,height,2), Fleet.mast.defaultBlockState().setValue(Mast.AXIS,Direction.Axis.X)));
-                for (int y=2;y<height;y++) hull.add(new Part(new BlockPos(x,y,2),
-                    Fleet.sail.defaultBlockState().setValue(Sail.TOP,y==height-1).setValue(Sail.BOTTOM,y==2)));
+        // Helm at (0,0,0), clear standing deck at (0,0,-1) and (0,0,-2)
+        b.put(BlockPos.ZERO, Fleet.wheel.defaultBlockState());
+        b.put(new BlockPos(-1, 0, 2), Blocks.BARREL.defaultBlockState());
+        b.put(new BlockPos(1, 0, 2), Fleet.bollard.defaultBlockState());
+        b.put(new BlockPos(0, -2, -3), Fleet.rudder.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH));
+        return toList(b);
+    }
+
+    /** Shared symmetric hull builder used for both player Shipyard classes and NPC vessels. */
+    static List<Part> buildVessel(int halfLen, int beam, int depth, int mastCount, int cannonsPerSide, int style, boolean playerShip) {
+        Map<BlockPos, BlockState> b = new LinkedHashMap<>();
+        Block trim = switch (Math.floorMod(style, 6)) {
+            case 0 -> Blocks.RED_TERRACOTTA;
+            case 1 -> Blocks.YELLOW_TERRACOTTA;
+            case 2 -> Blocks.CYAN_TERRACOTTA;
+            case 3 -> Blocks.STRIPPED_BIRCH_WOOD;
+            case 4 -> Blocks.BLUE_TERRACOTTA;
+            default -> Blocks.WHITE_TERRACOTTA;
+        };
+
+        // Helm is always at local (0, 0, 0). Shift hull Z so stern is behind the helm with 2+ clear blocks behind (0,0,0)!
+        int helmDeckY = -1;
+        int zMin = -3; // 3 blocks behind helm: z=-1,-2 are clear standing deck, z=-3 is stern rail!
+        int zMax = zMin + halfLen * 2;
+        int zMid = (zMin + zMax) / 2;
+
+        // 1. Symmetric hull shell, keel, lower hold floor, and main deck at y = -1
+        for (int z = zMin; z <= zMax; z++) {
+            int distFromEnd = Math.min(z - zMin, zMax - z);
+            int halfW = Math.min(beam, Math.max(0, distFromEnd));
+            // Keep stern slightly fuller for comfortable helm deck
+            if (z <= zMin + 2 && halfW < Math.max(1, beam - 1)) halfW = Math.max(1, beam - 1);
+            int keelY = helmDeckY - depth;
+
+            for (int x = -halfW; x <= halfW; x++) {
+                boolean side = Math.abs(x) == halfW;
+                boolean stern = z == zMin;
+                boolean bow = z == zMax;
+
+                // Keel & hold floor
+                b.put(new BlockPos(x, keelY, z), Blocks.DARK_OAK_PLANKS.defaultBlockState());
+                // Hull sides up to main deck
+                for (int y = keelY + 1; y < helmDeckY; y++) {
+                    if (side || stern || bow) {
+                        Block wall = (y == helmDeckY - 1 && !bow) ? trim
+                            : (z % 4 == 0 ? Blocks.DARK_OAK_LOG : Blocks.STRIPPED_OAK_WOOD);
+                        b.put(new BlockPos(x, y, z), wall.defaultBlockState());
+                    }
+                }
+                // Main deck at y = -1
+                b.put(new BlockPos(x, helmDeckY, z), Blocks.SPRUCE_PLANKS.defaultBlockState());
+
+                // Carved bulwarks / rails around perimeter (y = 0)
+                if (side || stern || bow) {
+                    Direction outward = stern ? Direction.NORTH : bow ? Direction.SOUTH : x < 0 ? Direction.WEST : Direction.EAST;
+                    if (!bow) {
+                        b.put(new BlockPos(x, 0, z), Fleet.rail.defaultBlockState().setValue(Furniture.FACING, outward));
+                    } else {
+                        b.put(new BlockPos(x, 0, z), Blocks.DARK_OAK_PLANKS.defaultBlockState());
+                    }
+                }
+            }
+            // Stern gallery windows on larger ships
+            if (depth >= 2 && z == zMin) {
+                for (int x = -Math.max(1, beam - 2); x <= Math.max(1, beam - 2); x++) {
+                    b.put(new BlockPos(x, helmDeckY - 1, z),
+                        Fleet.gallery.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+                }
             }
         }
-        return hull;
+
+        // 2. Stern lanterns & symmetric level bowsprit (NO 1-block asymmetry!)
+        int sternHalf = Math.max(1, beam - 1);
+        for (int s : new int[]{-1, 1}) {
+            b.put(new BlockPos(s * sternHalf, 1, zMin), Blocks.DARK_OAK_FENCE.defaultBlockState());
+            b.put(new BlockPos(s * sternHalf, 2, zMin), Blocks.LANTERN.defaultBlockState());
+        }
+        int bowLen = Math.min(4, 2 + mastCount);
+        for (int i = 1; i <= bowLen; i++) {
+            b.put(new BlockPos(0, 0, zMax + i), Fleet.mast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.Z));
+        }
+
+        // 3. Underwater rudder(s) under the stern keel
+        int rudderY = helmDeckY - depth - 1;
+        b.put(new BlockPos(0, rudderY, zMin), Fleet.rudder.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH));
+        if (beam >= 3) {
+            b.put(new BlockPos(0, rudderY + 1, zMin - 1), Fleet.rudder.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH));
+        }
+
+        // 4. Helm at (0, 0, 0) with GUARANTEED clear space at (0, 0, -1), (0, 0, -2), (-1..1, 0, -1)
+        b.put(BlockPos.ZERO, Fleet.wheel.defaultBlockState());
+        b.put(new BlockPos(1, 0, 0), Fleet.winch.defaultBlockState());
+        if (playerShip) {
+            b.put(new BlockPos(-1, 0, 1), Fleet.anchor.defaultBlockState());
+            b.put(new BlockPos(Math.min(beam, 2), 0, zMax - 2), Fleet.bollard.defaultBlockState());
+            if (depth >= 2) {
+                b.put(new BlockPos(-1, 0, 2), Fleet.pump.defaultBlockState());
+                b.put(new BlockPos(-1, helmDeckY - 1, zMid), Blocks.CHEST.defaultBlockState());
+                b.put(new BlockPos(1, helmDeckY - 1, zMid), Blocks.BARREL.defaultBlockState());
+                b.put(new BlockPos(0, helmDeckY - 1, zMid + 1), Blocks.FURNACE.defaultBlockState());
+            } else {
+                b.put(new BlockPos(-1, 0, zMax - 2), Blocks.CHEST.defaultBlockState());
+            }
+        }
+
+        // 5. Broadside naval cannons (mounted symmetrically on both sides)
+        if (cannonsPerSide > 0) {
+            int startZ = Math.max(3, zMid - cannonsPerSide);
+            for (int i = 0; i < cannonsPerSide; i++) {
+                int cz = Math.min(zMax - 3, startZ + i * 3);
+                int sideX = Math.min(beam, Math.max(1, Math.min(cz - zMin, zMax - cz)));
+                if (sideX >= 2) {
+                    b.put(new BlockPos(-sideX, 0, cz), Fleet.cannon.defaultBlockState().setValue(Furniture.FACING, Direction.WEST));
+                    b.put(new BlockPos(sideX, 0, cz), Fleet.cannon.defaultBlockState().setValue(Furniture.FACING, Direction.EAST));
+                }
+            }
+        }
+
+        // 6. Symmetric masts, horizontal yards, billowing sails, ratlines & mast finials
+        int[] mastZ = switch (mastCount) {
+            case 1 -> new int[]{Math.max(2, zMid)};
+            case 2 -> new int[]{Math.max(3, zMid - 3), Math.min(zMax - 3, zMid + 4)};
+            default -> new int[]{Math.max(3, zMid - 5), zMid + 1, Math.min(zMax - 3, zMid + 7)};
+        };
+        for (int idx = 0; idx < mastZ.length; idx++) {
+            int mz = mastZ[idx];
+            int mastH = 6 + depth * 2 + (idx == mastZ.length / 2 ? 2 : 0);
+            for (int y = 0; y < mastH; y++) b.put(new BlockPos(0, y, mz), Fleet.mast.defaultBlockState());
+            b.put(new BlockPos(0, mastH, mz), Fleet.spire.defaultBlockState());
+
+            // Shrouds on both sides
+            int shroudX = Math.max(1, beam - 1);
+            for (int side : new int[]{-1, 1}) {
+                for (int y = 0; y < mastH - 2; y++) {
+                    b.put(new BlockPos(side * shroudX, y, mz),
+                        Fleet.shroud.defaultBlockState().setValue(Furniture.FACING, Direction.EAST));
+                }
+            }
+
+            // Yards & sails (1 tier on small ships, 2 tiers on larger ships)
+            int tiers = mastH >= 11 ? 2 : 1;
+            for (int t = 0; t < tiers; t++) {
+                int yardY = mastH - 1 - t * 4;
+                int span = Math.min(beam + 1, 2 + t);
+                for (int x = -span; x <= span; x++) {
+                    b.put(new BlockPos(x, yardY, mz + 1),
+                        Fleet.mast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.X));
+                    int sailRows = 3;
+                    for (int dy = 1; dy <= sailRows; dy++) {
+                        if (yardY - dy < 1) continue;
+                        var cloth = Fleet.sail.defaultBlockState()
+                            .setValue(Sail.TOP, dy == 1)
+                            .setValue(Sail.BOTTOM, dy == sailRows);
+                        b.put(new BlockPos(x, yardY - dy, mz + 1), cloth);
+                    }
+                }
+            }
+        }
+
+        // Guarantee clear space behind the helm & directly above helm
+        b.remove(new BlockPos(0, 0, -1));
+        b.remove(new BlockPos(0, 1, -1));
+        b.remove(new BlockPos(0, 0, -2));
+        b.remove(new BlockPos(0, 1, 0));
+        b.remove(new BlockPos(0, 2, 0));
+        return toList(b);
+    }
+
+    private static List<Part> toList(Map<BlockPos, BlockState> map) {
+        return map.entrySet().stream().map(e -> new Part(e.getKey(), e.getValue())).toList();
     }
 
     static Ship prepare(ServerPlayer player, BlockPos desk, int size) {
         var world = player.level();
-        int y = desk.getY()-1;
-        for (int r=8;r<=20;r+=2) for (int i=0;i<16;i++) {
-            double angle = i*Math.PI/8;
-            var center = new BlockPos(desk.getX()+(int)Math.round(r*Math.sin(angle)),y,
-                desk.getZ()+(int)Math.round(r*Math.cos(angle)));
-            int width = size==3 ? 2 : 1;
-            var low = center.offset(-width,0,-size-1);
-            var high = center.offset(width,size==1 ? 2 : size+5,size+1);
+        var hull = design(size);
+        int minX = 0, maxX = 0, minZ = 0, maxZ = 0, maxY = 2;
+        for (var p : hull) {
+            minX = Math.min(minX, p.pos().getX()); maxX = Math.max(maxX, p.pos().getX());
+            minZ = Math.min(minZ, p.pos().getZ()); maxZ = Math.max(maxZ, p.pos().getZ());
+            maxY = Math.max(maxY, p.pos().getY());
+        }
+        int y = desk.getY() - 1;
+        for (int r = 10; r <= 28; r += 3) for (int i = 0; i < 16; i++) {
+            double angle = i * Math.PI / 8;
+            var center = new BlockPos(desk.getX() + (int) Math.round(r * Math.sin(angle)), y,
+                desk.getZ() + (int) Math.round(r * Math.cos(angle)));
+            var low = center.offset(minX, 0, minZ);
+            var high = center.offset(maxX, maxY + 2, maxZ);
             if (!world.isLoaded(low) || !world.isLoaded(high) || !world.getWorldBorder().isWithinBounds(low)
                 || !world.getWorldBorder().isWithinBounds(high)) continue;
             boolean ok = true;
-            for (var p : BlockPos.betweenClosed(low,high)) {
-                if (!world.getBlockState(p).isAir() || (p.getY()==y && !world.getBlockState(p.below()).is(Blocks.WATER))) {
-                    ok = false; break;
+            for (int x = minX; x <= maxX && ok; x++) {
+                for (int z = minZ; z <= maxZ && ok; z++) {
+                    if (!world.getBlockState(center.offset(x, -1, z)).is(Blocks.WATER)
+                            || !world.getBlockState(center.offset(x, 0, z)).isAir()
+                            || !world.getBlockState(center.offset(x, 1, z)).isAir()) {
+                        ok = false;
+                    }
                 }
             }
-            if (!ok || !world.getEntitiesOfClass(Ship.class,new AABB(center).inflate(9)).isEmpty()) continue;
-            Ship ship = new Ship(Fleet.ship,world);
+            if (!ok || !world.getEntitiesOfClass(Ship.class, new AABB(center).inflate(Math.max(9, maxZ / 2 + 4))).isEmpty())
+                continue;
+            Ship ship = new Ship(Fleet.ship, world);
             ship.owner = player.getStringUUID();
             ship.registered = true;
-            ship.setHull(design(size));
-            ship.setPos(center.getX()+0.5,y+1,center.getZ()+0.5);
+            ship.setHull(hull);
+            ship.setPos(center.getX() + 0.5, y + 1, center.getZ() + 0.5);
             return ship;
         }
         return null;
     }
 }
-

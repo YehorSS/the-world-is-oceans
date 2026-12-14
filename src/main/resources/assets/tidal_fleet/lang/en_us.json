@@ -338,5 +338,15 @@
   "fleet.cannonPitch": "Barrel elevation: %s°",
   "fleet.cannonRange": "Estimated range: ~%s blocks",
   "fleet.cannonHudReady": "Cannon loaded  ·  [LMB / RMB] FIRE at aim  ·  [Shift] Leave",
-  "fleet.cannonHudEmpty": "Cannon empty  ·  [R / RMB] Load cannonball  ·  [Shift] Leave"
+  "fleet.cannonHudEmpty": "Cannon empty  ·  [R / RMB] Load cannonball  ·  [Shift] Leave",
+  "fleet.buy4": "Buy schooner (2 masts, 4 cannons) · %s",
+  "fleet.buy5": "Buy brig (2 masts, hold) · %s",
+  "fleet.buy6": "Buy caravel (3 masts) · %s",
+  "fleet.buy7": "Buy galleon (3 masts, 6 cannons) · %s",
+  "fleet.moreShips": "Shipyard catalog (%s of %s) →",
+  "fleet.sloop": "Sloop",
+  "fleet.cutter": "Cutter",
+  "fleet.schooner": "Schooner",
+  "fleet.traderName": "Merchant %s · %s",
+  "fleet.patrolName": "Naval patrol · %s"
 }

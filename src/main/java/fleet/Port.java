@@ -124,8 +124,9 @@ final class Port extends Block {
                 ship.discard();
                 Wallet.change(player,order.quote);
             }
-        } else if (action>=3 && action<=tier+2) {
-            int size = action-2;
+        } else if ((action>=3 && action<=5) || (action>=70 && action<=73)) {
+            int size = action<=5 ? (action-2) : (action-66);
+            if (size > Shipyard.maxClassForTier(tier)) { Helm.fail(player,"changed"); return; }
             Ship ship = Shipyard.prepare(player,pos,size);
             if (ship==null) { Helm.fail(player,"berth"); return; }
             int cost = price(size);
@@ -270,7 +271,7 @@ final class Port extends Block {
         ShipRegistry.sync(player);
     }
 
-    static int price(int size) { return switch(size) { case 1 -> 12; case 2 -> 28; default -> 48; }; }
+    static int price(int size) { return Shipyard.price(size); }
 }
 
 

@@ -12,6 +12,7 @@ final class PortScreen extends LetterScreen {
     private boolean greeting;
     private int page;
     private int goodsPage;
+    private int shipPage;
     private final int[] market;
 
     static void initNetwork() {
@@ -35,6 +36,11 @@ final class PortScreen extends LetterScreen {
         addRenderableWidget(new InkButton(x, y, w, label, action == -page - 1 || action == 0, b -> {
             if (action == -10) {
                 goodsPage = 1 - goodsPage;
+                rebuildWidgets();
+                return;
+            }
+            if (action == -11) {
+                shipPage = (shipPage + 1) % 3;
                 rebuildWidgets();
                 return;
             }
@@ -70,15 +76,25 @@ final class PortScreen extends LetterScreen {
         button(30, x + 240, y, 60, Component.translatable("fleet.board"));
         y += 29;
         if (page == 0) {
-            for (int i = 1; i <= offer.tier(); i++)
-                button(2 + i, x, y + 22 * (i - 1), 300, Component.translatable("fleet.buy" + i, Port.price(i)));
+            int maxCls = Shipyard.maxClassForTier(offer.tier());
+            int pages = (maxCls + 2) / 3;
+            if (shipPage >= pages) shipPage = 0;
+            int start = shipPage * 3 + 1;
+            int end = Math.min(maxCls, start + 2);
+            for (int cls = start; cls <= end; cls++) {
+                int act = cls <= 3 ? (2 + cls) : (66 + cls);
+                button(act, x, y + 22 * (cls - start), 300, Component.translatable("fleet.buy" + cls, Port.price(cls)));
+            }
+            if (pages > 1) {
+                button(-11, x, y + 94, 300, Component.translatable("fleet.moreShips", shipPage + 1, pages));
+            }
             if (offer.quote() != 0) {
                 if (offer.quote() < 0) {
-                    button(1, x, y + 72, 300, Component.translatable("fleet.register", number()));
+                    button(1, x, y + 70, 300, Component.translatable("fleet.register", number()));
                 } else {
-                    button(2, x, y + 72, 148, Component.translatable("fleet.sell", number(), offer.quote()));
+                    button(2, x, y + 70, 148, Component.translatable("fleet.sell", number(), offer.quote()));
                     if (m(20) == 0)
-                        button(22, x + 152, y + 72, 148, Component.translatable("fleet.insure", m(21)));
+                        button(22, x + 152, y + 70, 148, Component.translatable("fleet.insure", m(21)));
                 }
             }
         } else if (page == 1) {

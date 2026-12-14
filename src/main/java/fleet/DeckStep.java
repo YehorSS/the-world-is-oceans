@@ -44,9 +44,9 @@ public record DeckStep(int id,Vec3 world,Vec3 local) implements CustomPacketPayl
         // ticks later, when the bed has already sailed past its old location.
         var landing=landings.get(player);
         boolean rejoin=landing!=null && landing.id==step.id && player.level().getGameTime()<=landing.until &&
-            landing.local.distanceToSqr(step.local)<1.44 && point.distanceToSqr(player.position())<64;
-        if(!rejoin && (!(point.distanceToSqr(player.position())<4.0) || Course.frame(player,true)!=ship)) return move;
-        var area=player.getBoundingBox().move(point.subtract(player.position())).inflate(0,.32,0);
+            landing.local.distanceToSqr(step.local)<2.25 && point.distanceToSqr(player.position())<64;
+        if(!rejoin && !(point.distanceToSqr(player.position())<6.25)) return move;
+        var area=player.getBoundingBox().move(point.subtract(player.position())).inflate(0,.36,0);
         double y=ship.layout.query(area,ship.position(),ship.getYRot(),ship.roll(),ship.pitch(),null,point.y);
         if(!move.isOnGround() && ship.aboveDeck(player)) y=point.y;
         if(Double.isNaN(y)) return move;

@@ -75,11 +75,14 @@ final class DeckLayout {
                     Vec3 m=shape.getCenter();
                     var pos=f.world(x+m.x-.5,y+m.y,z+m.z-.5);
                     double sx=shape.getXsize(),sy=shape.getYsize(),sz=shape.getZsize();
-                    var box=AABB.ofSize(pos,f.spanX(sx,sy,sz),sy*f.yy,f.spanZ(sx,sy,sz));
+                    // Keep floor-level slabs/planks smooth under rotated/tilted hulls so feet don't snag on plank seams.
+                    double spanX = output!=null && pos.y+sy*.5 <= area.minY+.42 ? Math.min(1.04, f.spanX(sx,sy,sz)) : f.spanX(sx,sy,sz);
+                    double spanZ = output!=null && pos.y+sy*.5 <= area.minY+.42 ? Math.min(1.04, f.spanZ(sx,sy,sz)) : f.spanZ(sx,sy,sz);
+                    var box=AABB.ofSize(pos,spanX,sy*f.yy,spanZ);
                     if(!box.intersects(area)) continue;
                     if(output==null && Double.isNaN(feet)) return box.maxY;
                     if(output!=null) output.add(Shapes.create(box));
-                    if(Math.abs(box.maxY-feet)<.34 && (Double.isNaN(highest) || box.maxY>highest)) highest=box.maxY;
+                    if(Math.abs(box.maxY-feet)<.36 && (Double.isNaN(highest) || box.maxY>highest)) highest=box.maxY;
                 }
             }
         }
