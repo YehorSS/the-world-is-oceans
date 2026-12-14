@@ -95,8 +95,12 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         var face=hit.local().getDirection();
         var p=hit.part().pos().relative(face);
         Direction front=Direction.fromYRot(player.getYRot()-ship.getYRot());
-        if(state.hasProperty(HORIZONTAL_FACING)) state=state.setValue(HORIZONTAL_FACING,
-            state.is(BlockTags.BEDS) || state.is(BlockTags.WOODEN_STAIRS)?front:front.getOpposite());
+        if(state.hasProperty(HORIZONTAL_FACING)) {
+            Direction facing = state.is(Fleet.rudder) && face.getAxis().isHorizontal() ? face.getOpposite()
+                : (state.is(BlockTags.BEDS) || state.is(BlockTags.WOODEN_STAIRS) || state.is(Fleet.cannon) || state.is(Fleet.rudder))
+                    ? front : front.getOpposite();
+            state = state.setValue(HORIZONTAL_FACING, facing);
+        }
         if(state.hasProperty(FACING)) state=state.setValue(FACING,front.getOpposite());
         if(state.hasProperty(AXIS)) state=state.setValue(AXIS,face.getAxis());
         boolean top=face==Direction.DOWN || face!=Direction.UP && hit.local().getLocation().y-hit.part().pos().getY()>.5;

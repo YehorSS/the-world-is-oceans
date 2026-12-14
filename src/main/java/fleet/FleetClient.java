@@ -193,10 +193,12 @@ public class FleetClient implements ClientModInitializer {
     }
 
     static class State extends EntityRenderState {
+        int shipId;
         float yaw, angle, drop, pennant, roll, pitch;
         boolean far;
         HullMesh mesh;
         final List<MovingBlockRenderState> spires = new ArrayList<>();
+        final List<MovingBlockRenderState> cannons = new ArrayList<>();
         final List<net.minecraft.core.BlockPos> entityPositions = new ArrayList<>();
         final List<net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState> furniture = new ArrayList<>();
         final DeckVisuals details = new DeckVisuals();
@@ -213,6 +215,7 @@ public class FleetClient implements ClientModInitializer {
         @Override public void extractRenderState(Ship ship, State state, float delta) {
             long t0 = PerfDebug.start();
             super.extractRenderState(ship, state, delta);
+            state.shipId = ship.getId();
             state.yaw = ship.getYRot(delta);
             state.roll=(float)Math.asin(ship.renderRoll(delta));
             state.pitch=(float)-Math.asin(ship.renderPitch(delta)/Math.cos(state.roll));
@@ -223,6 +226,7 @@ public class FleetClient implements ClientModInitializer {
             state.angle=ship.visualAngle;
             state.drop=ship.visualDrop;
             state.spires.clear();
+            state.cannons.clear();
             state.entityPositions.clear();
             state.furniture.clear();
             state.details.extract(ship,delta);
@@ -231,7 +235,7 @@ public class FleetClient implements ClientModInitializer {
             double distSq = ship.position().distanceToSqr(cam);
             state.far = distSq > 36 * 36 || (ship.voyage >= 0 && distSq > 20 * 20);
             var mesh = state.mesh = HullMesh.get(ship);
-            if (distSq <= 96 * 96 && !mesh.spires.isEmpty()) {
+            if (distSq <= 96 * 96 && (!mesh.spires.isEmpty() || !mesh.cannons.isEmpty())) {
                 var biome = level.getBiome(ship.blockPosition());
                 for (Part part : mesh.spires) {
                     var block = new MovingBlockRenderState();
@@ -242,6 +246,16 @@ public class FleetClient implements ClientModInitializer {
                     block.cardinalLighting = level.cardinalLighting();
                     block.lightEngine = level.getLightEngine();
                     state.spires.add(block);
+                }
+                for (Part part : mesh.cannons) {
+                    var block = new MovingBlockRenderState();
+                    block.blockPos = ship.blockPosition();
+                    block.randomSeedPos = part.pos();
+                    block.blockState = part.state();
+                    block.biome = biome;
+                    block.cardinalLighting = level.cardinalLighting();
+                    block.lightEngine = level.getLightEngine();
+                    state.cannons.add(block);
                 }
             }
             if (distSq <= 64 * 64 && !mesh.entities.isEmpty()) {
@@ -279,6 +293,31 @@ public class FleetClient implements ClientModInitializer {
                 poses.translate(p.getX(), 0, p.getZ());
                 poses.mulPose(Axis.YP.rotationDegrees(state.pennant));
                 poses.translate(-0.5, p.getY(), -0.5);
+                output.submitMovingBlock(poses, block);
+                poses.popPose();
+            }
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            for (var block : state.cannons) {
+                var p = block.randomSeedPos;
+                poses.pushPose();
+                if (CannonScreen.isManning(state.shipId, p) && mc.player != null) {
+                    var facing = block.blockState.getValue(Furniture.FACING);
+                    float aimYaw = net.minecraft.util.Mth.clamp(
+                        net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - (state.yaw + facing.toYRot())), -55f, 55f);
+                    float elev = net.minecraft.util.Mth.clamp(-mc.player.getXRot(), -22f, 35f);
+                    float rec = CannonScreen.sampleRecoil() * 0.22f;
+                    poses.translate(p.getX(), p.getY() + 0.62, p.getZ());
+                    poses.mulPose(Axis.YP.rotationDegrees(-aimYaw));
+                    if (facing.getAxis() == net.minecraft.core.Direction.Axis.Z) {
+                        poses.mulPose(Axis.XP.rotationDegrees(facing == net.minecraft.core.Direction.NORTH ? elev : -elev));
+                    } else {
+                        poses.mulPose(Axis.ZP.rotationDegrees(facing == net.minecraft.core.Direction.EAST ? elev : -elev));
+                    }
+                    poses.translate(-facing.getStepX() * rec, 0, -facing.getStepZ() * rec);
+                    poses.translate(-0.5, -0.62, -0.5);
+                } else {
+                    poses.translate(p.getX() - 0.5, p.getY(), p.getZ() - 0.5);
+                }
                 output.submitMovingBlock(poses, block);
                 poses.popPose();
             }

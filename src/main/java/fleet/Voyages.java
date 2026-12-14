@@ -133,7 +133,7 @@ final class Voyages {
         if (ship.tickCount % 200 == 0 && world.getNearestPlayer(ship, 160) == null) { ship.discard(); return; }
         float yaw = ship.getYRot();
         Vec3 forward = new Vec3(0, 0, 1).yRot((float) -Math.toRadians(yaw));
-        var sea = new SeaState(world.getGameTime(), ship.wind(), ship.weather());
+        var sea = SeaPhysics.forLevel(world);
         var pos = ship.position();
         int len = LENGTH[Math.clamp(ship.voyage, 0, LENGTH.length - 1)];
         var bow = forward.scale(len * .64);

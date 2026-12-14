@@ -19,7 +19,7 @@ public class Fleet implements ModInitializer {
     static Helm wheel;
     static Port port;
     static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, rudder;
-    static Item cannonball, cutlass, rapier, captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber, royalCharter;
+    static Item cannonball, leadShot, flintlockPistol, navalMusket, blunderbuss, cutlass, rapier, captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber, royalCharter;
 
     private static <T extends Item> T item(String name, Function<Item.Properties, T> factory) {
         var key = ResourceKey.create(Registries.ITEM, id(name));
@@ -73,6 +73,13 @@ public class Fleet implements ModInitializer {
         rudder=block("rudder",Furniture::new);
         cannon=block("cannon",props -> new Cannon(props.strength(3.0f).sound(SoundType.METAL)));
         cannonball = item("cannonball", props -> new Item(props.stacksTo(16)));
+        leadShot = item("lead_shot", props -> new Item(props.stacksTo(64)));
+        flintlockPistol = item("flintlock_pistol", props -> new Firearms.FirearmItem(
+            props.durability(240), Ballistics.LEAD_SHOT, 1, 2.75, 0.022, 9.5f, 24, 0.08, 1.55f));
+        navalMusket = item("naval_musket", props -> new Firearms.FirearmItem(
+            props.durability(300), Ballistics.LEAD_SHOT, 1, 3.65, 0.006, 14.5f, 44, 0.14, 1.20f));
+        blunderbuss = item("blunderbuss", props -> new Firearms.FirearmItem(
+            props.durability(260), Ballistics.GRAPESHOT, 7, 2.15, 0.11, 3.8f, 52, 0.24, 0.92f));
         cutlass = item("cutlass", props -> new Item(props.durability(420).attributes(
             net.minecraft.world.item.component.ItemAttributeModifiers.builder()
                 .add(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE,
@@ -156,6 +163,10 @@ public class Fleet implements ModInitializer {
                     output.accept(rudder);
                     output.accept(cannon);
                     output.accept(cannonball);
+                    output.accept(leadShot);
+                    output.accept(flintlockPistol);
+                    output.accept(navalMusket);
+                    output.accept(blunderbuss);
                     output.accept(cutlass);
                     output.accept(rapier);
                     output.accept(captainCoat);

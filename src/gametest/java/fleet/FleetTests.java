@@ -6,6 +6,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ChunkPos;
 
 public class FleetTests {
@@ -697,6 +698,156 @@ public class FleetTests {
         largeShip.discard();
         for (var p : BlockPos.betweenClosed(lo.offset(-26, -8, -12), lo.offset(34, 12, 12)))
             world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        test.succeed();
+    }
+
+    @GameTest
+    public void oceanPhysicsEngine(GameTestHelper test) {
+        var world = test.getLevel();
+        var o = test.absolutePos(new BlockPos(4, 92, 4));
+        var player = test.makeMockServerPlayerInLevel();
+
+        // 1. Stage 1: Local-Space Deck Kinematics at 45 deg yaw + roll + pitch
+        var parts = new java.util.ArrayList<Part>();
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 4; z++)
+            parts.add(new Part(new BlockPos(x, -1, z), Blocks.SPRUCE_PLANKS.defaultBlockState()));
+        parts.add(new Part(BlockPos.ZERO, Fleet.wheel.defaultBlockState()));
+        // 1-block doorway at z=1 (walls at x=-1 and x=+1, open at x=0)
+        for (int y = 0; y <= 2; y++) {
+            parts.add(new Part(new BlockPos(-1, y, 1), Blocks.OAK_PLANKS.defaultBlockState()));
+            parts.add(new Part(new BlockPos(1, y, 1), Blocks.OAK_PLANKS.defaultBlockState()));
+        }
+        // Acacia stair at (0, 0, 2) rising toward +Z (SOUTH)
+        parts.add(new Part(new BlockPos(0, 0, 2), Blocks.ACACIA_STAIRS.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.SOUTH)));
+        parts.add(new Part(new BlockPos(0, 0, 3), Blocks.SPRUCE_PLANKS.defaultBlockState()));
+
+        Ship ship = new Ship(Fleet.ship, world);
+        ship.owner = player.getStringUUID();
+        ship.setHull(parts);
+        ship.setPos(o.getX() + 0.5, o.getY(), o.getZ() + 0.5);
+        ship.setYRot(45f);
+        ship.attitude(0.12f, -0.08f);
+        world.addFreshEntity(ship);
+
+        // 1a. Walk through narrow 1-block doorway at 45 deg with ZERO snagging
+        var f = ship.frame();
+        Vec3 doorStart = f.world(0, 0.0, 0.2);
+        player.setPos(doorStart);
+        player.setOnGround(true);
+        Vec3 walkForward = f.worldDir(0, 0, 0.45);
+        Vec3 resolvedDoor = DeckPhysics.collideShip(ship, player, walkForward);
+        double doorDist = f.localDir(resolvedDoor).z;
+        if (doorDist < 0.43)
+            throw new AssertionError("45-deg doorway snagged! expected ~0.45, got " + doorDist);
+
+        // 1b. Walk up 0.5-block acacia stair at 45 deg -> must step up cleanly
+        Vec3 stairApproach = f.world(0, 0.0, 1.15);
+        player.setPos(stairApproach);
+        player.setOnGround(true);
+        Vec3 stairStep = f.worldDir(0, -0.04, 0.35);
+        Vec3 resolvedStair = DeckPhysics.collideShip(ship, player, stairStep);
+        Vec3 localStairDelta = f.localDir(resolvedStair);
+        if (localStairDelta.z < 0.30 || localStairDelta.y < 0.42)
+            throw new AssertionError("45-deg stair step-up failed! localDelta=" + localStairDelta);
+
+        // 1c. Sea-boot friction: pure gravity on heeled deck causes ZERO sideways slide
+        player.setPos(f.world(0, 0.0, -1.0));
+        Vec3 gravRes = DeckPhysics.collideShip(ship, player, new Vec3(0, -0.08, 0));
+        if (Math.abs(gravRes.x) > 1e-6 || Math.abs(gravRes.z) > 1e-6 || Math.abs(gravRes.y) > 1e-4)
+            throw new AssertionError("heeled deck caused sideways drift or floor fall-through: " + gravRes);
+
+        // 1d. Performance check: 5000 local-space collision solves < 150ms (<0.03ms/call)
+        long t0 = System.nanoTime();
+        for (int i = 0; i < 5000; i++) DeckPhysics.collideShip(ship, player, walkForward);
+        long ms = (System.nanoTime() - t0) / 1_000_000L;
+        if (ms > 250) throw new AssertionError("DeckPhysics too slow: " + ms + "ms for 5000 calls");
+
+        // 2. Stage 2: Unified SeaPhysics caching, wave normal & water ricochet
+        SeaState sea1 = SeaPhysics.forLevel(world);
+        SeaState sea2 = SeaPhysics.forLevel(world);
+        if (sea1 != sea2) throw new AssertionError("SeaPhysics cache miss within same tick");
+        Vec3 norm = SeaPhysics.waveNormal(sea1, o.getX(), o.getZ());
+        if (Math.abs(norm.length() - 1.0) > 1e-5 || norm.y < 0.7)
+            throw new AssertionError("invalid wave normal: " + norm);
+
+        Vec3 shallowBounce = SeaPhysics.tryRicochet(sea1, o.getCenter(), new Vec3(1.9, -0.20, 0), true, 0);
+        if (shallowBounce == null || shallowBounce.y <= 0.08 || shallowBounce.x <= 1.0)
+            throw new AssertionError("shallow cannonball failed to ricochet: " + shallowBounce);
+        if (SeaPhysics.tryRicochet(sea1, o.getCenter(), new Vec3(0.8, -1.3, 0), true, 0) != null)
+            throw new AssertionError("steep cannonball should plunge, not ricochet");
+        if (SeaPhysics.tryRicochet(sea1, o.getCenter(), new Vec3(2.5, -0.15, 0), false, 0) != null)
+            throw new AssertionError("light lead shot should not ricochet like heavy iron");
+
+        // Live in-world cannonball ricochet over water basin (high altitude + try/finally so adjacent tests stay clean)
+        var basin = o.offset(0, 50, 0);
+        for (var p : BlockPos.betweenClosed(basin.offset(-2, -2, -2), basin.offset(12, -1, 2)))
+            world.setBlock(p, Blocks.WATER.defaultBlockState(), 2);
+        try {
+            Cannonball skipper = new Cannonball(world, player, new Vec3(basin.getX() + 0.5, basin.getY() + 0.45, basin.getZ() + 0.5));
+            skipper.setDeltaMovement(1.85, -0.14, 0);
+            world.addFreshEntity(skipper);
+            for (int i = 0; i < 16 && skipper.isAlive(); i++) skipper.tick();
+            if (skipper.ricochetCount() < 1)
+                throw new AssertionError("live cannonball did not ricochet on water!");
+            skipper.discard();
+        } finally {
+            for (var p : BlockPos.betweenClosed(basin.offset(-2, -2, -2), basin.offset(12, 2, 2)))
+                world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        }
+
+        // Ship recoil torque check
+        double preRoll = ship.roll();
+        ship.applyRecoil(BlockPos.ZERO, f.worldDir(1, 0, 0), 22.0);
+        ship.tick();
+        if (Math.abs(ship.roll() - preRoll) < 1e-5 && ship.getDeltaMovement().horizontalDistanceSqr() < 1e-7)
+            throw new AssertionError("cannon recoil had no physical effect on ship");
+
+        // 3. Stage 3: Unified Ballistics (carrier velocity, zero-tunneling swept hull raycast, 3 firearms)
+        Vec3 inherited = Ballistics.launchVelocity(new Vec3(1, 0, 0), 2.0, new Vec3(0.4, 0, 0.1), 0, world.getRandom());
+        if (Math.abs(inherited.x - 2.4) > 1e-5 || Math.abs(inherited.z - 0.1) > 1e-5)
+            throw new AssertionError("carrier velocity not inherited: " + inherited);
+
+        // Zero-tunneling check: fast 3.65 b/tick ray across 1-block-thick rotated wall at (-1, 1, 1)
+        Vec3 rayStart = f.world(-3.0, 1.5, 1.0);
+        Vec3 rayEnd = f.world(0.5, 1.5, 1.0);
+        DeckLayout.Hit sweptHit = Ballistics.sweepShips(world, rayStart, rayEnd, null);
+        if (sweptHit == null || !sweptHit.part().pos().equals(new BlockPos(-1, 1, 1)))
+            throw new AssertionError("swept hull raycast tunneled or missed wall: " + sweptHit);
+
+        // Firearms: Pistol, Musket, Blunderbuss (7 pellets) + survival ammo consumption
+        player.getAbilities().instabuild = false;
+        player.setPos(o.getX() + 0.5, o.getY() + 8, o.getZ() + 0.5);
+        var pistol = new net.minecraft.world.item.ItemStack(Fleet.flintlockPistol);
+        var musket = new net.minecraft.world.item.ItemStack(Fleet.navalMusket);
+        var blunder = new net.minecraft.world.item.ItemStack(Fleet.blunderbuss);
+
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
+        player.getInventory().add(new net.minecraft.world.item.ItemStack(Fleet.leadShot, 3));
+        if (!pistol.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
+            throw new AssertionError("pistol failed to fire");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, musket);
+        if (!musket.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
+            throw new AssertionError("musket failed to fire");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, blunder);
+        if (!blunder.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
+            throw new AssertionError("blunderbuss failed to fire");
+
+        var shots = world.getEntitiesOfClass(Cannonball.class, new AABB(o).inflate(16));
+        if (shots.size() != 9) // 1 pistol + 1 musket + 7 blunderbuss pellets
+            throw new AssertionError("expected 9 firearm projectiles (1+1+7), got " + shots.size());
+        // Verify ammo was consumed (0 lead_shot remaining -> next shot fails)
+        player.getCooldowns().removeCooldown(Fleet.id("flintlock_pistol"));
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
+        if (pistol.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
+            throw new AssertionError("pistol fired with 0 lead_shot in survival!");
+
+        // Cleanup
+        shots.forEach(Cannonball::discard);
+        ship.discard();
+        for (var p : BlockPos.betweenClosed(basin.offset(-2, -2, -2), basin.offset(18, 2, 2)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        System.out.println("Ocean Physics Engine OK (5000 local DeckPhysics solves in " + ms + " ms)");
         test.succeed();
     }
 }

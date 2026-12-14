@@ -24,6 +24,12 @@ final class HullFrame {
         double x=world.x-origin.x,y=world.y-origin.y,z=world.z-origin.z;
         return new Vec3(x*xx+y*yx+z*zx,x*xy+y*yy+z*zy,x*xz+y*yz+z*zz);
     }
+    Vec3 localDir(Vec3 v) {
+        return new Vec3(v.x*xx+v.y*yx+v.z*zx, v.x*xy+v.y*yy+v.z*zy, v.x*xz+v.y*yz+v.z*zz);
+    }
+    Vec3 worldDir(double x,double y,double z) {
+        return new Vec3(x*xx+y*xy+z*xz, x*yx+y*yy+z*yz, x*zx+y*zy+z*zz);
+    }
     double spanX(double x,double y,double z) { return Math.abs(xx)*x+Math.abs(xy)*y+Math.abs(xz)*z; }
     double spanY(double x,double y,double z) { return Math.abs(yx)*x+yy*y+Math.abs(yz)*z; }
     double spanZ(double x,double y,double z) { return Math.abs(zx)*x+Math.abs(zy)*y+Math.abs(zz)*z; }

@@ -46,12 +46,14 @@ public record DeckStep(int id,Vec3 world,Vec3 local) implements CustomPacketPayl
         boolean rejoin=landing!=null && landing.id==step.id && player.level().getGameTime()<=landing.until &&
             landing.local.distanceToSqr(step.local)<2.25 && point.distanceToSqr(player.position())<64;
         if(!rejoin && !(point.distanceToSqr(player.position())<6.25)) return move;
-        var area=player.getBoundingBox().move(point.subtract(player.position())).inflate(0,.36,0);
-        double y=ship.layout.query(area,ship.position(),ship.getYRot(),ship.roll(),ship.pitch(),null,point.y);
-        if(Double.isNaN(y) && (ship.aboveDeck(player) || !move.isOnGround())) y=point.y;
-        if(Double.isNaN(y)) return move;
+        double lf=DeckPhysics.localFloorY(ship.layout,step.local.x,step.local.y,step.local.z,player.getBbWidth()*0.5);
+        Vec3 dest;
+        if(!Double.isNaN(lf) && (move.isOnGround() || Math.abs(lf-step.local.y)<0.18)) {
+            dest=ship.frame().world(step.local.x,lf,step.local.z);
+        } else if(ship.aboveDeck(player) || !move.isOnGround()) {
+            dest=point;
+        } else return move;
         if(!rejoin) landings.remove(player);
-        var dest=new Vec3(point.x,y,point.z);
         return move.hasRotation() ? new ServerboundMovePlayerPacket.PosRot(dest,move.getYRot(0),move.getXRot(0),
             move.isOnGround(),move.horizontalCollision()) :
             new ServerboundMovePlayerPacket.Pos(dest,move.isOnGround(),move.horizontalCollision());

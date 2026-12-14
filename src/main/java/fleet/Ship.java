@@ -420,7 +420,18 @@ public final class Ship extends Entity {
     }
 
     private void simulate(Input input) {
-        simulate(input,new SeaState(level().getGameTime(),wind(),weather()));
+        simulate(input,SeaPhysics.forLevel(level()));
+    }
+
+    /** Apply physical broadside recoil torque and slight counter-push when a deck cannon fires. */
+    void applyRecoil(BlockPos cannonPos, Vec3 fireDir, double impulse) {
+        if (hydro == null || hydro.mass <= 0) return;
+        Vec3 localDir = frame().localDir(fireDir);
+        double scale = impulse / Math.max(18.0, hydro.mass);
+        rollRate = Math.clamp(rollRate - localDir.x * scale * 0.35, -0.025, 0.025);
+        pitchRate = Math.clamp(pitchRate - localDir.z * scale * 0.25, -0.025, 0.025);
+        Vec3 push = new Vec3(-fireDir.x, 0, -fireDir.z).scale(scale * 0.14);
+        setDeltaMovement(getDeltaMovement().add(push));
     }
     void simulate(Input input,SeaState waves) {
         sea=waves;
@@ -611,15 +622,17 @@ public final class Ship extends Entity {
         Map<Entity,Double> standing=new HashMap<>();
         float lastRoll=level().isClientSide()?prevRoll:roll();
         float lastPitch=level().isClientSide()?prevPitch:pitch();
+        var before=new HullFrame(previous,yaw,lastRoll,lastPitch);
         for(Entity e:level().getEntities(this,extent().inflate(1),e->e instanceof LivingEntity ||
                 e instanceof net.minecraft.world.entity.item.ItemEntity)) {
             if(e.isPassenger() || e.isSpectator() || e instanceof Player p && p.getAbilities().flying ||
                 e instanceof LivingEntity living && living.isSleeping()) {
                 footing.remove(e); continue;
             }
-            double feet=layout.query(e.getBoundingBox().inflate(0,.32,0),previous,yaw,lastRoll,lastPitch,null,e.getY());
-            if(!Double.isNaN(feet) && e.getDeltaMovement().y<=.16) {
-                standing.put(e,feet);
+            var lp=before.local(e.position());
+            double lf=DeckPhysics.localFloorY(layout,lp.x,lp.y,lp.z,e.getBbWidth()*0.5);
+            if(!Double.isNaN(lf) && e.getDeltaMovement().y<=.16) {
+                standing.put(e,lf);
                 footing.put(e,tickCount);
             } else if(aboveDeck(e)) standing.put(e,Double.NaN);
             else footing.remove(e);
@@ -657,15 +670,15 @@ public final class Ship extends Entity {
                 hole().isPresent()?"fleet.alert":"fleet.wet",flood()).withColor(0xFF9353));
             pilot.sendOverlayMessage(panel);
         }
-        var before=new HullFrame(previous,yaw,lastRoll,lastPitch);
         var now=frame();
         float dYaw=getYRot()-yaw;
         for(var e:standing.keySet()) {
             var local=before.local(e.position());
-            var dest=now.world(local);
-            var target=e.getBoundingBox().move(dest.subtract(e.position()));
+            double lf=standing.get(e);
             // A jump inherits the moving frame without cancelling vanilla vertical motion.
-            if(Double.isNaN(standing.get(e))) {
+            if(Double.isNaN(lf)) {
+                var dest=now.world(local);
+                var target=e.getBoundingBox().move(dest.subtract(e.position()));
                 if(!level().getBlockCollisions(e,target.deflate(.001)).iterator().hasNext()) {
                     double dx=dest.x-e.getX(), dy=dest.y-e.getY(), dz=dest.z-e.getZ();
                     e.setPos(dest);
@@ -677,13 +690,13 @@ public final class Ship extends Entity {
                 }
                 continue;
             }
-            double expected=dest.y+standing.get(e)-e.getY();
-            double y=layout.query(target.move(0,expected-dest.y,0).inflate(0,.36,0),position(),getYRot(),roll(),pitch(),null,expected);
-            if(Double.isNaN(y)) continue;
-            var moved=target.move(0,y-dest.y,0);
+            double nextLf=DeckPhysics.localFloorY(layout,local.x,lf,local.z,e.getBbWidth()*0.5);
+            if(Double.isNaN(nextLf)) continue;
+            var dest=now.world(local.x,nextLf,local.z);
+            var moved=e.getBoundingBox().move(dest.subtract(e.position()));
             if(!level().getBlockCollisions(e,moved.deflate(.001)).iterator().hasNext()) {
-                double dx=dest.x-e.getX(), dy=y-e.getY(), dz=dest.z-e.getZ();
-                e.setPos(dest.x,y,dest.z);
+                double dx=dest.x-e.getX(), dy=dest.y-e.getY(), dz=dest.z-e.getZ();
+                e.setPos(dest.x,dest.y,dest.z);
                 if(level().isClientSide()) { e.xo+=dx; e.yo+=dy; e.zo+=dz; }
                 if(Math.abs(dYaw)>0.0001f) {
                     e.setYRot(e.getYRot()+dYaw);

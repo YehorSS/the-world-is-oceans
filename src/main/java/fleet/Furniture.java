@@ -16,6 +16,18 @@ class Furniture extends Block {
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) { builder.add(FACING); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        if (this == Fleet.rudder) {
+            Direction face = ctx.getClickedFace();
+            if (face.getAxis().isHorizontal()) return defaultBlockState().setValue(FACING, face.getOpposite());
+            // Placed above/below another rudder or hull: snap toward adjacent solid/rudder block if present
+            var level = ctx.getLevel();
+            var pos = ctx.getClickedPos();
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                var nb = level.getBlockState(pos.relative(d));
+                if (nb.isSolidRender() || nb.is(Fleet.rudder)) return defaultBlockState().setValue(FACING, d);
+            }
+            return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection());
+        }
         return defaultBlockState().setValue(FACING,ctx.getHorizontalDirection().getOpposite());
     }
     @Override protected BlockState rotate(BlockState state,Rotation rotation) {

@@ -1,0 +1,6 @@
+﻿{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": ["minecraft:iron_ingot", "minecraft:gunpowder"],
+  "result": { "id": "tidal_fleet:lead_shot", "count": 8 }
+}

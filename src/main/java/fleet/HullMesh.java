@@ -84,6 +84,7 @@ final class HullMesh {
     final Batch translucent = new Batch();
     final List<SailGroup> sails = new ArrayList<>();
     final List<Part> spires = new ArrayList<>();
+    final List<Part> cannons = new ArrayList<>();
     final List<Part> entities = new ArrayList<>();
 
     private static boolean isFineDetail(net.minecraft.world.level.block.state.BlockState s) {
@@ -132,6 +133,7 @@ final class HullMesh {
         for (Part part : ship.parts) {
             var state = part.state();
             if (state.is(Fleet.spire)) { spires.add(part); continue; }
+            if (state.is(Fleet.cannon)) { cannons.add(part); continue; }
             if (state.getBlock() instanceof EntityBlock) { entities.add(part); continue; }
 
             var pos = part.pos();

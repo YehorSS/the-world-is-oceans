@@ -25,7 +25,7 @@ final class DeckLayout {
             return AABB.ofSize(frame.world(centers.getCenter()),frame.spanX(x,y,z),frame.spanY(x,y,z),frame.spanZ(x,y,z));
         }
     }
-    private final Map<BlockState,List<AABB>> shapes=new HashMap<>();
+    final Map<BlockState,List<AABB>> shapes=new HashMap<>();
     int bottom=0,top=1;
     int stern,bow,beam=1;
     double radius=1;

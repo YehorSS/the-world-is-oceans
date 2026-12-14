@@ -1,0 +1,16 @@
+﻿{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "II ",
+    "GF ",
+    " P "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:gold_ingot",
+    "F": "minecraft:flint",
+    "P": "#minecraft:planks"
+  },
+  "result": { "id": "tidal_fleet:flintlock_pistol", "count": 1 }
+}

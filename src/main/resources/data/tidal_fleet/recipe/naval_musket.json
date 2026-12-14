@@ -1,0 +1,16 @@
+﻿{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "  I",
+    "GI ",
+    "PF "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:gold_ingot",
+    "F": "minecraft:flint",
+    "P": "#minecraft:planks"
+  },
+  "result": { "id": "tidal_fleet:naval_musket", "count": 1 }
+}

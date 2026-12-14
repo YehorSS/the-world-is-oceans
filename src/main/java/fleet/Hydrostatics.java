@@ -67,7 +67,7 @@ final class Hydrostatics {
             if(!room.isEmpty()) {
                 for(var p:room) {
                     roomAt.put(p,rooms.size());
-                    cells.add(new Cell(p,1,0,false));
+                    cells.add(new Cell(p,1.35,0,false));
                 }
                 rooms.add(List.copyOf(room));
             }

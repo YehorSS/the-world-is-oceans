@@ -223,7 +223,8 @@ public class UnderwayTests {
     }
     @GameTest public void sailAreaAndDisplacement(GameTestHelper t) {
         var world=t.getLevel();
-        var o=t.absolutePos(new BlockPos(2,96,2));
+        var o=t.absolutePos(new BlockPos(2,175,2));
+        for (int z = -16; z <= 96; z += 16) world.getChunkAt(o.offset(0, 0, z));
         fill(world,o.offset(-5,-3,-5),o.offset(5,-1,88),Blocks.WATER);
         var small=trial(world,o,5,4,false,false);
         var full=trial(world,o,20,4,false,false);

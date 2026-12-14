@@ -35,11 +35,12 @@ final class Cannon extends Furniture {
         String key() { return shipId + ":" + pos.asLong(); }
     }
 
-    /** Server -> Client: whether player is currently manning a cannon and if it's loaded. */
-    record Sync(boolean active, boolean loaded) implements CustomPacketPayload {
+    /** Server -> Client: whether player is currently manning a cannon, if it's loaded, and which cannon. */
+    record Sync(boolean active, boolean loaded, int shipId, BlockPos pos) implements CustomPacketPayload {
         static final Type<Sync> TYPE = new Type<>(Fleet.id("cannon_sync"));
         static final StreamCodec<RegistryFriendlyByteBuf, Sync> CODEC = StreamCodec.composite(
-            ByteBufCodecs.BOOL, Sync::active, ByteBufCodecs.BOOL, Sync::loaded, Sync::new);
+            ByteBufCodecs.BOOL, Sync::active, ByteBufCodecs.BOOL, Sync::loaded,
+            ByteBufCodecs.VAR_INT, Sync::shipId, BlockPos.STREAM_CODEC, Sync::pos, Sync::new);
         @Override public Type<Sync> type() { return TYPE; }
     }
 
@@ -52,6 +53,10 @@ final class Cannon extends Furniture {
     }
 
     Cannon(Properties properties) { super(properties); }
+
+    @Override public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext ctx) {
+        return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection());
+    }
 
     static void setup() {
         PayloadTypeRegistry.clientboundPlay().register(Sync.TYPE, Sync.CODEC);
@@ -66,14 +71,14 @@ final class Cannon extends Furniture {
                 ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
                 if (p == null || !p.isAlive() || p.isSpectator() || p.isShiftKeyDown()) {
                     it.remove();
-                    if (p != null) sendSync(p, false, false);
+                    if (p != null) sendSync(p, false, false, -1, BlockPos.ZERO);
                     continue;
                 }
                 Gunner g = e.getValue();
                 Vec3 breech = breechPos(p.level(), g);
                 if (breech == null) {
                     it.remove();
-                    sendSync(p, false, false);
+                    sendSync(p, false, false, -1, BlockPos.ZERO);
                     continue;
                 }
                 if (p.position().distanceToSqr(breech) > 0.04) {
@@ -89,9 +94,9 @@ final class Cannon extends Furniture {
         });
     }
 
-    private static void sendSync(ServerPlayer player, boolean active, boolean isLoaded) {
+    private static void sendSync(ServerPlayer player, boolean active, boolean isLoaded, int shipId, BlockPos pos) {
         if (ServerPlayNetworking.canSend(player, Sync.TYPE))
-            ServerPlayNetworking.send(player, new Sync(active, isLoaded));
+            ServerPlayNetworking.send(player, new Sync(active, isLoaded, shipId, pos));
     }
 
     private static Vec3 breechPos(ServerLevel world, Gunner g) {
@@ -132,7 +137,7 @@ final class Cannon extends Furniture {
         gunners.put(player.getUUID(), g);
         player.teleportTo(breech.x, breech.y, breech.z);
         boolean isLoaded = loaded.contains(g.key()) || player.hasInfiniteMaterials();
-        sendSync(player, true, isLoaded);
+        sendSync(player, true, isLoaded, shipId, pos);
         player.sendOverlayMessage(Component.translatable(isLoaded ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
     }
 
@@ -141,7 +146,7 @@ final class Cannon extends Furniture {
         if (g == null) return;
         if (action == 3) {
             gunners.remove(player.getUUID());
-            sendSync(player, false, false);
+            sendSync(player, false, false, -1, BlockPos.ZERO);
             return;
         }
         ServerLevel world = player.level();
@@ -155,7 +160,7 @@ final class Cannon extends Furniture {
             loaded.add(key);
             world.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.0f, 0.7f);
-            sendSync(player, true, true);
+            sendSync(player, true, true, g.shipId, g.pos);
             player.sendOverlayMessage(Component.translatable("fleet.cannonHudReady"));
             return;
         }
@@ -166,14 +171,16 @@ final class Cannon extends Furniture {
             }
             Vec3 aimDir = player.getLookAngle().normalize();
             Vec3 muzzle;
+            Ship carrier = null;
             if (g.shipId >= 0 && world.getEntity(g.shipId) instanceof Ship s && s.isAlive()) {
+                carrier = s;
                 muzzle = s.frame().point(g.pos).add(0, 0.68, 0).add(aimDir.scale(1.05));
             } else {
                 muzzle = Vec3.atCenterOf(g.pos).add(0, 0.18, 0).add(aimDir.scale(1.05));
             }
-            if (fireLoaded(world, player, muzzle, aimDir)) {
+            if (fireLoaded(world, player, muzzle, aimDir, carrier, g.pos)) {
                 loaded.remove(key);
-                sendSync(player, true, player.hasInfiniteMaterials());
+                sendSync(player, true, player.hasInfiniteMaterials(), g.shipId, g.pos);
                 player.sendOverlayMessage(Component.translatable(
                     player.hasInfiniteMaterials() ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
             }
@@ -181,13 +188,20 @@ final class Cannon extends Furniture {
     }
 
     static boolean fireLoaded(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir) {
+        return fireLoaded(world, player, muzzle, dir, null, BlockPos.ZERO);
+    }
+
+    static boolean fireLoaded(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir, Ship carrier, BlockPos cannonPos) {
         long now = world.getGameTime();
         long ready = cooldowns.getOrDefault(player.getUUID(), 0L);
         if (now < ready) return false;
         cooldowns.put(player.getUUID(), now + 24);
-        Cannonball ball = new Cannonball(world, player, muzzle);
-        ball.setDeltaMovement(dir.scale(1.95));
+        Vec3 carrierVel = carrier != null ? carrier.getDeltaMovement() : Ballistics.carrierVelocity(player);
+        int ignoreId = carrier != null ? carrier.getId() : -1;
+        Cannonball ball = new Cannonball(world, player, muzzle, Ballistics.CANNONBALL, -1f, ignoreId);
+        ball.setDeltaMovement(Ballistics.launchVelocity(dir, 2.05, carrierVel, 0.012, world.getRandom()));
         world.addFreshEntity(ball);
+        if (carrier != null) carrier.applyRecoil(cannonPos, dir, 14.0);
         world.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 8, 0.12, 0.12, 0.12, 0.08);
         world.sendParticles(ParticleTypes.LARGE_SMOKE, muzzle.x, muzzle.y, muzzle.z, 12, 0.2, 0.2, 0.2, 0.05);
         world.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.GENERIC_EXPLODE.value(),
