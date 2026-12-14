@@ -82,6 +82,9 @@ final class HullMesh {
     final Batch solid = new Batch();
     final Batch farSolid = new Batch();
     final Batch translucent = new Batch();
+    final Batch helmWheel = new Batch();
+    Vec3 helmPivot;
+    Direction helmFacing = Direction.NORTH;
     final List<SailGroup> sails = new ArrayList<>();
     final List<Part> spires = new ArrayList<>();
     final List<Part> cannons = new ArrayList<>();
@@ -154,6 +157,12 @@ final class HullMesh {
             }
 
             boolean detail = pivot == null && isFineDetail(state);
+            boolean isHelm = state.is(Fleet.wheel);
+            Direction hf = isHelm ? state.getValue(Furniture.FACING) : Direction.NORTH;
+            if (isHelm) {
+                helmFacing = hf;
+                helmPivot = new Vec3(pos.getX() + hf.getStepX() * 0.285, pos.getY() + 0.625, pos.getZ() + hf.getStepZ() * 0.285);
+            }
             boolean simpleSailAdded = false;
             modelParts.clear();
             var model = models.get(state);
@@ -168,6 +177,19 @@ final class HullMesh {
                     var quads = mp.getQuads(dir);
                     for (int i = 0; i < quads.size(); i++) {
                         var q = quads.get(i);
+                        if (isHelm) {
+                            float cx = 0, cz = 0;
+                            for (int vi = 0; vi < 4; vi++) {
+                                var vp = q.position(vi);
+                                cx += vp.x(); cz += vp.z();
+                            }
+                            cx *= 0.25f; cz *= 0.25f;
+                            double along = (cx - 0.5) * hf.getStepX() + (cz - 0.5) * hf.getStepZ();
+                            if (along > 0.16) {
+                                helmWheel.add(q, ox - (float) helmPivot.x, oy - (float) helmPivot.y, oz - (float) helmPivot.z);
+                                continue;
+                            }
+                        }
                         boolean trans = (q.materialInfo().flags() & BakedQuad.FLAG_TRANSLUCENT) != 0;
                         if (trans) targetTrans.add(q, ox, oy, oz);
                         else {
@@ -195,12 +217,26 @@ final class HullMesh {
         return built;
     }
 
-    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, float billow, int light, boolean far) {
+    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, float billow, float rudderAngle, int light, boolean far) {
         long t0 = PerfDebug.start();
         Batch hull = far ? farSolid : solid;
         int quads = (hull.count + translucent.count) / 4;
-        hull.draw(poses, output, RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS), light);
+        var cutoutType = RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS);
+        hull.draw(poses, output, cutoutType, light);
         translucent.draw(poses, output, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS), light);
+        if (helmWheel.count > 0 && helmPivot != null) {
+            poses.pushPose();
+            poses.translate(helmPivot.x, helmPivot.y, helmPivot.z);
+            float spin = rudderAngle * 7.0f; // +-240 deg smooth wheel spin
+            if (helmFacing.getAxis() == Direction.Axis.Z) {
+                poses.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(helmFacing == Direction.NORTH ? -spin : spin));
+            } else {
+                poses.mulPose(com.mojang.math.Axis.XP.rotationDegrees(helmFacing == Direction.EAST ? -spin : spin));
+            }
+            helmWheel.draw(poses, output, cutoutType, light);
+            quads += helmWheel.count / 4;
+            poses.popPose();
+        }
         var sailType = RenderTypes.entityCutout(TextureAtlas.LOCATION_BLOCKS);
         for (var group : sails) {
             poses.pushPose();

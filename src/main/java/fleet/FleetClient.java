@@ -299,7 +299,7 @@ public class FleetClient implements ClientModInitializer {
             poses.mulPose(Axis.ZP.rotation(state.roll));
             poses.mulPose(Axis.XP.rotation(state.pitch));
             if (state.mesh != null) {
-                state.mesh.submit(poses, output, state.angle, state.drop, state.billow, state.lightCoords, state.far);
+                state.mesh.submit(poses, output, state.angle, state.drop, state.billow, state.rudderAngle, state.lightCoords, state.far);
             }
             for (var block : state.spires) {
                 var p = block.randomSeedPos;

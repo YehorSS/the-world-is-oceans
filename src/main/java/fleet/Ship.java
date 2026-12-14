@@ -108,10 +108,12 @@ public final class Ship extends Entity {
     }
     private static final EntityDataAccessor<Float> ROLL = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> PITCH = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> HELM_ANGLE = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
     private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
     Hydrostatics hydro;
     float roll() { return entityData.get(ROLL); }
     float pitch() { return entityData.get(PITCH); }
+    float helmAngle() { return entityData.get(HELM_ANGLE); }
     Vec3 point(BlockPos p) { return frame().point(p); }
     public AABB extent() { return layout.bounds(position()); }
     void linesChanged() { entityData.set(LINES,mooring.snapshot()); }
@@ -211,6 +213,7 @@ public final class Ship extends Entity {
         builder.define(ANGLE,0);
         builder.define(ROLL, 0f);
         builder.define(PITCH, 0f);
+        builder.define(HELM_ANGLE, 0f);
     }
 
     void setHull(List<Part> hull) {
@@ -548,10 +551,14 @@ public final class Ship extends Entity {
                 submergedRudders++;
         }
         double effectiveMass = mass + bilge.water * 1.5;
-        double rudderPower = submergedRudders > 0 ? (1.0 + Math.min(1.6, submergedRudders * 0.55)) : 1.0;
-        double acceleration = wet * rudderPower * 1.08 / (1.0 + Math.sqrt((inertia + effectiveMass * 4.0) / 160.0) + effectiveMass / 220.0);
-        double turnCarry = Math.clamp(0.76 + Math.min(0.16, effectiveMass / 480.0), 0.76, 0.92);
-        double releaseDrag = Math.clamp(0.62 + Math.min(0.24, effectiveMass / 520.0), 0.62, 0.86);
+        double hSpeed = getDeltaMovement().horizontalDistance();
+        // Rudder bite scales with water flow past the hull (real ships cannot spin in place like drones).
+        double flowAuthority = 0.24 + 0.76 * Math.min(1.0, hSpeed / 0.22);
+        double rudderPower = submergedRudders > 0 ? (1.0 + Math.min(1.5, submergedRudders * 0.45)) : 0.72;
+        double heavyFactor = 1.0 + Math.sqrt(inertia / 95.0) + Math.pow(effectiveMass / 90.0, 1.15);
+        double acceleration = wet * flowAuthority * rudderPower * 0.92 / heavyFactor;
+        double turnCarry = Math.clamp(0.80 + Math.min(0.16, effectiveMass / 260.0), 0.80, 0.96);
+        double releaseDrag = Math.clamp(0.72 + Math.min(0.23, effectiveMass / 280.0), 0.72, 0.95);
         if(rudder!=0) turnRate = turnCarry * turnRate + rudder * acceleration;
         else if(holding()) {
             double error=net.minecraft.util.Mth.wrapDegrees(target()-180-getYRot());
@@ -559,6 +566,11 @@ public final class Ship extends Entity {
             turnRate+=Math.clamp(desired-turnRate,-acceleration,acceleration);
             if(Math.abs(error)<.04) turnRate=error;
         } else turnRate *= releaseDrag;
+        float targetHelm = rudder != 0 ? (float) rudder : (float) Math.clamp(turnRate * 0.8, -1.0, 1.0);
+        float nextHelm = helmAngle() + (targetHelm - helmAngle()) * 0.24f;
+        if (Math.abs(nextHelm) < 0.005f && targetHelm == 0f) nextHelm = 0f;
+        if (Math.abs(nextHelm - helmAngle()) > 0.015f || (nextHelm == 0f && helmAngle() != 0f))
+            entityData.set(HELM_ANGLE, nextHelm);
         float yaw = getYRot() + (float)turnRate;
         if(Math.abs(turnRate)>.0001 && mooring.permits(position(),yaw) && clear(position(), yaw)) setYRot(yaw);
         else turnRate=0;
@@ -653,8 +665,11 @@ public final class Ship extends Entity {
             visualAngle+=(angle()-visualAngle)*0.2f;
             visualDrop+=(Math.max(0.08f,drop()/4f)-visualDrop)*0.2f;
             interpolation.interpolate();
-            float targetRudder = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(getYRot() - yaw) * 14f, -34f, 34f);
-            visualRudder += (targetRudder - visualRudder) * 0.22f;
+            float helmVal = helmAngle();
+            float targetRudder = Math.abs(helmVal) > 0.01f
+                ? helmVal * 34f
+                : net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(getYRot() - yaw) * 14f, -34f, 34f);
+            visualRudder += (targetRudder - visualRudder) * 0.24f;
             float drive = drop() > 0 ? (float) Math.clamp(wind().drive(bearing(), angle()) * wind().speed() / 10.0, 0.0, 1.0) : 0f;
             float wavePulse = 0.08f * (float) Math.sin((tickCount + getId()) * 0.14);
             float targetBillow = drop() > 0 ? (0.18f + 0.82f * drive + wavePulse) * (drop() / 4f) : 0f;
