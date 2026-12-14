@@ -27,14 +27,14 @@ public final class HarborFeature extends Feature<NoneFeatureConfiguration> {
             GenerationStep.Decoration.SURFACE_STRUCTURES, ResourceKey.create(Registries.PLACED_FEATURE,id));
     }
 
-    // One candidate per 8x8-chunk sea sector. The margins separate neighboring ports.
+    // One candidate per 24x24-chunk sea sector (~384 blocks) so harbors are grand, spaced-out destinations.
     record Site(int x,int z,int rank) {}
     static Site site(long seed,int sectorX,int sectorZ) {
         var rng=new SplittableRandom(seed ^ (sectorX*341873128712L + sectorZ*132897987541L));
-        int x=sectorX*8+1+rng.nextInt(6);
-        int z=sectorZ*8+1+rng.nextInt(6);
+        int x=sectorX*24+4+rng.nextInt(16);
+        int z=sectorZ*24+4+rng.nextInt(16);
         int roll=rng.nextInt(100);
-        return new Site(x,z,roll<36?1:roll<64?2:roll<82?3:roll<95?4:5);
+        return new Site(x,z,roll<15?2:roll<45?3:roll<80?4:5);
     }
 
     @Override public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
@@ -45,13 +45,13 @@ public final class HarborFeature extends Feature<NoneFeatureConfiguration> {
         int tier;
         if (islands && !(level instanceof net.minecraft.server.level.ServerLevel)) {
             int cx=center.getX()>>4,cz=center.getZ()>>4;
-            var candidate=site(level.getSeed(),cx>>3,cz>>3);
+            var candidate=site(level.getSeed(),Math.floorDiv(cx,24),Math.floorDiv(cz,24));
             if(candidate.x()!=cx || candidate.z()!=cz) return false;
             tier=candidate.rank();
         } else {
-            if (!(level instanceof net.minecraft.server.level.ServerLevel) && ctx.random().nextInt(360)!=0) return false;
+            if (!(level instanceof net.minecraft.server.level.ServerLevel) && ctx.random().nextInt(1400)!=0) return false;
             int roll=ctx.random().nextInt(100);
-            tier=roll<50?1:roll<80?2:3;
+            tier=roll<20?2:roll<60?3:roll<88?4:5;
         }
         for (int size=tier;size>=1;size--)
             if (build(level, center, size)) return true;

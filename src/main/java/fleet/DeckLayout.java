@@ -79,7 +79,7 @@ final class DeckLayout {
                     if(!box.intersects(area)) continue;
                     if(output==null && Double.isNaN(feet)) return box.maxY;
                     if(output!=null) output.add(Shapes.create(box));
-                    if(Math.abs(box.maxY-feet)<.16 && (Double.isNaN(highest) || box.maxY>highest)) highest=box.maxY;
+                    if(Math.abs(box.maxY-feet)<.34 && (Double.isNaN(highest) || box.maxY>highest)) highest=box.maxY;
                 }
             }
         }

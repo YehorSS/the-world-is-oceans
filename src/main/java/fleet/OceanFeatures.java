@@ -30,16 +30,17 @@ public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
         var level = ctx.level();
         var center = new BlockPos((ctx.origin().getX() & ~15) + 8, level.getSeaLevel(), (ctx.origin().getZ() & ~15) + 8);
         int cx = center.getX() >> 4, cz = center.getZ() >> 4;
-        // One landmark per 6x6 ocean chunk sector, skipping harbor candidate chunks
-        var rng = new SplittableRandom(level.getSeed() ^ ((cx / 6) * 9182736451L + (cz / 6) * 1928374657L));
-        int targetX = Math.floorDiv(cx, 6) * 6 + 1 + rng.nextInt(4);
-        int targetZ = Math.floorDiv(cz, 6) * 6 + 1 + rng.nextInt(4);
+        // One landmark per 14x14 ocean chunk sector (~224 blocks), skipping harbor candidate chunks
+        int sx = Math.floorDiv(cx, 14), sz = Math.floorDiv(cz, 14);
+        var rng = new SplittableRandom(level.getSeed() ^ (sx * 9182736451L + sz * 1928374657L));
+        int targetX = sx * 14 + 2 + rng.nextInt(10);
+        int targetZ = sz * 14 + 2 + rng.nextInt(10);
         if (!(level instanceof net.minecraft.server.level.ServerLevel) && (cx != targetX || cz != targetZ)) return false;
 
         // Require open ocean water at center
         if (!level.getBlockState(center.below()).is(Blocks.WATER) || !level.getBlockState(center).isAir()) return false;
-        var harborSite = HarborFeature.site(level.getSeed(), cx >> 3, cz >> 3);
-        if (Math.abs(harborSite.x() - cx) <= 1 && Math.abs(harborSite.z() - cz) <= 1) return false;
+        var harborSite = HarborFeature.site(level.getSeed(), Math.floorDiv(cx, 24), Math.floorDiv(cz, 24));
+        if (Math.abs(harborSite.x() - cx) <= 2 && Math.abs(harborSite.z() - cz) <= 2) return false;
 
         int kind = rng.nextInt(4);
         return build(level, center, kind, rng);
