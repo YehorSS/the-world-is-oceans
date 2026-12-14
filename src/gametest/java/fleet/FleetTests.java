@@ -757,6 +757,13 @@ public class FleetTests {
         if (Math.abs(gravRes.x) > 1e-6 || Math.abs(gravRes.z) > 1e-6 || Math.abs(gravRes.y) > 1e-4)
             throw new AssertionError("heeled deck caused sideways drift or floor fall-through: " + gravRes);
 
+        // 1c2. Wave-heave slight floor penetration (-0.04 inside plank): must depenetrate AND walk freely (never freeze!)
+        player.setPos(f.world(0, -0.04, -1.0));
+        Vec3 sunkWalk = DeckPhysics.collideShip(ship, player, f.worldDir(0, -0.08, 0.30));
+        Vec3 sunkLocal = f.localDir(sunkWalk);
+        if (sunkLocal.z < 0.28 || sunkLocal.y < 0.035)
+            throw new AssertionError("wave-heave floor penetration froze movement! local=" + sunkLocal);
+
         // 1d. Performance check: 5000 local-space collision solves < 150ms (<0.03ms/call)
         long t0 = System.nanoTime();
         for (int i = 0; i < 5000; i++) DeckPhysics.collideShip(ship, player, walkForward);

@@ -1,7 +1,7 @@
 plugins {
     id 'net.fabricmc.fabric-loom' version '1.17.17'
 }
-version = '1.9.1'
+version = '1.9.2'
 group = 'fleet'
 dependencies {
     minecraft 'com.mojang:minecraft:26.1.2'

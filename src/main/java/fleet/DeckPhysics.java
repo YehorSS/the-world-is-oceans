@@ -182,10 +182,9 @@ public final class DeckPhysics {
 
     private static double sweepY(DeckLayout layout,
             double x0, double y0, double z0, double x1, double y1, double z1, double dy) {
-        if (Math.abs(dy) < 1e-7) return 0;
         int ix0 = (int) Math.floor(x0 + 0.5), ix1 = (int) Math.floor(x1 + 0.5);
         int iz0 = (int) Math.floor(z0 + 0.5), iz1 = (int) Math.floor(z1 + 0.5);
-        int iy0 = Math.max(layout.bottom, (int) Math.floor(Math.min(y0, y0 + dy)));
+        int iy0 = Math.max(layout.bottom, (int) Math.floor(Math.min(y0, y0 + dy) - 0.2));
         int iy1 = Math.min(layout.top, (int) Math.floor(Math.max(y1, y1 + dy)));
         var key = new BlockPos.MutableBlockPos();
         for (int x = ix0; x <= ix1; x++) {
@@ -201,7 +200,7 @@ public final class DeckPhysics {
                         if (dy > 0 && y1 <= by0 + EPS) {
                             double d = by0 - y1;
                             if (d < dy) dy = d;
-                        } else if (dy < 0 && y0 >= by1 - EPS) {
+                        } else if (dy <= 0 && y0 >= by1 - 0.14) {
                             double d = by1 - y0;
                             if (d > dy) dy = d;
                         }
@@ -229,7 +228,7 @@ public final class DeckPhysics {
                     for (var b : layout.shapes.get(part.state())) {
                         double by0 = y + b.minY, by1 = y + b.maxY;
                         double bz0 = z - 0.5 + b.minZ, bz1 = z - 0.5 + b.maxZ;
-                        if (y1 <= by0 + EPS || y0 >= by1 - EPS || z1 <= bz0 + EPS || z0 >= bz1 - EPS) continue;
+                        if (y1 <= by0 + EPS || y0 >= by1 - 0.025 || z1 <= bz0 + EPS || z0 >= bz1 - EPS) continue;
                         double bx0 = x - 0.5 + b.minX, bx1 = x - 0.5 + b.maxX;
                         if (dx > 0 && x1 <= bx0 + EPS) {
                             double d = bx0 - x1;
@@ -262,7 +261,7 @@ public final class DeckPhysics {
                     for (var b : layout.shapes.get(part.state())) {
                         double by0 = y + b.minY, by1 = y + b.maxY;
                         double bx0 = x - 0.5 + b.minX, bx1 = x - 0.5 + b.maxX;
-                        if (y1 <= by0 + EPS || y0 >= by1 - EPS || x1 <= bx0 + EPS || x0 >= bx1 - EPS) continue;
+                        if (y1 <= by0 + EPS || y0 >= by1 - 0.025 || x1 <= bx0 + EPS || x0 >= bx1 - EPS) continue;
                         double bz0 = z - 0.5 + b.minZ, bz1 = z - 0.5 + b.maxZ;
                         if (dz > 0 && z1 <= bz0 + EPS) {
                             double d = bz0 - z1;
