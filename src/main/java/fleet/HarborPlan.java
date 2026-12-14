@@ -763,7 +763,7 @@ final class HarborPlan {
         // Connect railings and walls only once the neighboring posts exist.
         for(var entry:blocks.entrySet()) {
             var state=entry.getValue();
-            if(state.is(IRON_BARS) || state.is(DARK_OAK_FENCE) || state.is(STONE_BRICK_WALL)) {
+            if(state.is(IRON_BARS) || state.is(DARK_OAK_FENCE) || state.is(STONE_BRICK_WALL) || state.is(Fleet.rail) || state.is(Fleet.mast)) {
                 var p=origin.offset(entry.getKey());
                 var connected=Block.updateFromNeighbourShapes(state,level,p);
                 if(connected!=state) level.setBlock(p,connected,flags);

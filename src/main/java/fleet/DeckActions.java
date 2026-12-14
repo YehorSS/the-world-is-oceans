@@ -105,6 +105,30 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         var added=new ArrayList<Part>();
         added.add(new Part(p,state));
         if(state.is(BlockTags.BEDS)) added.add(new Part(p.relative(front),state.setValue(BED_PART,BedPart.HEAD)));
+        if(state.is(Fleet.sail)) {
+            var abovePart = ship.layout.at.get(p.above());
+            boolean underYard = abovePart != null && abovePart.state().is(Fleet.mast) && abovePart.state().getValue(Mast.AXIS) != Direction.Axis.Y;
+            Direction.Axis spanAxis = underYard ? abovePart.state().getValue(Mast.AXIS)
+                : abovePart != null && abovePart.state().is(Fleet.sail) ? state.getValue(Sail.FACING).getClockWise().getAxis() : null;
+            if (spanAxis != null) {
+                Direction[] dirs = spanAxis == Direction.Axis.X
+                    ? new Direction[]{Direction.EAST, Direction.WEST}
+                    : new Direction[]{Direction.NORTH, Direction.SOUTH};
+                for (Direction dir : dirs) {
+                    for (int i = 1; i <= 16; i++) {
+                        BlockPos target = p.relative(dir, i);
+                        var up = ship.layout.at.get(target.above());
+                        boolean match = up != null && (underYard
+                            ? (up.state().is(Fleet.mast) && up.state().getValue(Mast.AXIS) == spanAxis)
+                            : up.state().is(Fleet.sail));
+                        if (!match) break;
+                        if (ship.layout.at.containsKey(target) || !HullData.fits(target) || !canEdit(ship, player, target) || !clear(ship, target)) continue;
+                        if (ship.parts.size() + added.size() >= HullData.LIMIT) break;
+                        added.add(new Part(target, state));
+                    }
+                }
+            }
+        }
         if(ship.parts.size()+added.size()>HullData.LIMIT) { Helm.fail(player,"size");return; }
         for(var part:added) {
             var q=part.pos();
@@ -114,12 +138,19 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
                 ship.gaps.contains(q) && !part.seals()) { Helm.fail(player,"space");return; }
         }
         var next=new ArrayList<>(ship.parts);
-        for(var part:added) {
+        int extraSails = 0;
+        for(int idx = 0; idx < added.size(); idx++) {
+            var part = added.get(idx);
+            if (idx > 0 && state.is(Fleet.sail)) {
+                if (!Sail.consumeSail(player, stack)) break;
+                extraSails++;
+            }
             var q=part.pos();
             if(ship.gaps.remove(q)) ship.bilge.repair(q);
             next.add(part);
             if(Cargo.holds(part.state())) ship.cargo.create(part);
         }
+        Mast.connectParts(next);
         ship.setHull(next);
         stack.consume(1,player);
     }
@@ -158,7 +189,9 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
             ship.bilge.puncture(p);
         }
         ship.cargo.boxes.remove(p);
-        ship.setHull(new ArrayList<>(next.values()));
+        var remaining = new ArrayList<>(next.values());
+        Mast.connectParts(remaining);
+        ship.setHull(remaining);
         if(!player.hasInfiniteMaterials()) {
             player.getMainHandItem().mineBlock(player.level(),part.state(),BlockPos.containing(ship.point(p)),player);
             player.getInventory().placeItemBackInInventory(new ItemStack(part.state().getBlock()));

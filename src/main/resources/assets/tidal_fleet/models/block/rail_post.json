@@ -1,0 +1,66 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "wood": "minecraft:block/stripped_spruce_log",
+    "rim": "minecraft:block/dark_oak_planks",
+    "gold": "minecraft:block/gold_block",
+    "rope": "minecraft:block/stripped_oak_log",
+    "particle": "#wood"
+  },
+  "elements": [
+    {
+      "from": [5.8, 0, 5.8],
+      "to": [10.2, 3, 10.2],
+      "faces": {
+        "up": {"texture": "#rim"}, "down": {"texture": "#rim"},
+        "north": {"texture": "#rim"}, "south": {"texture": "#rim"},
+        "east": {"texture": "#rim"}, "west": {"texture": "#rim"}
+      }
+    },
+    {
+      "from": [6.5, 3, 6.5],
+      "to": [9.5, 12, 9.5],
+      "faces": {
+        "up": {"texture": "#wood"}, "down": {"texture": "#wood"},
+        "north": {"texture": "#wood"}, "south": {"texture": "#wood"},
+        "east": {"texture": "#wood"}, "west": {"texture": "#wood"}
+      }
+    },
+    {
+      "from": [6.1, 4, 6.1],
+      "to": [9.9, 6, 9.9],
+      "faces": {
+        "up": {"texture": "#rope"}, "down": {"texture": "#rope"},
+        "north": {"texture": "#rope"}, "south": {"texture": "#rope"},
+        "east": {"texture": "#rope"}, "west": {"texture": "#rope"}
+      }
+    },
+    {
+      "from": [6.3, 10, 6.3],
+      "to": [9.7, 11, 9.7],
+      "faces": {
+        "up": {"texture": "#gold"}, "down": {"texture": "#gold"},
+        "north": {"texture": "#gold"}, "south": {"texture": "#gold"},
+        "east": {"texture": "#gold"}, "west": {"texture": "#gold"}
+      }
+    },
+    {
+      "from": [5.5, 12, 5.5],
+      "to": [10.5, 14, 10.5],
+      "faces": {
+        "up": {"texture": "#rim"}, "down": {"texture": "#rim"},
+        "north": {"texture": "#rim"}, "south": {"texture": "#rim"},
+        "east": {"texture": "#rim"}, "west": {"texture": "#rim"}
+      }
+    },
+    {
+      "from": [5.3, 14, 5.3],
+      "to": [10.7, 14.7, 10.7],
+      "faces": {
+        "up": {"texture": "#gold"}, "down": {"texture": "#gold"},
+        "north": {"texture": "#gold"}, "south": {"texture": "#gold"},
+        "east": {"texture": "#gold"}, "west": {"texture": "#gold"}
+      }
+    }
+  ]
+}

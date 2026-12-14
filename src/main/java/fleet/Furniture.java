@@ -42,3 +42,76 @@ class Furniture extends Block {
         return state.getValue(FACING).getAxis()==Direction.Axis.X ? box(5,0,0,11,16,16) : box(0,0,5,16,16,11);
     }
 }
+
+final class Rail extends Furniture {
+    static final net.minecraft.world.level.block.state.properties.BooleanProperty NORTH = BlockStateProperties.NORTH;
+    static final net.minecraft.world.level.block.state.properties.BooleanProperty SOUTH = BlockStateProperties.SOUTH;
+    static final net.minecraft.world.level.block.state.properties.BooleanProperty EAST = BlockStateProperties.EAST;
+    static final net.minecraft.world.level.block.state.properties.BooleanProperty WEST = BlockStateProperties.WEST;
+
+    Rail(Properties p) {
+        super(p);
+        registerDefaultState(defaultBlockState()
+            .setValue(NORTH, false).setValue(SOUTH, false).setValue(EAST, false).setValue(WEST, false));
+    }
+
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(NORTH, SOUTH, EAST, WEST);
+    }
+
+    static boolean attaches(BlockState neighbor) {
+        return neighbor != null && (neighbor.is(Fleet.rail) || neighbor.is(Fleet.gallery) || neighbor.isSolidRender());
+    }
+
+    static BlockState connect(BlockState state, java.util.function.Function<Direction, BlockState> neighbor) {
+        return state
+            .setValue(NORTH, attaches(neighbor.apply(Direction.NORTH)))
+            .setValue(SOUTH, attaches(neighbor.apply(Direction.SOUTH)))
+            .setValue(EAST, attaches(neighbor.apply(Direction.EAST)))
+            .setValue(WEST, attaches(neighbor.apply(Direction.WEST)));
+    }
+
+    @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        var pos = ctx.getClickedPos();
+        return connect(super.getStateForPlacement(ctx), d -> ctx.getLevel().getBlockState(pos.relative(d)));
+    }
+
+    @Override protected BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader level,
+            net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction dir, BlockPos otherPos,
+            BlockState neighbor, net.minecraft.util.RandomSource random) {
+        if (!dir.getAxis().isHorizontal()) return state;
+        return connect(state, d -> d == dir ? neighbor : level.getBlockState(pos.relative(d)));
+    }
+
+    @Override protected BlockState rotate(BlockState state, Rotation rotation) {
+        BlockState r = super.rotate(state, rotation);
+        boolean n = state.getValue(NORTH), s = state.getValue(SOUTH), e = state.getValue(EAST), w = state.getValue(WEST);
+        return switch (rotation) {
+            case CLOCKWISE_90 -> r.setValue(NORTH, w).setValue(EAST, n).setValue(SOUTH, e).setValue(WEST, s);
+            case CLOCKWISE_180 -> r.setValue(NORTH, s).setValue(EAST, w).setValue(SOUTH, n).setValue(WEST, e);
+            case COUNTERCLOCKWISE_90 -> r.setValue(NORTH, e).setValue(EAST, s).setValue(SOUTH, w).setValue(WEST, n);
+            default -> r;
+        };
+    }
+
+    @Override protected BlockState mirror(BlockState state, Mirror mirror) {
+        BlockState m = super.mirror(state, mirror);
+        return switch (mirror) {
+            case LEFT_RIGHT -> m.setValue(NORTH, state.getValue(SOUTH)).setValue(SOUTH, state.getValue(NORTH));
+            case FRONT_BACK -> m.setValue(EAST, state.getValue(WEST)).setValue(WEST, state.getValue(EAST));
+            default -> m;
+        };
+    }
+
+    @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        boolean n = state.getValue(NORTH), s = state.getValue(SOUTH), e = state.getValue(EAST), w = state.getValue(WEST);
+        if (!n && !s && !e && !w) return super.getShape(state, level, pos, ctx);
+        VoxelShape shape = box(5.3, 0, 5.3, 10.7, 15, 10.7);
+        if (n) shape = Shapes.or(shape, box(5.3, 0, 0, 10.7, 15, 8));
+        if (s) shape = Shapes.or(shape, box(5.3, 0, 8, 10.7, 15, 16));
+        if (e) shape = Shapes.or(shape, box(8, 0, 5.3, 16, 15, 10.7));
+        if (w) shape = Shapes.or(shape, box(0, 0, 5.3, 8, 15, 10.7));
+        return shape;
+    }
+}

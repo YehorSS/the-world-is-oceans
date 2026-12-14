@@ -1,16 +1,36 @@
 {
-  "variants": {
-    "axis=y": {
-      "model": "tidal_fleet:block/mast"
+  "multipart": [
+    {
+      "when": {"axis": "y"},
+      "apply": {"model": "tidal_fleet:block/mast"}
     },
-    "axis=x": {
-      "model": "tidal_fleet:block/mast",
-      "x": 90,
-      "y": 90
+    {
+      "when": {"axis": "x"},
+      "apply": {"model": "tidal_fleet:block/mast", "x": 90, "y": 90}
     },
-    "axis=z": {
-      "model": "tidal_fleet:block/mast",
-      "x": 90
+    {
+      "when": {"axis": "z"},
+      "apply": {"model": "tidal_fleet:block/mast", "x": 90}
+    },
+    {
+      "when": {"north": "true"},
+      "apply": {"model": "tidal_fleet:block/mast_joint", "y": 0}
+    },
+    {
+      "when": {"east": "true"},
+      "apply": {"model": "tidal_fleet:block/mast_joint", "y": 90}
+    },
+    {
+      "when": {"south": "true"},
+      "apply": {"model": "tidal_fleet:block/mast_joint", "y": 180}
+    },
+    {
+      "when": {"west": "true"},
+      "apply": {"model": "tidal_fleet:block/mast_joint", "y": 270}
+    },
+    {
+      "when": {"down": "true"},
+      "apply": {"model": "tidal_fleet:block/mast_joint_down"}
     }
-  }
+  ]
 }

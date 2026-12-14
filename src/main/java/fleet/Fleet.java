@@ -63,7 +63,7 @@ public class Fleet implements ModInitializer {
                 .sized(0.42f, 0.42f).clientTrackingRange(8).updateInterval(2).noLootTable().build(ballKey));
         wheel = block("helm", Helm::new);
         winch=block("winch",Furniture::new);
-        rail=block("rail",Furniture::new);
+        rail=block("rail",Rail::new);
         gallery=block("gallery",Furniture::new);
         shroud=block("shroud",props -> new Furniture(props.noCollision()));
         pump=block("pump",Furniture::new);

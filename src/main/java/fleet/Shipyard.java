@@ -221,6 +221,7 @@ final class Shipyard {
     }
 
     private static List<Part> toList(Map<BlockPos, BlockState> map) {
+        Mast.connectAll(map);
         var list = new ArrayList<Part>(map.size());
         for (var e : map.entrySet()) list.add(new Part(e.getKey(), e.getValue()));
         return list;

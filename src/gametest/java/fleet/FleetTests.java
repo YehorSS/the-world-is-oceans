@@ -570,6 +570,41 @@ public class FleetTests {
             if (belowDeckVol <= h.mass * 1.05)
                 throw new AssertionError("NPC class " + npc + " deck submerged! belowDeckVol=" + belowDeckVol + " mass=" + h.mass + " rooms=" + h.rooms.size());
         }
+
+        // Verify rail corner connection, mast-yard joint connection, and auto-span sail placement
+        var bp = base.offset(0, 6, 0);
+        world.setBlock(bp, Fleet.rail.defaultBlockState(), 3);
+        world.setBlock(bp.east(), Fleet.rail.defaultBlockState(), 3);
+        world.setBlock(bp.south(), Fleet.rail.defaultBlockState(), 3);
+        var cornerRail = world.getBlockState(bp);
+        if (!cornerRail.getValue(Rail.EAST) || !cornerRail.getValue(Rail.SOUTH))
+            throw new AssertionError("rail corner did not connect: " + cornerRail);
+
+        var mp = bp.offset(4, 0, 0);
+        world.setBlock(mp, Fleet.mast.defaultBlockState().setValue(Mast.AXIS, net.minecraft.core.Direction.Axis.Y), 3);
+        for (int x = -2; x <= 2; x++)
+            world.setBlock(mp.offset(x, 0, 1), Fleet.mast.defaultBlockState().setValue(Mast.AXIS, net.minecraft.core.Direction.Axis.X), 3);
+        if (!world.getBlockState(mp).getValue(Mast.SOUTH) || !world.getBlockState(mp.south()).getValue(Mast.NORTH))
+            throw new AssertionError("mast-yard joint did not connect");
+
+        player.getAbilities().instabuild = true;
+        var sailState = Fleet.sail.defaultBlockState().setValue(Sail.FACING, net.minecraft.core.Direction.SOUTH);
+        var sailCenter = mp.offset(0, -1, 1);
+        world.setBlock(sailCenter, sailState, 3);
+        Fleet.sail.setPlacedBy(world, sailCenter, sailState, player, new net.minecraft.world.item.ItemStack(Fleet.sail));
+        for (int x = -2; x <= 2; x++) {
+            if (!world.getBlockState(mp.offset(x, -1, 1)).is(Fleet.sail))
+                throw new AssertionError("auto-span sail missing at x=" + x);
+        }
+        var sailRow2 = mp.offset(0, -2, 1);
+        world.setBlock(sailRow2, sailState, 3);
+        Fleet.sail.setPlacedBy(world, sailRow2, sailState, player, new net.minecraft.world.item.ItemStack(Fleet.sail));
+        for (int x = -2; x <= 2; x++) {
+            if (!world.getBlockState(mp.offset(x, -2, 1)).is(Fleet.sail))
+                throw new AssertionError("auto-span sail row 2 missing at x=" + x);
+        }
+        for (var p : BlockPos.betweenClosed(bp.offset(-1, -3, -1), bp.offset(8, 2, 3)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
         test.succeed();
     }
 }

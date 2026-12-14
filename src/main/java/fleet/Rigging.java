@@ -10,14 +10,108 @@ import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.phys.shapes.*;
 
 final class Mast extends RotatedPillarBlock {
-    Mast(Properties properties) { super(properties); }
+    static final BooleanProperty NORTH = BlockStateProperties.NORTH;
+    static final BooleanProperty SOUTH = BlockStateProperties.SOUTH;
+    static final BooleanProperty EAST = BlockStateProperties.EAST;
+    static final BooleanProperty WEST = BlockStateProperties.WEST;
+    static final BooleanProperty DOWN = BlockStateProperties.DOWN;
+
+    Mast(Properties properties) {
+        super(properties);
+        registerDefaultState(defaultBlockState()
+            .setValue(NORTH, false).setValue(SOUTH, false).setValue(EAST, false).setValue(WEST, false).setValue(DOWN, false));
+    }
+
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(NORTH, SOUTH, EAST, WEST, DOWN);
+    }
+
+    private static boolean attaches(BlockState neighbor, Direction.Axis selfAxis) {
+        return neighbor != null && neighbor.is(Fleet.mast) && neighbor.getValue(AXIS) != selfAxis;
+    }
+
+    static BlockState connect(BlockState state, java.util.function.Function<Direction, BlockState> neighbor) {
+        Direction.Axis ax = state.getValue(AXIS);
+        return state
+            .setValue(NORTH, ax != Direction.Axis.Z && attaches(neighbor.apply(Direction.NORTH), ax))
+            .setValue(SOUTH, ax != Direction.Axis.Z && attaches(neighbor.apply(Direction.SOUTH), ax))
+            .setValue(EAST, ax != Direction.Axis.X && attaches(neighbor.apply(Direction.EAST), ax))
+            .setValue(WEST, ax != Direction.Axis.X && attaches(neighbor.apply(Direction.WEST), ax))
+            .setValue(DOWN, ax != Direction.Axis.Y && attaches(neighbor.apply(Direction.DOWN), ax));
+    }
+
+    static void connectAll(java.util.Map<BlockPos, BlockState> blocks) {
+        for (var entry : blocks.entrySet()) {
+            BlockPos p = entry.getKey();
+            BlockState s = entry.getValue();
+            if (s.is(Fleet.rail)) entry.setValue(Rail.connect(s, d -> blocks.get(p.relative(d))));
+            else if (s.is(Fleet.mast)) entry.setValue(Mast.connect(s, d -> blocks.get(p.relative(d))));
+        }
+    }
+
+    static void connectParts(java.util.List<Part> parts) {
+        var map = new java.util.HashMap<BlockPos, BlockState>(parts.size() * 2);
+        for (var part : parts) map.put(part.pos(), part.state());
+        for (int i = 0; i < parts.size(); i++) {
+            var part = parts.get(i);
+            BlockState s = part.state();
+            BlockState updated = s;
+            if (s.is(Fleet.rail)) updated = Rail.connect(s, d -> map.get(part.pos().relative(d)));
+            else if (s.is(Fleet.mast)) updated = Mast.connect(s, d -> map.get(part.pos().relative(d)));
+            else if (s.is(Fleet.sail)) {
+                var f = s.getValue(Sail.FACING);
+                var up = map.get(part.pos().above());
+                var dn = map.get(part.pos().below());
+                updated = s.setValue(Sail.TOP, up == null || !up.is(Fleet.sail) || up.getValue(Sail.FACING) != f)
+                    .setValue(Sail.BOTTOM, dn == null || !dn.is(Fleet.sail) || dn.getValue(Sail.FACING) != f);
+            }
+            if (updated != s) parts.set(i, new Part(part.pos(), updated));
+        }
+    }
+
+    @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        var pos = ctx.getClickedPos();
+        return connect(super.getStateForPlacement(ctx), d -> ctx.getLevel().getBlockState(pos.relative(d)));
+    }
+
+    @Override protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks,
+            BlockPos pos, Direction dir, BlockPos otherPos, BlockState neighbor, RandomSource random) {
+        if (dir == Direction.UP) return state;
+        return connect(state, d -> d == dir ? neighbor : level.getBlockState(pos.relative(d)));
+    }
+
+    @Override protected BlockState rotate(BlockState state, Rotation rotation) {
+        BlockState r = super.rotate(state, rotation);
+        boolean n = state.getValue(NORTH), s = state.getValue(SOUTH), e = state.getValue(EAST), w = state.getValue(WEST);
+        return switch (rotation) {
+            case CLOCKWISE_90 -> r.setValue(NORTH, w).setValue(EAST, n).setValue(SOUTH, e).setValue(WEST, s);
+            case CLOCKWISE_180 -> r.setValue(NORTH, s).setValue(EAST, w).setValue(SOUTH, n).setValue(WEST, e);
+            case COUNTERCLOCKWISE_90 -> r.setValue(NORTH, e).setValue(EAST, s).setValue(SOUTH, w).setValue(WEST, n);
+            default -> r;
+        };
+    }
+
+    @Override protected BlockState mirror(BlockState state, Mirror mirror) {
+        return switch (mirror) {
+            case LEFT_RIGHT -> state.setValue(NORTH, state.getValue(SOUTH)).setValue(SOUTH, state.getValue(NORTH));
+            case FRONT_BACK -> state.setValue(EAST, state.getValue(WEST)).setValue(WEST, state.getValue(EAST));
+            default -> state;
+        };
+    }
 
     @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return switch (state.getValue(AXIS)) {
+        VoxelShape shape = switch (state.getValue(AXIS)) {
             case X -> box(0,5,5,16,11,11);
             case Y -> box(5,0,5,11,16,11);
             case Z -> box(5,5,0,11,11,16);
         };
+        if (state.getValue(NORTH)) shape = Shapes.or(shape, box(5, 5, 0, 11, 11, 6));
+        if (state.getValue(SOUTH)) shape = Shapes.or(shape, box(5, 5, 10, 11, 11, 16));
+        if (state.getValue(EAST)) shape = Shapes.or(shape, box(10, 5, 5, 16, 11, 11));
+        if (state.getValue(WEST)) shape = Shapes.or(shape, box(0, 5, 5, 6, 11, 11));
+        if (state.getValue(DOWN)) shape = Shapes.or(shape, box(5, 0, 5, 11, 6, 11));
+        return shape;
     }
 }
 
@@ -60,6 +154,46 @@ final class Sail extends Block {
             BlockPos pos, Direction dir, BlockPos otherPos, BlockState neighbor, RandomSource random) {
         if (dir.getAxis() != Direction.Axis.Y) return state;
         return state.setValue(dir == Direction.UP ? TOP : BOTTOM, end(neighbor, state.getValue(FACING)));
+    }
+
+    @Override public void setPlacedBy(Level level, BlockPos pos, BlockState state,
+            net.minecraft.world.entity.LivingEntity placer, net.minecraft.world.item.ItemStack stack) {
+        if (level.isClientSide() || !(placer instanceof net.minecraft.world.entity.player.Player player) || player.isShiftKeyDown()) return;
+        var above = level.getBlockState(pos.above());
+        boolean underYard = above.is(Fleet.mast) && above.getValue(Mast.AXIS) != Direction.Axis.Y;
+        Direction.Axis spanAxis = underYard ? above.getValue(Mast.AXIS)
+            : above.is(Fleet.sail) ? state.getValue(FACING).getClockWise().getAxis() : null;
+        if (spanAxis == null) return;
+        Direction[] dirs = spanAxis == Direction.Axis.X
+            ? new Direction[]{Direction.EAST, Direction.WEST}
+            : new Direction[]{Direction.NORTH, Direction.SOUTH};
+        for (Direction dir : dirs) {
+            for (int i = 1; i <= 16; i++) {
+                BlockPos target = pos.relative(dir, i);
+                BlockState up = level.getBlockState(target.above());
+                boolean match = underYard ? (up.is(Fleet.mast) && up.getValue(Mast.AXIS) == spanAxis) : up.is(Fleet.sail);
+                if (!match) break;
+                if (!level.getBlockState(target).canBeReplaced()) continue;
+                if (!consumeSail(player, stack)) return;
+                BlockState placed = state
+                    .setValue(TOP, end(up, state.getValue(FACING)))
+                    .setValue(BOTTOM, end(level.getBlockState(target.below()), state.getValue(FACING)));
+                level.setBlock(target, placed, 3);
+            }
+        }
+    }
+
+    static boolean consumeSail(net.minecraft.world.entity.player.Player player, net.minecraft.world.item.ItemStack held) {
+        if (player.hasInfiniteMaterials()) return true;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            var s = inv.getItem(i);
+            if (s.is(Fleet.sail.asItem()) && s.getCount() > (s == held ? 1 : 0)) {
+                s.shrink(1);
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override protected BlockState rotate(BlockState state, Rotation rotation) {
