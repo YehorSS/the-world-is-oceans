@@ -1,0 +1,180 @@
+package fleet;
+
+import java.util.*;
+import net.fabricmc.fabric.api.networking.v1.*;
+import net.minecraft.core.*;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.*;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.*;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.*;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.world.phys.*;
+import static net.minecraft.world.level.block.state.properties.BlockStateProperties.*;
+
+record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPacketPayload {
+    static final Type<DeckActions> TYPE=new Type<>(Fleet.id("deck"));
+    static final StreamCodec<RegistryFriendlyByteBuf,DeckActions> CODEC=StreamCodec.composite(
+            ByteBufCodecs.VAR_INT,DeckActions::id,BlockPos.STREAM_CODEC,DeckActions::target,
+            ByteBufCodecs.BOOL,DeckActions::dismantle,DeckActions::new);
+    @Override public Type<DeckActions> type() { return TYPE; }
+    static void setup() {
+        PayloadTypeRegistry.serverboundPlay().register(TYPE,CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(TYPE,(request,ctx)->{
+            var player=ctx.player();
+            if(player.isSpectator() || player.isPassenger() || player.isSleeping() || !player.isAlive()) return;
+            var hit=aim(player);
+            if(hit==null || hit.ship().getId()!=request.id || !hit.part().pos().equals(request.target)) return;
+            interact(player,hit,request.dismantle);
+        });
+    }
+    static DeckLayout.Hit aim(Player player) {
+        var eye=player.getEyePosition();
+        var end=eye.add(player.getLookAngle().scale(Math.min(7,player.blockInteractionRange())));
+        var world=player.level();
+        var hit=world.clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+        if(hit.getType()==HitResult.Type.BLOCK) end=hit.getLocation();
+        var ray=new AABB(eye,end).inflate(.01);
+        DeckLayout.Hit best=null;
+        for(var ship:world.getEntitiesOfClass(Ship.class,ray.inflate(HullData.SEARCH),
+            s->s.voyage<0 && s.extent().intersects(ray))) {
+            var picked=ship.layout.ray(ship,eye,end);
+            if(picked!=null && (best==null || picked.distance()<best.distance())) best=picked;
+        }
+        return best;
+    }
+    static void interact(ServerPlayer player,DeckLayout.Hit hit,boolean dismantle) {
+        var ship=hit.ship();
+        var part=hit.part();
+        var p=part.pos();
+        var state=part.state();
+        var hand=player.getMainHandItem();
+        if(!ship.ownedBy(player)) {
+            if(!dismantle && state.is(BlockTags.BEDS)) ship.berths.sleep(player,part);
+            else Helm.fail(player,"owner");
+            return;
+        }
+        if(dismantle) { remove(ship,player,part); return; }
+        if(player.isShiftKeyDown() && hand.getItem() instanceof BlockItem) { place(ship,player,hit);return; }
+        if(state.is(Fleet.wheel)) { ship.interact(player,InteractionHand.MAIN_HAND,Vec3.ZERO);return; }
+        if(Cargo.holds(state)) { ship.cargo.open(player,p);return; }
+        if(state.is(BlockTags.BEDS)) { ship.berths.sleep(player,part);return; }
+        if(state.is(Fleet.anchor)) { ship.mooring.toggleAnchor(player,p);return; }
+        if(state.is(Fleet.bollard)) { ship.mooring.toggleRope(player,p);return; }
+        if(state.is(Fleet.cannon)) { Cannon.fireFromDeck(ship,player,part);return; }
+        if(hand.getItem() instanceof BlockItem) place(ship,player,hit);
+    }
+
+    private static boolean canEdit(Ship ship,ServerPlayer player,BlockPos p) {
+        return ship.ownedBy(player) && ship.berths.empty() && !ship.cargo.busy() &&
+                !p.equals(ship.mooring.anchor) && !p.equals(ship.mooring.bollard) &&
+                Helm.editable(player.level(),player,BlockPos.containing(ship.point(p)));
+    }
+    static boolean clear(Ship ship,BlockPos p) {
+        var box=AABB.ofSize(ship.point(p).add(0,.5,0),.96,.96,.96);
+        return !ship.level().getBlockCollisions(ship,box).iterator().hasNext()
+            && ship.level().getEntitiesOfClass(LivingEntity.class,box,e->!e.isSpectator()).isEmpty();
+    }
+    static void place(Ship ship,ServerPlayer player,DeckLayout.Hit hit) {
+        var stack=player.getMainHandItem();
+        if(!(stack.getItem() instanceof BlockItem item) || stack.has(DataComponents.BLOCK_ENTITY_DATA) ||
+            stack.has(DataComponents.CONTAINER) && !stack.get(DataComponents.CONTAINER).equals(
+                net.minecraft.world.item.component.ItemContainerContents.EMPTY)) {
+            Helm.fail(player,"attached"); return;
+        }
+        var state=item.getBlock().defaultBlockState();
+        if(!Part.allowed(state) || state.is(Fleet.wheel)) { Helm.fail(player,"material");return; }
+        var face=hit.local().getDirection();
+        var p=hit.part().pos().relative(face);
+        Direction front=Direction.fromYRot(player.getYRot()-ship.getYRot());
+        if(state.hasProperty(HORIZONTAL_FACING)) state=state.setValue(HORIZONTAL_FACING,
+            state.is(BlockTags.BEDS) || state.is(BlockTags.WOODEN_STAIRS)?front:front.getOpposite());
+        if(state.hasProperty(FACING)) state=state.setValue(FACING,front.getOpposite());
+        if(state.hasProperty(AXIS)) state=state.setValue(AXIS,face.getAxis());
+        boolean top=face==Direction.DOWN || face!=Direction.UP && hit.local().getLocation().y-hit.part().pos().getY()>.5;
+        if(state.hasProperty(SLAB_TYPE)) state=state.setValue(SLAB_TYPE,top?SlabType.TOP:SlabType.BOTTOM);
+        if(state.hasProperty(HALF)) state=state.setValue(HALF,top?Half.TOP:Half.BOTTOM);
+        var added=new ArrayList<Part>();
+        added.add(new Part(p,state));
+        if(state.is(BlockTags.BEDS)) added.add(new Part(p.relative(front),state.setValue(BED_PART,BedPart.HEAD)));
+        if(ship.parts.size()+added.size()>HullData.LIMIT) { Helm.fail(player,"size");return; }
+        for(var part:added) {
+            var q=part.pos();
+            if(!HullData.fits(q) || !canEdit(ship,player,q) || ship.layout.at.containsKey(q) ||
+                q.getX()==0 && q.getZ()==0 && (q.getY()==1 || q.getY()==2) || !clear(ship,q)
+                || part.state().is(BlockTags.BEDS) && !ship.layout.at.containsKey(q.below()) ||
+                ship.gaps.contains(q) && !part.seals()) { Helm.fail(player,"space");return; }
+        }
+        var next=new ArrayList<>(ship.parts);
+        for(var part:added) {
+            var q=part.pos();
+            if(ship.gaps.remove(q)) ship.bilge.repair(q);
+            next.add(part);
+            if(Cargo.holds(part.state())) ship.cargo.create(part);
+        }
+        ship.setHull(next);
+        stack.consume(1,player);
+    }
+    static void remove(Ship ship,ServerPlayer player,Part part) {
+        var p=part.pos();
+        if(part.state().is(Fleet.wheel) || !canEdit(ship,player,p) || ship.bilge.holes.contains(p)
+                || !player.hasInfiniteMaterials() && !player.hasCorrectToolForDrops(part.state())) {
+            Helm.fail(player,"busy");return;
+        }
+        var box=ship.cargo.boxes.get(p);
+        if(box!=null && (!box.isEmpty() || box instanceof Cargo.Galley f && f.lit() || box.isLocked())) {
+            Helm.fail(player,"busy");return;
+        }
+        var removed=new HashSet<BlockPos>();
+        removed.add(p);
+        if(part.state().is(BlockTags.BEDS)) removed.add(p.relative(BedBlock.getConnectedDirection(part.state())));
+        var next=new LinkedHashMap<>(ship.layout.at);
+        removed.forEach(next::remove);
+        if(next.size()<3 || !joined(next.keySet())) { Helm.fail(player,"split");return; }
+        for(var q:removed) {
+            var above=next.get(q.above());
+            if(above!=null && above.state().is(BlockTags.BEDS)) { Helm.fail(player,"busy");return; }
+        }
+        if(part.state().is(Blocks.CHEST) && part.state().getValue(ChestBlock.TYPE)!=ChestType.SINGLE) {
+            var other=p.relative(ChestBlock.getConnectedDirection(part.state()));
+            var block=next.get(other);
+            if(block!=null) {
+                var single=block.state().setValue(ChestBlock.TYPE,ChestType.SINGLE);
+                next.put(other,new Part(other,single));
+                ship.cargo.boxes.get(other).setBlockState(single);
+            }
+        }
+        if(part.seals() && ship.hydro.skin.contains(p) && ship.hydro.inside(p)>=0) {
+            ship.gaps.add(p);
+            ship.bilge.puncture(p);
+        }
+        ship.cargo.boxes.remove(p);
+        ship.setHull(new ArrayList<>(next.values()));
+        if(!player.hasInfiniteMaterials()) {
+            player.getMainHandItem().mineBlock(player.level(),part.state(),BlockPos.containing(ship.point(p)),player);
+            player.getInventory().placeItemBackInInventory(new ItemStack(part.state().getBlock()));
+        }
+    }
+    static boolean joined(Set<BlockPos> blocks) {
+        var reached=new HashSet<BlockPos>();
+        var next=new ArrayDeque<BlockPos>();
+        next.add(BlockPos.ZERO);
+        while(!next.isEmpty()) {
+            var p=next.remove();
+            if(!reached.add(p)) continue;
+            for(var side:Direction.values()) {
+                var neighbor=p.relative(side);
+                if(blocks.contains(neighbor) && !reached.contains(neighbor)) next.add(neighbor);
+            }
+        }
+        return reached.size()==blocks.size();
+    }
+}

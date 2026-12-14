@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "fleet.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["DeckMixin","SleepMixin","FurnaceMixin","ShipFluidMixin","DeckStepMixin"],
+  "client": ["DeckUseMixin","DeckWalkMixin"],
+  "injectors": {"defaultRequire":1}
+}

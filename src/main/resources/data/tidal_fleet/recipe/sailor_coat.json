@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "BWB",
+    "WBW",
+    "BBB"
+  ],
+  "key": {
+    "B": "minecraft:blue_wool",
+    "W": "minecraft:white_wool"
+  },
+  "result": {
+    "id": "tidal_fleet:sailor_coat",
+    "count": 1
+  }
+}

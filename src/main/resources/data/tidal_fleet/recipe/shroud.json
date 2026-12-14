@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "S S",
+    "SSS",
+    "S S"
+  ],
+  "key": {
+    "S": "minecraft:string"
+  },
+  "result": {
+    "id": "tidal_fleet:shroud",
+    "count": 8
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "L",
+    "S",
+    "L"
+  ],
+  "key": {
+    "L": "#minecraft:logs",
+    "S": "minecraft:string"
+  },
+  "result": {
+    "id": "tidal_fleet:mast",
+    "count": 6
+  }
+}

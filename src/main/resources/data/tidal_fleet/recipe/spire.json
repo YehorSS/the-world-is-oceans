@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GR",
+    "M "
+  ],
+  "key": {
+    "G": "minecraft:gold_nugget",
+    "R": "minecraft:red_wool",
+    "M": "tidal_fleet:mast"
+  },
+  "result": {
+    "id": "tidal_fleet:spire",
+    "count": 1
+  }
+}

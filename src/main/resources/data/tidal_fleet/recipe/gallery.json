@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    "GAG",
+    "PPP"
+  ],
+  "key": {
+    "G": "minecraft:glass_pane",
+    "A": "minecraft:gold_nugget",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "tidal_fleet:gallery",
+    "count": 4
+  }
+}

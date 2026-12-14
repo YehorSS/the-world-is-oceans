@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:flat_cache",
+  "argument": {
+    "type": "minecraft:clamp",
+    "min": -0.94,
+    "max": 0.76,
+    "input": {
+      "type": "minecraft:add",
+      "argument1": -0.385,
+      "argument2": {
+        "type": "minecraft:mul",
+        "argument1": 1.19,
+        "argument2": {
+          "type": "minecraft:shifted_noise",
+          "noise": "tidal_fleet:islands",
+          "shift_x": "minecraft:shift_x",
+          "shift_y": 0,
+          "shift_z": "minecraft:shift_z",
+          "xz_scale": 1.14,
+          "y_scale": 0
+        }
+      }
+    }
+  }
+}

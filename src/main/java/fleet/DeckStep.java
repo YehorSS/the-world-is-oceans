@@ -1,0 +1,59 @@
+package fleet;
+
+import java.util.*;
+import net.fabricmc.fabric.api.networking.v1.*;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.*;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
+
+/** Pair a walking update with the deck coordinates at the same instant.
+ * The server still runs normal movement and collision checks on the resulting step. */
+public record DeckStep(int id,Vec3 world,Vec3 local) implements CustomPacketPayload {
+    static final Type<DeckStep> TYPE=new Type<>(Fleet.id("deck_step"));
+    static final StreamCodec<RegistryFriendlyByteBuf,DeckStep> CODEC=StreamCodec.composite(
+            ByteBufCodecs.VAR_INT,DeckStep::id,Vec3.STREAM_CODEC,DeckStep::world,
+            Vec3.STREAM_CODEC,DeckStep::local,DeckStep::new);
+    @Override public Type<DeckStep> type() { return TYPE; }
+    private static final Map<ServerPlayer,DeckStep> pending=new WeakHashMap<>();
+    private record Landing(int id,Vec3 local,long until) {}
+    private static final Map<ServerPlayer,Landing> landings=new WeakHashMap<>();
+    static void wake(ServerPlayer player,Ship ship,Vec3 at) {
+        landings.put(player,new Landing(ship.getId(),ship.frame().local(at),
+            player.level().getGameTime()+20));
+    }
+    static void setup() {
+        PayloadTypeRegistry.serverboundPlay().register(TYPE,CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(TYPE,(step,ctx)->pending.put(ctx.player(),step));
+    }
+    public static ServerboundMovePlayerPacket project(ServerPlayer player,ServerboundMovePlayerPacket move) {
+        var step=pending.remove(player);
+        // A sleeping client sees an interpolated ship. Only the server moves its berth.
+        if(player.isSleeping() && move.hasPosition() && Berths.location(player)!=null) {
+            return new ServerboundMovePlayerPacket.PosRot(player.position(),move.getYRot(player.getYRot()),
+                move.getXRot(player.getXRot()),move.isOnGround(),move.horizontalCollision());
+        }
+        if(step==null || !move.hasPosition() || player.isSleeping() || player.isPassenger() || player.isSpectator()
+            || !(player.level().getEntity(step.id) instanceof Ship ship) || !ship.isAlive()
+            || !step.world.equals(new Vec3(move.getX(0),move.getY(0),move.getZ(0)))
+            || !(step.world.distanceToSqr(player.position())<64)) return move;
+        var point=ship.frame().world(step.local);
+        // The confirmation of the vanilla wake teleport can arrive several
+        // ticks later, when the bed has already sailed past its old location.
+        var landing=landings.get(player);
+        boolean rejoin=landing!=null && landing.id==step.id && player.level().getGameTime()<=landing.until &&
+            landing.local.distanceToSqr(step.local)<1.44 && point.distanceToSqr(player.position())<64;
+        if(!rejoin && (!(point.distanceToSqr(player.position())<1.44) || Course.frame(player,true)!=ship)) return move;
+        var area=player.getBoundingBox().move(point.subtract(player.position())).inflate(0,.17,0);
+        double y=ship.layout.query(area,ship.position(),ship.getYRot(),ship.roll(),ship.pitch(),null,point.y);
+        if(!move.isOnGround() && ship.aboveDeck(player)) y=point.y;
+        if(Double.isNaN(y)) return move;
+        if(!rejoin) landings.remove(player);
+        var dest=new Vec3(point.x,y,point.z);
+        return move.hasRotation() ? new ServerboundMovePlayerPacket.PosRot(dest,move.getYRot(0),move.getXRot(0),
+            move.isOnGround(),move.horizontalCollision()) :
+            new ServerboundMovePlayerPacket.Pos(dest,move.isOnGround(),move.horizontalCollision());
+    }
+}

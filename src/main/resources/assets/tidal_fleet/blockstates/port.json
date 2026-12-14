@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "size=1": {
+      "model": "tidal_fleet:block/port"
+    },
+    "size=2": {
+      "model": "tidal_fleet:block/port"
+    },
+    "size=3": {
+      "model": "tidal_fleet:block/port"
+    },
+    "size=4": {
+      "model": "tidal_fleet:block/port"
+    },
+    "size=5": {
+      "model": "tidal_fleet:block/port"
+    }
+  }
+}

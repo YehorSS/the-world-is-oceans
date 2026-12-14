@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "I I",
+    "PCP",
+    " G "
+  ],
+  "key": {
+    "I": "minecraft:iron_nugget",
+    "P": "#minecraft:planks",
+    "C": "minecraft:cyan_wool",
+    "G": "minecraft:gold_nugget"
+  },
+  "result": {
+    "id": "tidal_fleet:harbor_sign",
+    "count": 2
+  }
+}

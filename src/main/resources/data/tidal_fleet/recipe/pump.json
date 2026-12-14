@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " I ",
+    "RBR",
+    "PPP"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "B": "minecraft:bucket",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "tidal_fleet:pump",
+    "count": 1
+  }
+}

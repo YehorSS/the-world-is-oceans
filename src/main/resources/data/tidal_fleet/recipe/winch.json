@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SSS",
+    "IMI",
+    "PPP"
+  ],
+  "key": {
+    "S": "minecraft:string",
+    "I": "minecraft:iron_ingot",
+    "M": "tidal_fleet:mast",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "tidal_fleet:winch",
+    "count": 1
+  }
+}

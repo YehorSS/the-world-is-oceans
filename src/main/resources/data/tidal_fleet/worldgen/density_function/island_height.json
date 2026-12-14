@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:flat_cache",
+  "argument": {
+    "type": "minecraft:add",
+    "argument1": 70.2,
+    "argument2": {
+      "type": "minecraft:add",
+      "argument1": {
+        "type": "minecraft:mul",
+        "argument1": 48,
+        "argument2": "tidal_fleet:islands"
+      },
+      "argument2": {
+        "type": "minecraft:mul",
+        "argument1": 3.2,
+        "argument2": {
+          "type": "minecraft:shifted_noise",
+          "noise": "tidal_fleet:foreshore",
+          "shift_x": "minecraft:shift_x",
+          "shift_y": 0,
+          "shift_z": "minecraft:shift_z",
+          "xz_scale": 1.4,
+          "y_scale": 0
+        }
+      }
+    }
+  }
+}

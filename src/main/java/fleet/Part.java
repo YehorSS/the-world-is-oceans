@@ -1,0 +1,78 @@
+package fleet;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.BlockState;
+
+record Part(BlockPos pos, BlockState state) {
+    static final Codec<Part> CODEC = RecordCodecBuilder.create(i -> i.group(
+        BlockPos.CODEC.fieldOf("pos").forGetter(Part::pos),
+        BlockState.CODEC.fieldOf("state").forGetter(Part::state)
+    ).apply(i, Part::new));
+
+    Part rotate(int turns) {
+        Rotation rotation = Rotation.values()[Math.floorMod(turns, 4)];
+        return new Part(pos.rotate(rotation), state.rotate(rotation));
+    }
+
+    double volume() {
+        if (state.is(Fleet.anchor)) return .32;
+        if (state.is(BlockTags.BEDS)) return .42;
+        if (state.is(net.minecraft.world.level.block.Blocks.CHEST)) return .72;
+        if (state.is(Fleet.harborSign)) return 0.14;
+        if (state.is(Fleet.bollard)) return 0.2;
+        if (state.is(Fleet.shroud)) return 0.01;
+        if (state.is(Fleet.rail)) return 0.16;
+        if (state.is(Fleet.sail)) return 0.02;
+        if (state.is(Fleet.mast) || state.is(Fleet.spire)) return 0.1;
+        if (state.is(BlockTags.WOODEN_FENCES)) return 0.18;
+        if (state.is(BlockTags.WOODEN_STAIRS)) return 0.75;
+        if (state.is(BlockTags.WOODEN_SLABS) && !doubleSlab()) return 0.5;
+        return 1;
+    }
+
+    private boolean doubleSlab() {
+        return state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.SLAB_TYPE)
+            == net.minecraft.world.level.block.state.properties.SlabType.DOUBLE;
+    }
+
+    double mass() {
+        if (state.is(Fleet.anchor)) return 1.35;
+        if (state.is(BlockTags.BEDS)) return .15;
+        if (state.is(net.minecraft.world.level.block.Blocks.FURNACE)) return 1.4;
+        if (state.is(Fleet.harborSign)) return 0.08;
+        if (state.is(Fleet.bollard)) return 0.36;
+        if (state.is(net.minecraft.world.level.block.Blocks.IRON_BLOCK)) return 3.5;
+        if (state.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)) return 2.4;
+        if (state.is(Fleet.shroud)) return 0.02;
+        if (state.is(Fleet.rail)) return 0.11;
+        if (state.is(Fleet.sail)) return 0.035;
+        if (state.is(Fleet.mast)) return 0.12;
+        if (state.is(Fleet.spire)) return 0.08;
+        if (state.is(BlockTags.WOOL)) return 0.08;
+        if (state.is(BlockTags.WOODEN_SLABS) && doubleSlab()) return 0.48;
+        if (state.is(BlockTags.WOODEN_FENCES) || state.is(BlockTags.WOODEN_SLABS)) return 0.24;
+        return 0.5;
+    }
+
+    boolean seals() {
+        return volume()==1 && !(state.getBlock() instanceof Furniture) && !Cargo.holds(state);
+    }
+
+    static boolean allowed(BlockState s) {
+        if(!s.getFluidState().isEmpty()) return false;
+        if(s.hasBlockEntity()) return Cargo.holds(s) || s.is(BlockTags.BEDS);
+        return
+            (s.is(net.minecraft.world.level.block.Blocks.IRON_BLOCK) || s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)
+            || s.getBlock() instanceof Furniture || s.is(Fleet.sail) || s.is(Fleet.mast) || s.is(Fleet.spire) || s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOOL)
+            || s.is(BlockTags.WOODEN_FENCES) || s.is(BlockTags.WOODEN_SLABS)
+            || s.is(BlockTags.WOODEN_STAIRS));
+    }
+}
+
+
+
+

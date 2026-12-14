@@ -1,0 +1,25 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.17.17'
+}
+version = '1.4.0'
+group = 'fleet'
+dependencies {
+    minecraft 'com.mojang:minecraft:26.1.2'
+    implementation 'net.fabricmc:fabric-loader:0.19.3'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.155.5+26.1.2'
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+java { toolchain.languageVersion = JavaLanguageVersion.of(26) }
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "tidal_fleet_test"
+        enableGameTests = true
+        eula = false
+    }
+}
+

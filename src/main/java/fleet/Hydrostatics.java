@@ -1,0 +1,91 @@
+package fleet;
+
+import java.util.*;
+import net.minecraft.core.*;
+
+final class Hydrostatics {
+    record Cell(BlockPos pos,double volume,double mass,boolean sail) {}
+    final List<Cell> cells=new ArrayList<>();
+    final List<List<BlockPos>> rooms=new ArrayList<>();
+    final Map<BlockPos,Integer> roomAt=new HashMap<>();
+    final Set<BlockPos> skin=new HashSet<>();
+    double mass,inertia;
+    double momentX,momentZ,rollInertia,pitchInertia;
+    int canvas;
+    Hydrostatics(List<Part> parts) { this(parts,Set.of()); }
+
+    Hydrostatics(List<Part> parts,Set<BlockPos> gaps) {
+        int x0=0,x1=0,y0=0,y1=0,z0=0,z1=0;
+        var walls=new HashSet<>(gaps);
+        var occupied=new HashSet<BlockPos>();
+        for(var part:parts) {
+            var p=part.pos();
+            x0=Math.min(x0,p.getX()); x1=Math.max(x1,p.getX());
+            y0=Math.min(y0,p.getY()); y1=Math.max(y1,p.getY());
+            z0=Math.min(z0,p.getZ()); z1=Math.max(z1,p.getZ());
+            occupied.add(p);
+            if(part.seals()) walls.add(p);
+            boolean sail=part.state().is(Fleet.sail);
+            if(sail) canvas++;
+            mass+=part.mass();
+            momentX+=part.mass()*p.getX(); momentZ+=part.mass()*p.getZ();
+            rollInertia+=part.mass()*(1+p.getX()*p.getX()+p.getY()*p.getY());
+            pitchInertia+=part.mass()*(1+p.getZ()*p.getZ()+p.getY()*p.getY());
+            inertia+=part.mass()*(1+p.getX()*p.getX()+p.getZ()*p.getZ());
+            cells.add(new Cell(p,part.volume(),part.mass(),sail));
+        }
+        if(parts.isEmpty()) return;
+        // Flat padded grid: first flood the sea, then label every connected interior.
+        --x0; --y0; --z0;
+        int w=x1-x0+2,h=y1-y0+2,d=z1-z0+2, layer=w*d;
+        byte[] grid=new byte[layer*h];
+        int[] todo=new int[grid.length];
+        for(var p:walls) {
+            int x=p.getX()-x0,y=p.getY()-y0,z=p.getZ()-z0;
+            if(x>0 && x<w-1 && y>0 && y<h-1 && z>0 && z<d-1) grid[x+z*w+y*layer]=1;
+        }
+        for(int i=0;i<grid.length;i++) {
+            if(grid[i]!=0) continue;
+            boolean sea=i==0;
+            var room=new ArrayList<BlockPos>();
+            todo[0]=i;
+            int n=1;
+            grid[i]=(byte)(sea?2:3);
+            for(int j=0;j<n;j++) {
+                int a=todo[j],x=a%w,z=(a/w)%d,y=a/layer;
+                if(!sea) {
+                    var p=new BlockPos(x+x0,y+y0,z+z0);
+                    if(!occupied.contains(p)) room.add(p);
+                }
+                if(x>0 && grid[a-1]==0){grid[a-1]=grid[a];todo[n++]=a-1;}
+                if(x<w-1 && grid[a+1]==0){grid[a+1]=grid[a];todo[n++]=a+1;}
+                if(z>0 && grid[a-w]==0){grid[a-w]=grid[a];todo[n++]=a-w;}
+                if(z<d-1 && grid[a+w]==0){grid[a+w]=grid[a];todo[n++]=a+w;}
+                if(y>0 && grid[a-layer]==0){grid[a-layer]=grid[a];todo[n++]=a-layer;}
+                if(y<h-1 && grid[a+layer]==0){grid[a+layer]=grid[a];todo[n++]=a+layer;}
+            }
+            if(!room.isEmpty()) {
+                for(var p:room) {
+                    roomAt.put(p,rooms.size());
+                    cells.add(new Cell(p,1,0,false));
+                }
+                rooms.add(List.copyOf(room));
+            }
+        }
+        for(var part:parts) {
+            var p=part.pos();
+            int a=p.getX()-x0+(p.getZ()-z0)*w+(p.getY()-y0)*layer;
+            if(!part.seals() || grid[a-1]==2 || grid[a+1]==2 || grid[a-w]==2 ||
+                grid[a+w]==2 || grid[a-layer]==2 || grid[a+layer]==2) skin.add(p);
+        }
+    }
+    int inside(BlockPos p) {
+        for(var d:Direction.values()) {
+            var i=roomAt.get(p.relative(d));
+            if(i!=null) return i;
+        }
+        return -1;
+    }
+}
+
+

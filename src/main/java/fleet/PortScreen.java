@@ -1,0 +1,175 @@
+package fleet;
+
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Items;
+import java.util.Locale;
+
+final class PortScreen extends LetterScreen {
+    private final Port.Order offer;
+    private boolean confirm;
+    private boolean greeting;
+    private int page;
+    private int goodsPage;
+    private final int[] market;
+
+    static void initNetwork() {
+        ClientPlayNetworking.registerGlobalReceiver(Exchange.View.TYPE, (view, ctx) ->
+            ctx.client().setScreen(new ExchangeScreen(view)));
+        ClientPlayNetworking.registerGlobalReceiver(Port.Order.TYPE, (offer, ctx) ->
+            ctx.client().setScreen(new PortScreen(offer)));
+    }
+
+    private PortScreen(Port.Order offer) {
+        super(Component.translatable("fleet.port" + offer.tier()));
+        this.offer = offer;
+        greeting = offer.action() > 0;
+        market = java.util.Arrays.stream(offer.market().split(",")).mapToInt(Integer::parseInt).toArray();
+    }
+
+    private int m(int i) { return i < market.length ? market[i] : 0; }
+    private String number() { return offer.ship().isEmpty() ? "" : offer.ship().substring(0, 8).toUpperCase(Locale.ROOT); }
+
+    private void button(int action, int x, int y, int w, Component label) {
+        addRenderableWidget(new InkButton(x, y, w, label, action == -page - 1 || action == 0, b -> {
+            if (action == -10) {
+                goodsPage = 1 - goodsPage;
+                rebuildWidgets();
+                return;
+            }
+            if (action < 0) {
+                page = -action - 1;
+                greeting = false;
+                confirm = false;
+                rebuildWidgets();
+                return;
+            }
+            if (action == 2 && !confirm) {
+                confirm = true;
+                b.setMessage(Component.translatable("fleet.confirm", number(), offer.quote()));
+                return;
+            }
+            if (action != 0) ClientPlayNetworking.send(new Port.Order(offer.desk(), action, offer.ship(),
+                offer.quote(), action == 30 ? 0 : offer.tier(), offer.market()));
+            onClose();
+        }));
+    }
+
+    @Override protected void init() {
+        int x = width / 2 - 150, y = height / 2 - 76;
+        if (greeting) {
+            int target = HarborNpc.Job.of(offer.action() - 1).page;
+            button(target == 3 ? 30 : -target - 1, x, y + 106, 300, Component.translatable(target == 3 ? "fleet.board" : "fleet.tab" + target));
+            button(0, x, y + 130, 300, Component.translatable("gui.done"));
+            return;
+        }
+        for (int i = 0; i < 4; i++) {
+            button(-i - 1, x + i * 60, y, 58, Component.translatable("fleet.tab" + i));
+        }
+        button(30, x + 240, y, 60, Component.translatable("fleet.board"));
+        y += 29;
+        if (page == 0) {
+            for (int i = 1; i <= offer.tier(); i++)
+                button(2 + i, x, y + 22 * (i - 1), 300, Component.translatable("fleet.buy" + i, Port.price(i)));
+            if (offer.quote() != 0) {
+                if (offer.quote() < 0) {
+                    button(1, x, y + 72, 300, Component.translatable("fleet.register", number()));
+                } else {
+                    button(2, x, y + 72, 148, Component.translatable("fleet.sell", number(), offer.quote()));
+                    if (m(20) == 0)
+                        button(22, x + 152, y + 72, 148, Component.translatable("fleet.insure", m(21)));
+                }
+            }
+        } else if (page == 1) {
+            var city = new Economy.City(1, 0);
+            city.stage = m(0);
+            city.warehouse = m(15);
+            city.exportGood = m(13);
+            city.importGood = m(14);
+            city.stock = new int[]{m(2), m(3), m(4), m(10), m(11), m(12)};
+            int base = goodsPage * 3;
+            for (int row = 0; row < 3; row++) {
+                int g = base + row;
+                int sellAct = g < 3 ? 6 + g : 50 + (g - 3);
+                int buyAct = g < 3 ? 9 + g : 53 + (g - 3);
+                var label = Component.translatable("fleet.batch" + g);
+                button(sellAct, x, y + 22 * row, 148, Component.translatable("fleet.give", label, city.price(g)));
+                button(buyAct, x + 152, y + 22 * row, 148, Component.translatable("fleet.take", label, city.buy(g)));
+            }
+            button(-10, x, y + 68, 148, Component.translatable(goodsPage == 0 ? "fleet.moreGoods" : "fleet.baseGoods"));
+            if (m(15) < 3)
+                button(23, x + 152, y + 68, 148, Component.translatable("fleet.warehouse", m(15), Economy.WAREHOUSE_COST));
+            button(12, x, y + 90, 148, Component.translatable("fleet.barterShort"));
+            button(16, x + 152, y + 90, 148, Component.translatable("fleet.convertShort"));
+        } else if (page == 2) {
+            if (m(5) == 0) {
+                button(13, x, y, 148, Component.translatable("fleet.merchant"));
+                button(14, x + 152, y, 148, Component.translatable("fleet.pirate"));
+            } else {
+                button(15, x, y, 148, Component.translatable("fleet.collect" + m(5), m(6)));
+                if (m(7) < 3) button(18, x + 152, y, 148, Component.translatable("fleet.hire", m(7)));
+            }
+            if (!offer.ship().isEmpty()) button(19, x, y + 23, 300, Component.translatable("fleet.sailor", number()));
+            if (m(8) == 0) button(17, x, y + 46, 300, Component.translatable("fleet.rule" + m(0)));
+            if (m(8) == 1) {
+                button(20, x, y + 46, 134, Component.translatable("fleet.tax" + m(0), m(9)));
+                button(24, x + 138, y + 46, 84, Component.translatable("fleet.taxRate", m(16)));
+                button(21, x + 226, y + 46, 74, Component.translatable("fleet.resign"));
+            }
+        } else {
+            button(25, x, y, 148, Component.translatable("fleet.loanTake", Economy.LOAN_STEP));
+            if (m(17) > 0) button(26, x + 152, y, 148, Component.translatable("fleet.loanPay", Math.min(m(17), Economy.LOAN_STEP)));
+            if (m(18) < 3) button(27, x, y + 24, 148, Component.translatable("fleet.fleetSend", m(18), Economy.FLEET_CHARTER_COST));
+            if (m(18) > 0) button(28, x + 152, y + 24, 148, Component.translatable("fleet.fleetStop"));
+        }
+        button(0, x, y + 120, 300, Component.translatable("gui.done"));
+    }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        int x = width / 2, y = height / 2;
+        if (greeting) {
+            var job = HarborNpc.Job.of(offer.action() - 1);
+            line(graphics, HarborNpc.nameOf(offer.action() - 1), x, y - 95, WINE);
+            var item = switch (job) {
+                case SHIPWRIGHT -> Fleet.wheel.asItem();
+                case MERCHANT -> Items.EMERALD;
+                case CLERK -> Items.WRITABLE_BOOK;
+                case SAILOR -> Fleet.sail.asItem();
+                case BROKER -> Items.PAPER;
+                case KEEPER -> Items.LANTERN;
+                case CAPTAIN -> Items.SPYGLASS;
+                case CHANCELLOR -> Items.GOLD_INGOT;
+            };
+            graphics.pose().pushMatrix().translate(x - 22, y - 74).scale(2.75f, 2.75f);
+            graphics.item(item.getDefaultInstance(), 0, 0);
+            graphics.pose().popMatrix();
+            line(graphics, Component.translatable(job.key() + ".hello"), x, y - 21, INK);
+            line(graphics, Component.translatable(job.key() + ".tip"), x, y - 6, NAVY);
+            line(graphics, Component.translatable("fleet.stage" + m(0)), x, y + 12, WINE);
+            return;
+        }
+        line(graphics, Component.translatable("fleet.stage" + m(0))
+            .append("   •   ").append(Component.translatable("fleet.wallet", FleetClient.crowns)), x, y - 95, WINE);
+        if (page == 0) {
+            if (offer.quote() == 0) line(graphics, Component.translatable("fleet.none"), x, y + 31, NAVY);
+            else if (m(20) == 1) line(graphics, Component.translatable("fleet.insuredBadge"), x + 75, y + 31, NAVY);
+        } else if (page == 1) {
+            line(graphics, Component.translatable("fleet.spec",
+                Component.translatable("fleet.good" + m(13)),
+                Component.translatable("fleet.good" + m(14))), x, y + 63, NAVY);
+        } else if (page == 2) {
+            line(graphics, m(0) < 4 ?
+                Component.translatable("fleet.progress", m(1), 16 * (m(0) + 1)) :
+                Component.translatable("fleet.stage4"), x, y + 34, NAVY);
+            line(graphics, Component.translatable("fleet.portTaxInfo", m(16), m(15)), x, y + 48, INK);
+        } else {
+            line(graphics, m(23) == 1
+                ? Component.translatable("fleet.bankruptStatus", m(17))
+                : Component.translatable("fleet.loanStatus", m(17), Economy.LOAN_MAX), x, y + 10, m(23) == 1 ? WINE : INK);
+            line(graphics, Component.translatable("fleet.routesStatus", m(18), m(19), m(22)), x, y + 26, NAVY);
+            if (m(24) == 0) line(graphics, Component.translatable("fleet.needPort"), x, y + 42, WINE);
+        }
+    }
+}

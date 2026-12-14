@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "tidal_fleet:block/anchor",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "tidal_fleet:block/anchor",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "tidal_fleet:block/anchor",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "tidal_fleet:block/anchor",
+      "y": 270
+    }
+  }
+}

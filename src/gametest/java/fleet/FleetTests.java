@@ -1,0 +1,485 @@
+package fleet;
+
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.ChunkPos;
+
+public class FleetTests {
+    @GameTest
+    public void launchAndDock(GameTestHelper test) {
+        var world = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3, 3, 3));
+        for (int x=-1; x<=1; x++) {
+            var p = pos.offset(x,0,0);
+            world.setBlockAndUpdate(p.below(), Blocks.WATER.defaultBlockState());
+            world.setBlockAndUpdate(p, (x == 0 ? Fleet.wheel : Blocks.OAK_PLANKS).defaultBlockState());
+        }
+        var player = test.makeMockServerPlayerInLevel();
+        player.setPos(pos.getX()+0.5,pos.getY()+1,pos.getZ()+0.5);
+        if (Helm.launch(world, player, pos) != InteractionResult.SUCCESS) throw new AssertionError("launch");
+        Ship ship = (Ship)player.getVehicle();
+        if (ship.parts.size()!=3 || !world.getBlockState(pos).isAir()) throw new AssertionError("assembly");
+        player.stopRiding();
+        if (world.getEntityCollisions(player, new AABB(pos.east()).deflate(0.1)).isEmpty())
+            throw new AssertionError("deck collision");
+        for (int i=0;i<30;i++) ship.tick();
+        if (ship.getY() >= pos.getY() || ship.getY() < pos.getY()-1) throw new AssertionError("draft " + ship.getY());
+        if (ship.dock(world, player) != InteractionResult.SUCCESS || !world.getBlockState(pos).is(Fleet.wheel))
+            throw new AssertionError("dock");
+        test.succeed();
+    }
+    @GameTest
+    public void buoyancy(GameTestHelper test) {
+        var shell = new java.util.ArrayList<Part>();
+        for (var p : BlockPos.betweenClosed(-1,-1,-1,1,1,1))
+            if (!p.equals(BlockPos.ZERO)) shell.add(new Part(p.immutable(), Blocks.OAK_PLANKS.defaultBlockState()));
+        if (new Hydrostatics(shell).cells.size()!=27) throw new AssertionError("sealed");
+        shell.removeIf(p -> p.pos().equals(BlockPos.ZERO.below()));
+        if (new Hydrostatics(shell).cells.size()!=25) throw new AssertionError("leak");
+        test.succeed();
+    }
+
+    @GameTest
+    public void steering(GameTestHelper test) {
+        var world = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3,3,3));
+        for (var p : BlockPos.betweenClosed(pos.offset(-2,-1,-2),pos.offset(2,-1,3)))
+            world.setBlockAndUpdate(p, Blocks.WATER.defaultBlockState());
+        for (int x=-1; x<=1; x++) for (int z=-1; z<=1; z++)
+            world.setBlockAndUpdate(pos.offset(x,0,z), Blocks.OAK_PLANKS.defaultBlockState());
+        world.setBlockAndUpdate(pos, Fleet.wheel.defaultBlockState());
+        world.setBlockAndUpdate(pos.east(), Blocks.IRON_BLOCK.defaultBlockState());
+        var player = test.makeMockServerPlayerInLevel();
+        player.setYRot(0);
+        player.setPos(pos.getX()+0.5,pos.getY()+1,pos.getZ()+0.5);
+        Helm.launch(world, player, pos);
+        Ship ship = (Ship)player.getVehicle();
+        player.setLastClientInput(new net.minecraft.world.entity.player.Input(true,false,false,true,false,false,false));
+        double z = ship.getZ();
+        for (int i=0;i<15;i++) ship.tick();
+        if (ship.getZ()<=z || ship.getYRot()<=0) throw new AssertionError("steering");
+        if (ship.height(BlockPos.ZERO.east()) >= 0) throw new AssertionError("heel");
+        test.succeed();
+    }
+    @GameTest
+    public void riggingRoundTrip(GameTestHelper test) {
+        var world = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(3,2,3));
+        for (int x=-1;x<=1;x++) {
+            var p = pos.offset(x,0,0);
+            world.setBlockAndUpdate(p.below(), Blocks.WATER.defaultBlockState());
+            world.setBlockAndUpdate(p, (x==0 ? Fleet.wheel : Blocks.SPRUCE_PLANKS).defaultBlockState());
+        }
+        world.setBlockAndUpdate(pos.east().above(), Fleet.mast.defaultBlockState());
+        world.setBlockAndUpdate(pos.east().above(2), Fleet.spire.defaultBlockState());
+        world.setBlockAndUpdate(pos.west().above(), Fleet.sail.defaultBlockState());
+        world.setBlockAndUpdate(pos.west().above(2), Fleet.sail.defaultBlockState());
+        var player = test.makeMockServerPlayerInLevel();
+        player.setPos(pos.getX()+0.5,pos.getY()+1,pos.getZ()+0.5);
+        player.setYRot(0);
+        Helm.launch(world,player,pos);
+        Ship ship = (Ship)player.getVehicle();
+        player.stopRiding();
+        ship.setYRot(90);
+        world.setBlockAndUpdate(pos.south(), Blocks.STONE.defaultBlockState());
+        if (ship.dock(world, player)!=InteractionResult.FAIL || ship.isRemoved())
+            throw new AssertionError("obstructed berth");
+        world.setBlockAndUpdate(pos.south(), Blocks.AIR.defaultBlockState());
+        if (ship.dock(world,player)!=InteractionResult.SUCCESS) throw new AssertionError("dock");
+        var lower = world.getBlockState(pos.north().above());
+        if (!world.getBlockState(pos.south().above()).is(Fleet.mast)
+            || !world.getBlockState(pos.south().above(2)).is(Fleet.spire)
+            || !lower.is(Fleet.sail) || lower.getValue(Sail.FACING)!=net.minecraft.core.Direction.EAST
+            || lower.getValue(Sail.TOP) || !lower.getValue(Sail.BOTTOM)) throw new AssertionError("rotated rigging");
+        test.succeed();
+    }
+    @GameTest
+    public void tradeAndRegister(GameTestHelper test) {
+        var world = test.getLevel();
+        var center = test.absolutePos(new BlockPos(3,30,3));
+        for (var p : BlockPos.betweenClosed(center.offset(-24,-1,-45),center.offset(24,-1,24)))
+            world.setBlock(p,Blocks.WATER.defaultBlockState(),2);
+        if (!HarborFeature.build(world,center,3)) throw new AssertionError("harbor");
+        var desk = center.offset(0,1,-2);
+        var player = test.makeMockServerPlayerInLevel();
+        player.setPos(desk.getCenter());
+        var inv = player.getInventory();
+        var emerald = net.minecraft.world.item.Items.EMERALD;
+        Wallet.change(player,50-Wallet.balance(player));
+        var city=Economy.get(world).town(world,desk);
+        Port.trade(player,new Port.Order(desk,3,"",0,3,city.snapshot(player.getStringUUID())));
+        var nearby = world.getEntitiesOfClass(Ship.class,new AABB(desk).inflate(24));
+        if (nearby.size()!=1 || Wallet.balance(player)!=38) throw new AssertionError("ship purchase");
+        var ship = nearby.getFirst();
+        if (!ship.registered || !ship.ownedBy(player)) throw new AssertionError("title");
+        ship.registered=false;
+        Port.trade(player,new Port.Order(desk,1,ship.getStringUUID(),-1,3,city.snapshot(player.getStringUUID())));
+        if (!ship.registered || Wallet.balance(player)!=36) throw new AssertionError("registry");
+        int quote = ship.parts.size()/5;
+        Port.trade(player,new Port.Order(desk,2,ship.getStringUUID(),999,3,city.snapshot(player.getStringUUID())));
+        if (ship.isRemoved()) throw new AssertionError("bad quote accepted");
+        Port.trade(player,new Port.Order(desk,2,ship.getStringUUID(),quote,3,city.snapshot(player.getStringUUID())));
+        if (!ship.isRemoved() || Wallet.balance(player)!=36+quote) throw new AssertionError("sale");
+        Port.trade(player,new Port.Order(desk,11,"",0,3,city.snapshot(player.getStringUUID())));
+        if (inv.countItem(Fleet.sail.asItem())!=4) throw new AssertionError("market");
+        Wallet.change(player,100);
+        for(int action:new int[]{13,18,17}) Port.trade(player,new Port.Order(desk,action,"",0,3,city.snapshot(player.getStringUUID())));
+        if(city.offices.get(player.getStringUUID()).staff!=1 || !city.governor.equals(player.getStringUUID()))
+            throw new AssertionError("office");
+        if(!HarborGrowth.extend(world,desk,city)) throw new AssertionError("city growth");
+        for(int i=0;i<6;i++) if(Voyages.model(i).size()<100) throw new AssertionError("vessel "+i);
+        test.succeed();
+    }
+    @GameTest
+    public void exchangeAndContract(GameTestHelper test) {
+        var world=test.getLevel();
+        var user=test.makeMockServerPlayerInLevel();
+        Wallet.change(user,100-Wallet.balance(user));
+        var ops=com.mojang.serialization.JsonOps.INSTANCE;
+        var legacy=new com.google.gson.JsonPrimitive("{\"accounts\":{\"pilot\":710},\"towns\":{}}");
+        var loaded=Economy.CODEC.parse(ops,legacy).getOrThrow();
+        var saved=Economy.CODEC.encodeStart(ops,loaded).getOrThrow();
+        if(Economy.CODEC.parse(ops,saved).getOrThrow().accounts.get("pilot")!=710)
+            throw new AssertionError("account migration");
+        var book=new Exchange();
+        var pos=BlockPos.ZERO;
+        String old=java.util.UUID.randomUUID().toString(), seller=java.util.UUID.randomUUID().toString();
+        var goods=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COD,6);
+        book.lots.add(new Exchange.Lot("a",seller,old,goods,20,600,false,false));
+        if(!book.transact(user,new Port.Order(pos,32,"a",22,0,""),1) || Wallet.balance(user)!=78)
+            throw new AssertionError("bid");
+        var bank=Economy.get(world.getServer().overworld());
+        if(bank.accounts.get(old)!=20) throw new AssertionError("refund");
+        book.settle(world,601);
+        book.settle(world,602);
+        if(bank.accounts.get(seller)!=22) throw new AssertionError("seller payout");
+        var claim=new Port.Order(pos,33,"a",0,0,"");
+        if(!book.transact(user,claim,603) || book.transact(user,claim,604)) throw new AssertionError("duplicate claim");
+        book.lots.add(new Exchange.Lot("b",seller,"",goods,5,700,true,false));
+        if(!book.transact(user,new Port.Order(pos,36,"b",0,0,""),610)
+            || !book.transact(user,new Port.Order(pos,37,"b",0,0,""),611)
+            || Wallet.balance(user)!=83 || !book.lots.getFirst().done()) throw new AssertionError("delivery");
+        if(!book.transact(user,new Port.Order(pos,34,"",20,0,""),700) || Wallet.balance(user)!=63)
+            throw new AssertionError("escrow");
+        book.settle(world,13000);
+        if(Wallet.balance(user)!=83) throw new AssertionError("contract expired");
+        test.succeed();
+    }
+    @GameTest
+    public void archipelago(GameTestHelper test) {
+        var world=test.getLevel();
+        for(long seed : new long[]{26,8765,20261213,-142883}) {
+            var terrain=net.minecraft.world.level.levelgen.RandomState.create(
+                world.registryAccess(),HarborFeature.ARCHIPELAGO,seed).router().preliminarySurfaceLevel();
+            int ocean=0,land=0;
+            for(int x=-2048;x<2048;x+=32) for(int z=-2048;z<2048;z+=32) {
+                var ctx=new net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x,63,z);
+                double height=terrain.compute(ctx);
+                if(height<63) ocean++;
+                else land++;
+            }
+            double percent=100.0*ocean/(ocean+land);
+            System.out.printf("Archipelago seed %d: %.2f%% beneath sea level%n",seed,percent);
+            if(percent<58 || percent>93) throw new AssertionError("ocean coverage "+percent);
+        }
+        test.succeed();
+    }
+
+    @GameTest
+    public void stormAndFlooding(GameTestHelper test) {
+        var world=test.getLevel();
+        var pos=test.absolutePos(new BlockPos(3,55,3));
+        for(var p:BlockPos.betweenClosed(pos.offset(-2,-3,-2),pos.offset(2,-1,2)))
+            world.setBlock(p,Blocks.WATER.defaultBlockState(),2);
+        var player=test.makeMockServerPlayerInLevel();
+        Ship ship=new Ship(Fleet.ship,world);
+        ship.owner=player.getStringUUID();
+        var hull=Shipyard.design(1);
+        hull.add(new Part(new BlockPos(1,0,0),Fleet.pump.defaultBlockState()));
+        ship.setHull(hull);
+        ship.setPos(pos.getX()+0.5,pos.getY()+0.4,pos.getZ()+0.5);
+        world.addFreshEntity(ship);
+        player.startRiding(ship,true,true);
+        var wall=pos.offset(0,-1,3);
+        world.setBlockAndUpdate(wall,Blocks.STONE.defaultBlockState());
+        ship.setDeltaMovement(0,0,0.3);
+        ship.tick();
+        if(ship.hole().isEmpty()) throw new AssertionError("no hull impact");
+        for(int i=0;i<30;i++) ship.tick();
+        if(ship.flood()==0) throw new AssertionError("dry hold");
+        player.getInventory().add(new net.minecraft.world.item.ItemStack(Blocks.OAK_PLANKS));
+        ship.service(player,1);
+        double after=ship.bilge.water;
+        for(int i=0;i<12;i++) ship.tick();
+        if(ship.hole().isPresent() || ship.bilge.water!=after) throw new AssertionError("repair");
+        player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.REDSTONE));
+        ship.service(player,3);
+        for(int i=0;i<40;i++) ship.tick();
+        if(ship.power()<=0 || ship.flood()!=0) throw new AssertionError("pump");
+        ship.bilge.water=0.8;
+        player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BUCKET));
+        ship.service(player,2);
+        if(ship.bilge.water>0) throw new AssertionError("bail");
+        var wind=Sailing.sample(20,0);
+        if(new SeaState(20,wind,0).height(1,2)==0 || new SeaState(20,wind,1).height(1,2)==new SeaState(40,wind,1).height(1,2))
+            throw new AssertionError("wave physics");
+        ship.discard();
+        test.succeed();
+    }
+    @GameTest
+    public void portPlans(GameTestHelper test) {
+        for(int rank=1;rank<=5;rank++) {
+            var plan=HarborPlan.port(rank).blocks;
+            long materials=plan.values().stream().map(s->s.getBlock()).distinct().count();
+            long lights=plan.values().stream().filter(s->s.is(Blocks.LANTERN)).count();
+            long above=plan.keySet().stream().filter(p->p.getY()>0).count();
+            System.out.printf("Port rank %d: %d blocks, %d above deck, %d materials, %d lanterns%n",rank,plan.size(),above,materials,lights);
+            if(materials<60 || lights<20 || above<1400) throw new AssertionError("detail");
+            if(plan.values().stream().noneMatch(s->s.is(Fleet.harborSign)) ||
+                    plan.values().stream().noneMatch(s->s.is(Fleet.bollard))) throw new AssertionError("quay fittings");
+            if(plan.get(new BlockPos(0,1,-2)).getValue(Port.SIZE)!=rank) throw new AssertionError("desk");
+            for(var p:plan.keySet()) {
+                if(Math.abs(p.getX())>23 || Math.abs(p.getZ())>23) throw new AssertionError("generation radius "+p);
+                if(p.getY()>0 && Math.abs(p.getX())<2 && p.getZ()>2) throw new AssertionError("blocked channel");
+            }
+        }
+        test.succeed();
+    }
+    @GameTest
+    public void stableHarbors(GameTestHelper test) {
+        var world=test.getLevel();
+        var fixture=test.absolutePos(new BlockPos(3,80,3));
+        var chunks=ChunkPos.rangeClosed(ChunkPos.containing(fixture.offset(-24,0,-24)),
+                ChunkPos.containing(fixture.offset(24,0,24))).toList();
+        var forced=chunks.stream().filter(p->world.setChunkForced(p.x(),p.z(),true)).toList();
+        test.onEachTick(()->{
+            if(!chunks.stream().allMatch(world::areEntitiesActuallyLoadedAndTicking) && test.getTick()<140) return;
+            try {
+                if(!chunks.stream().allMatch(world::areEntitiesActuallyLoadedAndTicking))
+                    test.fail("harbor test area not loaded");
+                checkLayouts(test);
+            } catch(AssertionError e) {
+                test.fail(e.getMessage());
+            } finally {
+                forced.forEach(p->world.setChunkForced(p.x(),p.z(),false));
+            }
+        });
+    }
+
+    private void checkLayouts(GameTestHelper test) {
+        var world=test.getLevel();
+        var bad=new java.util.ArrayList<String>();
+        for(int i=1;i<=9;i++) {
+            var origin=test.absolutePos(new BlockPos(3,80+(i-1)*32,3));
+            var plan=i<=5?HarborPlan.port(i):HarborPlan.district(i-5);
+            for(var p:plan.blocks.keySet()) if(p.getY()==0)
+                world.setBlock(origin.offset(p).below(),Blocks.WATER.defaultBlockState(),2);
+            if(!plan.place(world,origin,false)) throw new AssertionError("cannot place layout "+i);
+            if(i<=5) {
+                var desk=origin.offset(0,1,-2);
+                var city=new Economy.City(i,0);
+                HarborGrowth.welcome(world,desk,city);
+                var staff=world.getEntitiesOfClass(HarborNpc.class,new AABB(desk).inflate(32),npc->npc.serves(desk));
+                if(staff.size()!=3+i || city.crewMask!=HarborNpc.Job.roster(i))
+                    throw new AssertionError("staff tier "+i+" mask "+city.crewMask+" visible "+
+                        staff.stream().map(HarborNpc::job).toList()+" chunks "+
+                        world.isLoaded(desk.offset(16,0,9))+" "+world.isLoaded(desk.offset(19,0,11)));
+                if(HarborGrowth.welcome(world,desk,city)) throw new AssertionError("duplicate recruitment");
+                city.crewMask=0;
+                HarborGrowth.welcome(world,desk,city);
+                if(world.getEntitiesOfClass(HarborNpc.class,new AABB(desk).inflate(32),npc->npc.serves(desk)).size()!=staff.size())
+                    throw new AssertionError("duplicate after reload");
+                staff.forEach(HarborNpc::discard);
+            }
+            for(var e:plan.blocks.entrySet()) {
+                var p=e.getKey();
+                if(p.getY()<0) continue;
+                var placed=world.getBlockState(origin.offset(p));
+                if(!placed.is(e.getValue().getBlock()) || !placed.canSurvive(world,origin.offset(p)))
+                    bad.add(i+" "+p+" "+e.getValue().getBlock());
+            }
+        }
+        if(!bad.isEmpty()) throw new AssertionError("Unsupported blocks "+bad);
+        test.succeed();
+    }
+
+    @GameTest
+    public void fullEconomyAndTab(GameTestHelper test) {
+        var world = test.getLevel();
+        if (!net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(Fleet.id("fleet")))
+            throw new AssertionError("missing creative tab");
+
+        var player = test.makeMockServerPlayerInLevel();
+        String uid = player.getStringUUID();
+        Wallet.change(player, 200 - Wallet.balance(player));
+
+        var deskA = test.absolutePos(new BlockPos(1, 40, 1));
+        var deskB = test.absolutePos(new BlockPos(3, 40, 1));
+        world.setBlockAndUpdate(deskA, Fleet.port.defaultBlockState().setValue(Port.SIZE, 2));
+        world.setBlockAndUpdate(deskB, Fleet.port.defaultBlockState().setValue(Port.SIZE, 2));
+        player.setPos(deskA.getCenter());
+
+        var eco = Economy.get(world);
+        var cityA = eco.town(world, deskA);
+        var cityB = eco.town(world, deskB);
+
+        // Production chains, warehouse upgrade, export/import specialization
+        cityA.exportGood = 1; cityA.importGood = 0; int beforeCap = cityA.cap();
+        Port.trade(player, new Port.Order(deskA, 23, "", 0, 2, cityA.snapshot(uid, eco, null)));
+        if (cityA.warehouse != 1 || cityA.cap() <= beforeCap) throw new AssertionError("warehouse upgrade");
+        cityA.stock[3] = 5;
+        cityA.stock[4] = 5;
+        int lanternsBefore = cityA.stock[5];
+        cityA.cycle(new java.util.Random(42), 2);
+        if (cityA.stock[5] <= lanternsBefore) throw new AssertionError("production chain iron+planks->lanterns");
+        if (cityA.exportGood == cityA.importGood) throw new AssertionError("export/import specialization");
+
+        // Bank loan & repay
+        long balBeforeLoan = Wallet.balance(player);
+        Port.trade(player, new Port.Order(deskA, 25, "", 0, 2, cityA.snapshot(uid, eco, null)));
+        if (Wallet.balance(player) != balBeforeLoan + Economy.LOAN_STEP || eco.loans.getOrDefault(uid, 0) != Economy.LOAN_STEP)
+            throw new AssertionError("bank loan");
+        Port.trade(player, new Port.Order(deskA, 26, "", 0, 2, cityA.snapshot(uid, eco, null)));
+        if (eco.loans.getOrDefault(uid, 0) != 0) throw new AssertionError("loan repay");
+
+        // Trade route, caravan real stock transfer, merchant fleet
+        cityA.stock[0] = 20;
+        cityB.stock[0] = 2;
+        Port.trade(player, new Port.Order(deskA, 27, "", 0, 2, cityA.snapshot(uid, eco, null)));
+        var playerRoute = eco.routes.stream().filter(r -> uid.equals(r.owner)).findFirst().orElse(null);
+        if (playerRoute == null || !playerRoute.inTransit) throw new AssertionError("merchant fleet dispatch");
+        long destKey = playerRoute.to;
+        int good = playerRoute.good;
+        int destBefore = eco.towns.get(destKey).stock[good];
+        eco.completeCaravan(world, playerRoute);
+        if (eco.towns.get(destKey).stock[good] <= destBefore) throw new AssertionError("caravan real cargo delivery");
+
+        // Ship insurance & sinking payout
+        var shipPos = test.absolutePos(new BlockPos(2, 55, 2));
+        for (var p : BlockPos.betweenClosed(shipPos.offset(-2, -3, -2), shipPos.offset(2, -1, 2)))
+            world.setBlock(p, Blocks.WATER.defaultBlockState(), 2);
+        Ship ship = new Ship(Fleet.ship, world);
+        ship.owner = uid;
+        ship.registered = true;
+        ship.setHull(Shipyard.design(1));
+        ship.setPos(shipPos.getX() + 0.5, shipPos.getY() + 0.4, shipPos.getZ() + 0.5);
+        world.addFreshEntity(ship);
+        Port.trade(player, new Port.Order(deskA, 22, ship.getStringUUID(), Port.value(ship), 2, cityA.snapshot(uid, eco, ship)));
+        if (!ship.insured) throw new AssertionError("ship insurance");
+        long balBeforeSink = Wallet.balance(player);
+        ship.bilge.puncture(BlockPos.ZERO);
+        ship.bilge.amounts[0] = ship.bilge.limit(0);
+        ship.bilge.water = ship.bilge.capacity;
+        ship.tick();
+        if (!ship.isRemoved() || Wallet.balance(player) <= balBeforeSink) throw new AssertionError("insurance payout");
+
+        // Rival competition & bankruptcy
+        eco.macroCycle(world);
+        if (eco.companies.values().stream().noneMatch(c -> c.rival)) throw new AssertionError("rival companies");
+        eco.declareBankruptcy(world, uid);
+        if (!eco.isBankrupt(uid) || eco.routes.stream().anyMatch(r -> uid.equals(r.owner)))
+            throw new AssertionError("bankruptcy liquidation");
+
+        // Clean up shared test world state so sibling GameTests are unaffected
+        eco.routes.removeIf(r -> r.from == deskA.asLong() || r.to == deskA.asLong()
+            || r.from == deskB.asLong() || r.to == deskB.asLong());
+        eco.towns.remove(deskA.asLong());
+        eco.towns.remove(deskB.asLong());
+        world.getEntitiesOfClass(Ship.class, new AABB(deskA).inflate(80), s -> !s.caravanId.isEmpty())
+            .forEach(Ship::discard);
+        world.setBlock(deskA, Blocks.AIR.defaultBlockState(), 2);
+        world.setBlock(deskB, Blocks.AIR.defaultBlockState(), 2);
+        for (var p : BlockPos.betweenClosed(shipPos.offset(-2, -3, -2), shipPos.offset(2, -1, 2)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        test.succeed();
+    }
+
+    @GameTest
+    public void registryAndRestore(GameTestHelper test) {
+        var world = test.getLevel();
+        var player = test.makeMockServerPlayerInLevel();
+        String uid = player.getStringUUID();
+        Wallet.change(player, 100 - Wallet.balance(player));
+
+        var origin = test.absolutePos(new BlockPos(2, 95, 2));
+        for (var p : BlockPos.betweenClosed(origin.offset(-7, -2, -7), origin.offset(7, -1, 7)))
+            world.setBlock(p, Blocks.WATER.defaultBlockState(), 2);
+        for (var p : BlockPos.betweenClosed(origin.offset(-7, 0, -7), origin.offset(7, 4, 7)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+
+        Ship ship = new Ship(Fleet.ship, world);
+        ship.owner = uid;
+        ship.registered = true;
+        ship.sailors = 1;
+        ship.setHull(Shipyard.design(1));
+        ship.setPos(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5);
+        world.addFreshEntity(ship);
+        ShipRegistry.registerOrUpdate(world, ship);
+
+        String code = ship.number();
+        var reg = ShipRegistry.get(world);
+        var rec = reg.records.stream().filter(r -> r.code().equals(code)).findFirst().orElse(null);
+        if (rec == null || rec.crew().size() != 1 || rec.lost()) throw new AssertionError("registry record");
+
+        // Anti-duplication: cannot restore while ship is still alive
+        player.setPos(origin.getX() + 0.5, origin.getY() + 1, origin.getZ() + 0.5);
+        if (ShipRegistry.restore(player, code)) throw new AssertionError("restored alive ship");
+
+        // Sink ship -> marked lost, blueprint & crew preserved
+        ship.bilge.puncture(BlockPos.ZERO);
+        ship.bilge.amounts[0] = ship.bilge.limit(0);
+        ship.bilge.water = ship.bilge.capacity;
+        ship.tick();
+        var lostRec = reg.records.stream().filter(r -> r.code().equals(code)).findFirst().orElse(null);
+        if (!ship.isRemoved() || lostRec == null || !lostRec.lost()) throw new AssertionError("mark lost");
+
+        // Restore ship on open water with same code, hull, and named crew
+        if (!ShipRegistry.restore(player, code)) throw new AssertionError("restore failed");
+        var restored = world.getEntitiesOfClass(Ship.class, new AABB(origin).inflate(30),
+            s -> s.ownedBy(player) && code.equals(s.number()));
+        if (restored.size() != 1 || restored.getFirst().crewNames.size() != 1
+                || restored.getFirst().parts.size() != lostRec.hull().size())
+            throw new AssertionError("restored vessel mismatch");
+
+        ShipRegistry.remove(world, restored.getFirst());
+        restored.getFirst().discard();
+        for (var p : BlockPos.betweenClosed(origin.offset(-7, -2, -7), origin.offset(7, -1, 7)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        test.succeed();
+    }
+
+    @GameTest
+    public void armoryAndCostumes(GameTestHelper test) {
+        var world = test.getLevel();
+        var player = test.makeMockServerPlayerInLevel();
+        var pos = test.absolutePos(new BlockPos(2, 45, 2));
+        player.setPos(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
+
+        // Cannon is allowed on ships and fires a real Cannonball projectile
+        if (!Part.allowed(Fleet.cannon.defaultBlockState())) throw new AssertionError("cannon not allowed on hull");
+        var ammo = new net.minecraft.world.item.ItemStack(Fleet.cannonball, 2);
+        boolean fired = Cannon.fire(world, player, pos.getCenter(), new net.minecraft.world.phys.Vec3(0, 0.1, 1), ammo);
+        if (!fired || (!player.hasInfiniteMaterials() && ammo.getCount() != 1)) throw new AssertionError("cannon fire");
+        var balls = world.getEntitiesOfClass(Cannonball.class, new AABB(pos).inflate(6));
+        if (balls.isEmpty()) throw new AssertionError("no cannonball spawned");
+        balls.forEach(Cannonball::discard);
+
+        // Costume slot does NOT occupy armor slots
+        var armor = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE);
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, armor);
+        var coat = new net.minecraft.world.item.ItemStack(Fleet.captainCoat);
+        Costumes.equip(player, Costumes.CAPTAIN, coat);
+        if (Costumes.of(player) != Costumes.CAPTAIN) throw new AssertionError("costume not equipped");
+        if (!player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(net.minecraft.world.item.Items.IRON_CHESTPLATE))
+            throw new AssertionError("armor slot overwritten");
+        Costumes.unequip(player);
+        if (Costumes.of(player) != Costumes.NONE)
+            throw new AssertionError("costume unequip");
+
+        test.succeed();
+    }
+}

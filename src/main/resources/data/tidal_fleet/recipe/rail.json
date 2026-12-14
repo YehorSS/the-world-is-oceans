@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    "SGS",
+    "PPP"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "S": "minecraft:stick",
+    "G": "minecraft:gold_nugget"
+  },
+  "result": {
+    "id": "tidal_fleet:rail",
+    "count": 8
+  }
+}

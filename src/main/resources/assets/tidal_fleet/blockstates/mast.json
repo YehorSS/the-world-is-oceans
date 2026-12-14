@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=y": {
+      "model": "tidal_fleet:block/mast"
+    },
+    "axis=x": {
+      "model": "tidal_fleet:block/mast",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z": {
+      "model": "tidal_fleet:block/mast",
+      "x": 90
+    }
+  }
+}
