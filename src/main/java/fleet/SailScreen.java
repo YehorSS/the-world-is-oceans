@@ -55,6 +55,8 @@ final class SailScreen extends LetterScreen {
         }));
         addRenderableWidget(new InkButton(x-46,y+58,94,Component.translatable("fleet.settrim"),true,b->send(drop)));
         addRenderableWidget(new InkButton(x+53,y+58,87,Component.translatable("fleet.furl"),false,b->send(0)));
+        if(ship.sailDamage()>0)
+            addRenderableWidget(new InkButton(x-140,y+80,280,Component.translatable("fleet.repairSails",ship.sailDamage()),false,b->send(-1)));
     }
     private static String decimal(double v) { return String.format(Locale.ROOT,"%.1f",v); }
     static Component windLabel(Sailing.Wind wind) {
@@ -111,6 +113,6 @@ final class SailScreen extends LetterScreen {
         line(g,Component.translatable("fleet.angle",angle),x+50,y-17,INK);
         line(g,Component.translatable("fleet.load",decimal(ship.area(drop)),decimal(ship.mass())),x+50,y+7,NAVY);
         line(g,forecast(ship,ship.bearing(),drop,angle),x,y+37,ship.wind().headwind(ship.bearing())?WINE:NAVY);
-        line(g,Component.translatable("fleet.dial",ship.bearing()),x,y+86,INK);
+        if(ship.sailDamage()==0) line(g,Component.translatable("fleet.dial",ship.bearing()),x,y+86,INK);
     }
 }

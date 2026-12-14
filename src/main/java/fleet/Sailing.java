@@ -16,6 +16,7 @@ final class Sailing {
             return diff>180?diff-360:diff< -180?diff+360:diff;
         }
         boolean headwind(double heading) { return Math.abs(relative(heading))>=135; }
+        boolean hurricane() { return tenths>=145; }
         int bestYard(double heading) {
             return headwind(heading)?0:(int)Math.round(relative(heading)/30)*15;
         }
@@ -42,8 +43,18 @@ final class Sailing {
         double direction=180+.36*seconds+27*Math.sin(seconds/88)+5*Math.sin(seconds/14)
                 +weather*11*Math.sin(seconds/7);
         double speed=8+2.7*Math.sin(seconds/51)+1.4*Math.sin(seconds/12)+.65*Math.sin(seconds/2.5)
-                +weather*(4+1.6*Math.sin(seconds/4));
+                +weather*(5.5+2.2*Math.sin(seconds/4));
+        if(weather>=0.85) speed+=2.5+1.4*Math.sin(seconds/6);
         return new Wind(Math.floorMod((int)Math.round(direction),360),(int)Math.round(speed*10));
+    }
+
+    /** Large-scale divergence-free ocean gyre currents (blocks/tick). */
+    static net.minecraft.world.phys.Vec3 current(double x,double z) {
+        double s=1d/420d;
+        double sx=x*s, sz=z*s;
+        double vx=Math.cos(sz)*Math.sin(sx)*.048 + Math.cos(sz*1.9+1.1)*.018;
+        double vz=-Math.sin(sz)*Math.cos(sx)*.048 + Math.sin(sx*1.7-.7)*.018;
+        return new net.minecraft.world.phys.Vec3(vx,0,vz);
     }
 
     static double response(double mass,int crew) {

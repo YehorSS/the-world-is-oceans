@@ -482,4 +482,49 @@ public class FleetTests {
 
         test.succeed();
     }
+
+    @GameTest
+    public void oceansAndWeather(GameTestHelper test) {
+        var world = test.getLevel();
+        // 1. Ocean currents are non-zero in open sea
+        var cur = Sailing.current(210, 150);
+        if (cur.horizontalDistance() < 0.005) throw new AssertionError("ocean current too weak");
+
+        // 2. Hurricane wind during thunderstorm exceeds hurricane threshold and amplifies waves
+        var calm = Sailing.sample(100, 0.0);
+        var storm = Sailing.sample(100, 1.0);
+        if (!storm.hurricane() || new SeaState(100, storm, 1.0).energy <= new SeaState(100, calm, 0.0).energy)
+            throw new AssertionError("hurricane weather");
+
+        // 3. Sail damage reduces effective area & can be repaired
+        var player = test.makeMockServerPlayerInLevel();
+        var pos = test.absolutePos(new BlockPos(2, 120, 2));
+        Ship ship = new Ship(Fleet.ship, world);
+        ship.owner = player.getStringUUID();
+        ship.setHull(Shipyard.design(2));
+        ship.setPos(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+        world.addFreshEntity(ship);
+        player.startRiding(ship, true, true);
+        double intactArea = ship.area(4);
+        ship.sailDamage(50);
+        if (ship.area(4) >= intactArea) throw new AssertionError("sail damage area penalty");
+        ship.repairSails(player);
+        if (ship.sailDamage() != 0) throw new AssertionError("sail repair");
+        player.stopRiding();
+        ship.discard();
+
+        // 4. All 4 ocean landmarks generate with treasure chests
+        var rng = new java.util.SplittableRandom(77);
+        for (int kind = 0; kind < 4; kind++) {
+            var base = test.absolutePos(new BlockPos(2, 140 + kind * 22, 2));
+            if (!OceanFeatures.build(world, base, kind, rng)) throw new AssertionError("landmark " + kind);
+        }
+        // Clean up landmark blocks so sibling tests stay clean
+        for (int kind = 0; kind < 4; kind++) {
+            var base = test.absolutePos(new BlockPos(2, 140 + kind * 22, 2));
+            for (var p : BlockPos.betweenClosed(base.offset(-6, -9, -6), base.offset(6, 12, 6)))
+                world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        }
+        test.succeed();
+    }
 }

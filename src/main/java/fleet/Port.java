@@ -166,8 +166,11 @@ final class Port extends Block {
             Wallet.change(player,office.income);
             office.income=0;
         } else if (action==16) {
-            if (!pay(player,Items.EMERALD,1)) { Helm.fail(player,"payment"); return; }
-            Wallet.change(player,5);
+            if (pay(player,Fleet.ancientDoubloon,1)) { Wallet.change(player,25); player.sendSystemMessage(Component.translatable("fleet.soldTreasure",25)); }
+            else if (pay(player,Fleet.seaPearl,1)) { Wallet.change(player,15); player.sendSystemMessage(Component.translatable("fleet.soldTreasure",15)); }
+            else if (pay(player,Fleet.seaAmber,1)) { Wallet.change(player,12); player.sendSystemMessage(Component.translatable("fleet.soldTreasure",12)); }
+            else if (pay(player,Items.EMERALD,1)) { Wallet.change(player,5); }
+            else { Helm.fail(player,"payment"); return; }
         } else if (action==17) {
             if (!city.governor.isEmpty() || !Wallet.change(player,-50)) { Helm.fail(player,"payment"); return; }
             city.governor=id;

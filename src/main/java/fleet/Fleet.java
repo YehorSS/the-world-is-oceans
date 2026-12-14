@@ -19,7 +19,7 @@ public class Fleet implements ModInitializer {
     static Helm wheel;
     static Port port;
     static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon;
-    static Item cannonball, cutlass, rapier, captainCoat, pirateCoat, sailorCoat;
+    static Item cannonball, cutlass, rapier, captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber;
 
     private static <T extends Item> T item(String name, Function<Item.Properties, T> factory) {
         var key = ResourceKey.create(Registries.ITEM, id(name));
@@ -106,6 +106,9 @@ public class Fleet implements ModInitializer {
         captainCoat = item("captain_coat", props -> new Costumes.CostumeItem(Costumes.CAPTAIN, props));
         pirateCoat = item("pirate_coat", props -> new Costumes.CostumeItem(Costumes.PIRATE, props));
         sailorCoat = item("sailor_coat", props -> new Costumes.CostumeItem(Costumes.SAILOR, props));
+        seaPearl = item("sea_pearl", Item::new);
+        ancientDoubloon = item("ancient_doubloon", Item::new);
+        seaAmber = item("sea_amber", Item::new);
         Maintenance.setup();
         Trim.setup();
         mast = block("mast", Mast::new);
@@ -119,6 +122,7 @@ public class Fleet implements ModInitializer {
         Port.setup();
         Economy.setup();
         HarborFeature.setup();
+        OceanFeatures.setup();
         PayloadTypeRegistry.clientboundPlay().register(Launch.TYPE, Launch.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Launch.TYPE, Launch.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Launch.TYPE, (request, ctx) -> {
@@ -152,6 +156,9 @@ public class Fleet implements ModInitializer {
                     output.accept(captainCoat);
                     output.accept(pirateCoat);
                     output.accept(sailorCoat);
+                    output.accept(seaPearl);
+                    output.accept(ancientDoubloon);
+                    output.accept(seaAmber);
                     output.accept(port);
                 })
                 .build());

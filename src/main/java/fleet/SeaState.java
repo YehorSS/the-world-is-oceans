@@ -18,7 +18,7 @@ final class SeaState {
     final double energy;
     SeaState(double tick,Sailing.Wind wind,double weather) {
         this.weather=weather;
-        energy=.095+.012*wind.speed()+.49*weather;
+        energy=(.095+.012*wind.speed()+.49*weather)*(wind.hurricane()?1.35:1.0);
         double direction=wind.to()/45d;
         int sector=(int)direction;
         double blend=direction-sector;

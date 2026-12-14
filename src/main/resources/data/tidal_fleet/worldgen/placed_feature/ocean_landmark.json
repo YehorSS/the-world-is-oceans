@@ -1,0 +1,12 @@
+{
+  "feature": "tidal_fleet:ocean_landmark",
+  "placement": [
+    {
+      "type": "minecraft:heightmap",
+      "heightmap": "WORLD_SURFACE_WG"
+    },
+    {
+      "type": "minecraft:biome"
+    }
+  ]
+}

@@ -68,9 +68,12 @@ public final class Ship extends Entity {
     private static final EntityDataAccessor<Integer> WIND=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> MASS=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> EXPOSED=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> SAIL_DAMAGE=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     Sailing.Wind wind() { return Sailing.Wind.unpack(entityData.get(WIND)); }
     double mass() { return entityData.get(MASS); }
-    double area(int quarters) { return entityData.get(EXPOSED)*quarters/4d; }
+    int sailDamage() { return entityData.get(SAIL_DAMAGE); }
+    void sailDamage(int pct) { entityData.set(SAIL_DAMAGE, Math.clamp(pct, 0, 100)); }
+    double area(int quarters) { return entityData.get(EXPOSED)*quarters/4d*(1.0 - sailDamage()*0.007); }
     boolean hasSails() { return hydro!=null && hydro.canvas>0; }
     boolean canTrim(Player p) {
         return (level().isClientSide() || ownedBy(p)) && hasSails() && !p.isSleeping() && !p.isSpectator() &&
@@ -169,6 +172,7 @@ public final class Ship extends Entity {
         builder.define(WIND,Sailing.sample(0,0).packed());
         builder.define(MASS,0f);
         builder.define(EXPOSED,0f);
+        builder.define(SAIL_DAMAGE,0);
         builder.define(HULL,new CompoundTag());
         builder.define(WATER,new CompoundTag());
         builder.define(LINES,new CompoundTag());
@@ -249,6 +253,7 @@ public final class Ship extends Entity {
         out.putDouble("RollRate",rollRate); out.putDouble("PitchRate",pitchRate);
         out.putInt("Drop",drop());
         out.putInt("Angle",angle());
+        out.putInt("SailDamage",sailDamage());
         out.putInt("Sailors",sailors);
         out.store("CrewNames",com.mojang.serialization.Codec.STRING.listOf(),List.copyOf(crewNames));
         out.putInt("Course",target());
@@ -276,6 +281,7 @@ public final class Ship extends Entity {
         int drop=in.getIntOr("Drop",4);
         if(in.read("HoldCourse",com.mojang.serialization.Codec.BOOL).isEmpty()) drop=Math.round(drop*Math.clamp(legacy,0,100)/100f);
         trim(drop,in.getIntOr("Angle",0));
+        sailDamage(in.getIntOr("SailDamage",0));
         sailors=in.getIntOr("Sailors",0);
         crewNames.clear();
         in.read("CrewNames",com.mojang.serialization.Codec.STRING.listOf()).ifPresent(crewNames::addAll);
@@ -487,7 +493,15 @@ public final class Ship extends Entity {
         double vy=Math.clamp(v.y*.82+.046*(lift/mass-1),-.35,.20);
         double yawRadians=Math.toRadians(getYRot());
         double sx=Math.sin(yawRadians),czYaw=Math.cos(yawRadians);
-        double currentX=.085*flowX/Math.max(1,lift),currentZ=.085*flowZ/Math.max(1,lift);
+        var oceanCurrent=wet>.2 && level().getBiome(blockPosition()).is(net.minecraft.tags.BiomeTags.IS_OCEAN)
+            ? Sailing.current(getX(),getZ()) : Vec3.ZERO;
+        double currentX=.085*flowX/Math.max(1,lift)+oceanCurrent.x,currentZ=.085*flowZ/Math.max(1,lift)+oceanCurrent.z;
+        if(hasSails() && drop()>=3 && wind().hurricane() && tickCount%20==0 && sailDamage()<100) {
+            int wear=drop()==4?3:1;
+            sailDamage(sailDamage()+wear);
+            if(tickCount%60==0 && getFirstPassenger() instanceof ServerPlayer cap)
+                cap.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.sailTorn",sailDamage()));
+        }
         double vx=v.x-currentX,vz=v.z-currentZ;
         double along=-sx*vx+czYaw*vz;
         double across=czYaw*vx+sx*vz;
@@ -574,6 +588,10 @@ public final class Ship extends Entity {
                     String.format(Locale.ROOT,"%.1f",wind.speed()),drop()*25));
                 if(drop()>0 && wind.headwind(bearing())) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.tackNow").withColor(0xFFBA60));
+                if(wind.hurricane()) panel.append(net.minecraft.network.chat.Component
+                    .translatable("fleet.hurricaneAlert").withColor(0xFF6B53));
+                if(sailDamage()>0) panel.append(net.minecraft.network.chat.Component
+                    .translatable("fleet.sailWearHud",sailDamage()).withColor(0xFFE082));
             }
             if(flood()>0 || hole().isPresent()) panel.append(net.minecraft.network.chat.Component.translatable(
                 hole().isPresent()?"fleet.alert":"fleet.wet",flood()).withColor(0xFF9353));
@@ -653,6 +671,25 @@ public final class Ship extends Entity {
         player.teleportTo(base.getX()+0.5, base.getY()+1, base.getZ()+0.5);
         discard();
         return InteractionResult.SUCCESS;
+    }
+
+    void repairSails(ServerPlayer player) {
+        if(!canTrim(player) || sailDamage()<=0) return;
+        var inv=player.getInventory();
+        boolean paid=player.hasInfiniteMaterials() || Port.pay(player,net.minecraft.world.item.Items.STRING,2);
+        if(!paid) {
+            for(int i=0;i<inv.getContainerSize();i++) {
+                if(inv.getItem(i).is(ItemTags.WOOL)) {
+                    inv.removeItem(i,1);
+                    inv.setChanged();
+                    paid=true;
+                    break;
+                }
+            }
+        }
+        if(!paid) { Helm.fail(player,"needCloth"); return; }
+        sailDamage(0);
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.sailRepaired"));
     }
 
     void service(ServerPlayer player,int action) {

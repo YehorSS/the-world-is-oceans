@@ -219,7 +219,7 @@
   "fleet.warehouse": "Склад %s/3 · %s кр.",
   "fleet.warehouseUp": "Склад расширен до ур. %s (вместимость %s).",
   "fleet.barterShort": "Бартер: 16 дуба → 4 паруса",
-  "fleet.convertShort": "1 изумруд → 5 крон",
+  "fleet.convertShort": "Сдать изумруд/сокровище",
   "fleet.spec": "Экспорт: %s  ·  Импорт: %s",
   "fleet.insure": "Страховка · %s кр.",
   "fleet.insuredBadge": "Судно застраховано",
@@ -288,5 +288,15 @@
   "fleet.costumeSlotEmpty": "Костюм: пусто (ПКМ по наряду)",
   "fleet.unequipCostume": "Снять костюм",
   "fleet.costumeEquipped": "Костюм надет в отдельный слот: %s (броня не занята).",
-  "fleet.costumeRemoved": "Костюм снят и возвращён в инвентарь."
+  "fleet.costumeRemoved": "Костюм снят и возвращён в инвентарь.",
+  "item.tidal_fleet.sea_pearl": "Морская жемчужина",
+  "item.tidal_fleet.ancient_doubloon": "Древний дублон",
+  "item.tidal_fleet.sea_amber": "Морской янтарь",
+  "fleet.soldTreasure": "Сокровище обменено на %s крон!",
+  "fleet.hurricaneAlert": " · УРАГАН!",
+  "fleet.sailWearHud": " · Паруса -%s%% [R]",
+  "fleet.sailTorn": "Ураган рвёт паруса (износ %s%%)! Уберите их до 50%% клавишей R.",
+  "fleet.repairSails": "Починить паруса (%s%%) · шерсть/2 нити",
+  "fleet.needCloth": "Для ремонта парусов нужна 1 шерсть или 2 нити.",
+  "fleet.sailRepaired": "Паруса полностью залатаны!"
 }

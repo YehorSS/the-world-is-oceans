@@ -219,7 +219,7 @@
   "fleet.warehouse": "Warehouse %s/3 · %s cr.",
   "fleet.warehouseUp": "Warehouse upgraded to lv.%s (capacity %s).",
   "fleet.barterShort": "Barter: 16 logs → 4 sails",
-  "fleet.convertShort": "1 emerald → 5 crowns",
+  "fleet.convertShort": "Sell emerald/treasure",
   "fleet.spec": "Export: %s  ·  Import: %s",
   "fleet.insure": "Insure · %s cr.",
   "fleet.insuredBadge": "Vessel insured",
@@ -288,5 +288,15 @@
   "fleet.costumeSlotEmpty": "Costume: empty (RMB an outfit)",
   "fleet.unequipCostume": "Unequip costume",
   "fleet.costumeEquipped": "Equipped in dedicated costume slot: %s (armor untouched).",
-  "fleet.costumeRemoved": "Costume removed and returned to inventory."
+  "fleet.costumeRemoved": "Costume removed and returned to inventory.",
+  "item.tidal_fleet.sea_pearl": "Sea pearl",
+  "item.tidal_fleet.ancient_doubloon": "Ancient doubloon",
+  "item.tidal_fleet.sea_amber": "Sea amber",
+  "fleet.soldTreasure": "Treasure exchanged for %s crowns!",
+  "fleet.hurricaneAlert": " · HURRICANE!",
+  "fleet.sailWearHud": " · Sails -%s%% [R]",
+  "fleet.sailTorn": "Hurricane is tearing the sails (%s%% wear)! Reef to 50%% with R.",
+  "fleet.repairSails": "Repair sails (%s%%) · wool/2 string",
+  "fleet.needCloth": "You need 1 wool or 2 string to repair sails.",
+  "fleet.sailRepaired": "Sails fully repaired!"
 }

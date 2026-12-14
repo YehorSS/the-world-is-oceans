@@ -14,8 +14,9 @@ record Trim(int id,int drop,int angle) implements CustomPacketPayload {
         PayloadTypeRegistry.serverboundPlay().register(TYPE,CODEC);
         ServerPlayNetworking.registerGlobalReceiver(TYPE,(request,ctx)->{
             var player=ctx.player();
-            if(!(player.level().getEntity(request.id) instanceof Ship ship) || !ship.canTrim(player)
-                    || request.drop<0 || request.drop>4 || request.angle< -75 || request.angle>75 || request.angle%15!=0) return;
+            if(!(player.level().getEntity(request.id) instanceof Ship ship) || !ship.canTrim(player)) return;
+            if(request.drop==-1) { ship.repairSails(player); return; }
+            if(request.drop<0 || request.drop>4 || request.angle< -75 || request.angle>75 || request.angle%15!=0) return;
             if(request.drop>0 && ship.mooring.active()) { Helm.fail(player,"tied");return; }
             ship.trim(request.drop,request.angle);
             player.sendOverlayMessage(ship.courseLabel());
