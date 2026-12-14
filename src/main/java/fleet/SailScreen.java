@@ -97,8 +97,8 @@ final class SailScreen extends LetterScreen {
         g.pose().popMatrix();
         g.pose().pushMatrix().translate(x,y).rotate((float)Math.toRadians(angle));
         g.fill(-29,-2,30,2,WINE);
-        g.fill(-25,2,26,3,GOLD);
-        g.fill(-25,3,26,3+drop*2,0xffFFFADE);
+        g.fill(-25,-3,26,-2,GOLD);
+        g.fill(-25,-3-drop*2,26,-3,0xffFFFADE);
         g.fill(-3,-3,4,4,INK);
         g.fill(-1,-1,2,2,0xffFFD570);
         g.pose().popMatrix();
