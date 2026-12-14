@@ -18,7 +18,7 @@ public class Fleet implements ModInitializer {
     static EntityType<Cannonball> cannonballEntity;
     static Helm wheel;
     static Port port;
-    static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon;
+    static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, rudder;
     static Item cannonball, cutlass, rapier, captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber, royalCharter;
 
     private static <T extends Item> T item(String name, Function<Item.Properties, T> factory) {
@@ -70,6 +70,7 @@ public class Fleet implements ModInitializer {
         harborSign=block("harbor_sign",props -> new Furniture(props.noCollision()));
         bollard=block("bollard",Furniture::new);
         anchor=block("anchor",Furniture::new);
+        rudder=block("rudder",Furniture::new);
         cannon=block("cannon",props -> new Cannon(props.strength(3.0f).sound(SoundType.METAL)));
         cannonball = item("cannonball", props -> new Item(props.stacksTo(16)));
         cutlass = item("cutlass", props -> new Item(props.durability(420).attributes(
@@ -151,6 +152,7 @@ public class Fleet implements ModInitializer {
                     output.accept(harborSign);
                     output.accept(bollard);
                     output.accept(anchor);
+                    output.accept(rudder);
                     output.accept(cannon);
                     output.accept(cannonball);
                     output.accept(cutlass);

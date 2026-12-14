@@ -326,5 +326,6 @@
   "fleet.bldgBtn.bank": "Bank · 30",
   "fleet.bldgBtn.warehouse_bldg": "Warehouse · 30",
   "fleet.bldgBtn.manor": "Manor · 30",
-  "fleet.bldgBtn.temple": "Temple · 30"
+  "fleet.bldgBtn.temple": "Temple · 30",
+  "block.tidal_fleet.rudder": "Underwater rudder"
 }

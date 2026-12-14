@@ -326,5 +326,6 @@
   "fleet.bldgBtn.bank": "Банк · 30",
   "fleet.bldgBtn.warehouse_bldg": "Склад · 30",
   "fleet.bldgBtn.manor": "Особняк · 30",
-  "fleet.bldgBtn.temple": "Храм · 30"
+  "fleet.bldgBtn.temple": "Храм · 30",
+  "block.tidal_fleet.rudder": "Подводный руль"
 }

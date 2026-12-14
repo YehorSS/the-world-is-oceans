@@ -501,14 +501,23 @@ public final class Ship extends Entity {
             else if(input.forward()) trim(4,angle());
         }
         double wet = Math.min(1, lift/mass*2);
-        double acceleration=wet*1.1/(1+Math.sqrt(inertia/220));
-        if(rudder!=0) turnRate=.8*turnRate+rudder*acceleration;
+        int submergedRudders = 0;
+        for (Part part : parts) {
+            if (part.state().is(Fleet.rudder) && sea.depth(level(), body.point(part.pos()), false) > 0.1)
+                submergedRudders++;
+        }
+        double effectiveMass = mass + bilge.water * 1.5;
+        double rudderPower = submergedRudders > 0 ? (1.0 + Math.min(1.6, submergedRudders * 0.55)) : 1.0;
+        double acceleration = wet * rudderPower * 1.08 / (1.0 + Math.sqrt((inertia + effectiveMass * 4.0) / 160.0) + effectiveMass / 220.0);
+        double turnCarry = Math.clamp(0.76 + Math.min(0.16, effectiveMass / 480.0), 0.76, 0.92);
+        double releaseDrag = Math.clamp(0.62 + Math.min(0.24, effectiveMass / 520.0), 0.62, 0.86);
+        if(rudder!=0) turnRate = turnCarry * turnRate + rudder * acceleration;
         else if(holding()) {
             double error=net.minecraft.util.Mth.wrapDegrees(target()-180-getYRot());
             double desired=Math.clamp(error*.21,-5*acceleration,5*acceleration);
             turnRate+=Math.clamp(desired-turnRate,-acceleration,acceleration);
             if(Math.abs(error)<.04) turnRate=error;
-        } else turnRate*=.65;
+        } else turnRate *= releaseDrag;
         float yaw = getYRot() + (float)turnRate;
         if(Math.abs(turnRate)>.0001 && mooring.permits(position(),yaw) && clear(position(), yaw)) setYRot(yaw);
         else turnRate=0;

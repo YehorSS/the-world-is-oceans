@@ -459,8 +459,9 @@ public class FleetTests {
         var pos = test.absolutePos(new BlockPos(2, 45, 2));
         player.setPos(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
 
-        // Cannon is allowed on ships and fires a real Cannonball projectile
-        if (!Part.allowed(Fleet.cannon.defaultBlockState())) throw new AssertionError("cannon not allowed on hull");
+        // Cannon & underwater rudder are allowed on ships
+        if (!Part.allowed(Fleet.cannon.defaultBlockState()) || !Part.allowed(Fleet.rudder.defaultBlockState()))
+            throw new AssertionError("cannon/rudder not allowed on hull");
         var ammo = new net.minecraft.world.item.ItemStack(Fleet.cannonball, 2);
         boolean fired = Cannon.fire(world, player, pos.getCenter(), new net.minecraft.world.phys.Vec3(0, 0.1, 1), ammo);
         if (!fired || (!player.hasInfiniteMaterials() && ammo.getCount() != 1)) throw new AssertionError("cannon fire");
