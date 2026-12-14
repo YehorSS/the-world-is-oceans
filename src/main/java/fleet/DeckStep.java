@@ -48,7 +48,7 @@ public record DeckStep(int id,Vec3 world,Vec3 local) implements CustomPacketPayl
         if(!rejoin && !(point.distanceToSqr(player.position())<6.25)) return move;
         var area=player.getBoundingBox().move(point.subtract(player.position())).inflate(0,.36,0);
         double y=ship.layout.query(area,ship.position(),ship.getYRot(),ship.roll(),ship.pitch(),null,point.y);
-        if(!move.isOnGround() && ship.aboveDeck(player)) y=point.y;
+        if(Double.isNaN(y) && (ship.aboveDeck(player) || !move.isOnGround())) y=point.y;
         if(Double.isNaN(y)) return move;
         if(!rejoin) landings.remove(player);
         var dest=new Vec3(point.x,y,point.z);

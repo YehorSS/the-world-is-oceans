@@ -79,11 +79,14 @@ record Part(BlockPos pos, BlockState state) {
     }
 
     boolean seals() {
+        if (state.is(BlockTags.WOODEN_STAIRS) || state.is(BlockTags.WOODEN_SLABS)
+            || state.is(BlockTags.WOODEN_TRAPDOORS) || state.is(BlockTags.WOODEN_DOORS)) return true;
         return volume()==1 && !(state.getBlock() instanceof Furniture) && !Cargo.holds(state);
     }
 
     static boolean allowed(BlockState s) {
-        if(!s.getFluidState().isEmpty()) return false;
+        if(!s.getFluidState().isEmpty() && !s.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED))
+            return false;
         if(s.hasBlockEntity()) return Cargo.holds(s) || s.is(BlockTags.BEDS);
         return
             (s.is(net.minecraft.world.level.block.Blocks.IRON_BLOCK) || s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)

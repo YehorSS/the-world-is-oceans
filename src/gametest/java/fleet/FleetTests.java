@@ -632,8 +632,15 @@ public class FleetTests {
                 }
             }
         }
-        // Helm at origin, diagonal acacia staircase with NO support under steps, lanterns, mast + yard + sail, rudder
+        // Helm at origin, diagonal acacia staircase with NO support under steps, waterlogged hull stair, trapdoor hatch, lanterns, mast + yard + sail, rudder
         world.setBlock(lo, Fleet.wheel.defaultBlockState(), 2); placed.add(lo);
+        var wlStair = lo.offset(0, -2, 3);
+        world.setBlock(wlStair, Blocks.ACACIA_STAIRS.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true), 2);
+        placed.add(wlStair);
+        var hatchPos = lo.offset(2, -1, 0);
+        world.setBlock(hatchPos, Blocks.OAK_TRAPDOOR.defaultBlockState(), 2);
+        placed.add(hatchPos);
         for (int step = 0; step < 4; step++) {
             var sp = lo.offset(4 + step, step, 2);
             world.setBlock(sp, Blocks.ACACIA_STAIRS.defaultBlockState(), 2);
@@ -660,14 +667,20 @@ public class FleetTests {
         var launched = Helm.launch(world, player, lo);
         if (launched != net.minecraft.world.InteractionResult.SUCCESS)
             throw new AssertionError("large ship launch failed: " + launched);
-        // Verify ZERO leftover blocks in the world (including diagonal acacia stairs & lantern!)
+        // Verify ZERO leftover ship blocks in the world (waterlogged stair becomes WATER, dry blocks become AIR)
         for (var p : placed) {
-            if (!world.getBlockState(p).isAir())
-                throw new AssertionError("leftover block after large ship launch: " + world.getBlockState(p) + " at " + p);
+            var rem = world.getBlockState(p);
+            if (!rem.isAir() && !rem.is(Blocks.WATER))
+                throw new AssertionError("leftover block after large ship launch: " + rem + " at " + p);
         }
         var largeShip = (Ship) player.getVehicle();
         if (largeShip == null || largeShip.parts.size() != placed.size())
             throw new AssertionError("large ship part count mismatch: " + (largeShip == null ? 0 : largeShip.parts.size()) + " vs " + placed.size());
+        if (largeShip.hydro.rooms.isEmpty())
+            throw new AssertionError("air pocket not sealed with stair/trapdoor hull!");
+        double largeBelow = largeShip.hydro.cells.stream().filter(c -> c.pos().getY() < 0).mapToDouble(c -> c.volume()).sum();
+        if (largeBelow <= largeShip.hydro.mass * 1.1)
+            throw new AssertionError("large ship deck submerged despite air pocket! below=" + largeBelow + " mass=" + largeShip.hydro.mass);
         // Verify every part's world position matches its original block center (zero coordinate divergence)
         for (var part : largeShip.parts) {
             var wp = BlockPos.containing(largeShip.point(part.pos()));

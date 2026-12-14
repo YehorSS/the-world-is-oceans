@@ -58,7 +58,11 @@ final class Helm extends Furniture {
             if(hull.size()>=HullData.LIMIT || !HullData.fits(offset)) return fail(player,"size");
             if (!editable(level, player, p)) return fail(player, "space");
             if (level.getFluidState(p.below()).is(FluidTags.WATER)) supports++;
-            hull.add(new Part(offset, state).rotate(-turns));
+            var captured = state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
+                && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
+                ? state.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false)
+                : state;
+            hull.add(new Part(offset, captured).rotate(-turns));
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dz = -1; dz <= 1; dz++) {
@@ -82,14 +86,18 @@ final class Helm extends Furniture {
         var removed=new ArrayList<Part>();
         for(var part:hull) {
             Part original=part.rotate(turns);
-            if(!level.setBlock(origin.offset(original.pos()),Blocks.AIR.defaultBlockState(),flags)) {
+            BlockPos wp = origin.offset(original.pos());
+            var prev = level.getBlockState(wp);
+            var replacement = prev.getFluidState().is(FluidTags.WATER)
+                ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState();
+            if(!level.setBlock(wp,replacement,flags)) {
                 for(var restore:removed) level.setBlock(origin.offset(restore.pos()),restore.state(),flags);
                 ship.cargo.restore(level,origin,turns);
                 player.stopRiding();
                 ship.discard();
                 return fail(player,"space");
             }
-            removed.add(original);
+            removed.add(new Part(original.pos(), prev));
         }
         for (Part part : hull) level.updateNeighborsAt(origin.offset(part.rotate(turns).pos()), part.state().getBlock());
         player.sendSystemMessage(Component.translatable("fleet.sail", hull.size()));
