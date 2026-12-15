@@ -912,6 +912,14 @@ public class FleetTests {
         var triCells = Sail.fillGaffFrame(new BlockPos(0, 3, 1), Fleet.bermudaSail.defaultBlockState(), gaffMap::get);
         if (triCells.size() != 14) // 15 total minus the 1 starting block
             throw new AssertionError("5x5 raised L-shaped gaff_mast should fill 15-block triangle (14 extra), got " + triCells.size());
+        // Verify fore-and-aft auto-sheeting curve: wide out downwind (~86 deg), tight close-hauled (~19 deg), flips side on tack
+        var boomWind = new Sailing.Wind(0, 100);
+        float boomDown = Math.abs(boomWind.bestForeAftBoom(0));
+        float boomBeam = boomWind.bestForeAftBoom(270);
+        float boomClose = Math.abs(boomWind.bestForeAftBoom(140));
+        float boomOtherTack = boomWind.bestForeAftBoom(90);
+        if (boomDown < 80f || Math.abs(boomBeam) < 35f || Math.abs(boomBeam) > 55f || boomClose > 25f || boomBeam * boomOtherTack >= 0)
+            throw new AssertionError("fore-and-aft auto-sheeting invalid: down=" + boomDown + " beam=" + boomBeam + " close=" + boomClose);
 
         // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
         Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);

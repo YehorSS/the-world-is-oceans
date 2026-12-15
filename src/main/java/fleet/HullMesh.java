@@ -260,7 +260,7 @@ final class HullMesh {
         return built;
     }
 
-    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float drop, float billow, float rudderAngle, int light, boolean far) {
+    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float boomAngle, float drop, float billow, float rudderAngle, int light, boolean far) {
         long t0 = PerfDebug.start();
         Batch hull = far ? farSolid : solid;
         int quads = (hull.count + translucent.count) / 4;
@@ -284,8 +284,9 @@ final class HullMesh {
         for (var group : sails) {
             poses.pushPose();
             poses.translate(group.pivot.x, group.pivot.y, group.pivot.z);
-            // Fore-and-aft booms swing much wider (up to +-88 deg) than square yardarms (+-55 deg)
-            float swing = group.foreAft ? Math.clamp(-angle * 1.45f, -88f, 88f) : Math.clamp(-angle * 0.85f, -55f, 55f);
+            // Fore-and-aft booms auto-sheet to the leeward wind side (+-12 deg close-hauled to +-88 deg downwind);
+            // square yardarms brace to the manual/auto yard trim (+-55 deg).
+            float swing = group.foreAft ? -boomAngle : Math.clamp(-angle * 0.85f, -55f, 55f);
             poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(swing));
             group.yards.draw(poses, output, sailType, light);
             quads += group.yards.count / 4;

@@ -279,7 +279,7 @@ public class FleetClient implements ClientModInitializer {
 
     static class State extends EntityRenderState {
         int shipId;
-        float yaw, angle, drop, pennant, roll, pitch, rudderAngle, billow, delta;
+        float yaw, angle, boomAngle, drop, pennant, roll, pitch, rudderAngle, billow, delta;
         boolean far;
         Ship shipRef;
         HullMesh mesh;
@@ -313,6 +313,7 @@ public class FleetClient implements ClientModInitializer {
             double flutter=Math.sin((ship.tickCount+delta)*(.14+.02*wind.speed()))*2.5;
             state.pennant=(float)(-90-wind.relative(state.yaw+180)+flutter);
             state.angle=net.minecraft.util.Mth.lerp(delta,ship.prevVisualAngle,ship.visualAngle);
+            state.boomAngle=net.minecraft.util.Mth.lerp(delta,ship.prevVisualBoom,ship.visualBoom);
             state.drop=net.minecraft.util.Mth.lerp(delta,ship.prevVisualDrop,ship.visualDrop);
             state.rudderAngle=net.minecraft.util.Mth.lerp(delta,ship.prevVisualRudder,ship.visualRudder);
             state.billow=net.minecraft.util.Mth.lerp(delta,ship.prevVisualBillow,ship.visualBillow);
@@ -390,7 +391,7 @@ public class FleetClient implements ClientModInitializer {
             poses.mulPose(Axis.ZP.rotation(state.roll));
             poses.mulPose(Axis.XP.rotation(state.pitch));
             if (state.mesh != null) {
-                state.mesh.submit(poses, output, state.angle, state.drop, state.billow, state.rudderAngle, state.lightCoords, state.far);
+                state.mesh.submit(poses, output, state.angle, state.boomAngle, state.drop, state.billow, state.rudderAngle, state.lightCoords, state.far);
             }
             for (var block : state.spires) {
                 var p = block.randomSeedPos;

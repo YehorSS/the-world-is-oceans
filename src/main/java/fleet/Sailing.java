@@ -26,6 +26,17 @@ final class Sailing {
         int bestYard(double heading) {
             return headwind(heading)?0:(int)Math.round(relative(heading)/30)*15;
         }
+        /**
+         * Optimal leeward boom angle for fore-and-aft sails (opposite of square sails!):
+         * Wide out (+-86 deg) when running downwind, ~43 deg on beam reach, sheeted tight (+-12..19 deg) close-hauled.
+         */
+        float bestForeAftBoom(double heading) {
+            double rel = relative(heading);
+            double abs = Math.abs(rel);
+            if (abs >= 160) return 0f;
+            double sign = rel >= 0 ? 1.0 : -1.0;
+            return (float) (sign * Math.clamp(86.0 - abs * 0.48, 8.0, 86.0));
+        }
         int tack(int sign) { return Math.floorMod(to+sign*120,360); }
 
         // Square sails (across the hull): best downwind & broad reach, dead above 135 deg off wind.

@@ -57,7 +57,7 @@ public final class Ship extends Entity {
     private static final EntityDataAccessor<Integer> DROP=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ANGLE=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     final Map<BlockPos,Vec3> pivots=new HashMap<>();
-    float visualAngle, prevVisualAngle, visualDrop=.08f, prevVisualDrop=.08f, visualRudder, prevVisualRudder, visualBillow, prevVisualBillow;
+    float visualAngle, prevVisualAngle, visualBoom, prevVisualBoom, visualDrop=.08f, prevVisualDrop=.08f, visualRudder, prevVisualRudder, visualBillow, prevVisualBillow;
     boolean hasWinch(){ return parts.stream().anyMatch(p->p.state().is(Fleet.winch)); }
     int drop(){ return entityData.get(DROP); }
     int angle(){ return entityData.get(ANGLE); }
@@ -897,10 +897,15 @@ public final class Ship extends Entity {
         }
         if (level().isClientSide()) {
             prevVisualAngle = visualAngle;
+            prevVisualBoom = visualBoom;
             prevVisualDrop = visualDrop;
             prevVisualRudder = visualRudder;
             prevVisualBillow = visualBillow;
             visualAngle+=(angle()-visualAngle)*0.2f;
+            float targetBoom = editing() || drop() == 0
+                ? 0f
+                : Math.clamp(wind().bestForeAftBoom(bearing()) + angle() * 0.35f, -88f, 88f);
+            visualBoom += (targetBoom - visualBoom) * 0.16f;
             visualDrop+=(Math.max(0.08f,drop()/4f)-visualDrop)*0.2f;
             interpolation.interpolate();
             float helmVal = helmAngle();
