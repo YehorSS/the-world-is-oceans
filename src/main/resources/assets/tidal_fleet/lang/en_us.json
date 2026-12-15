@@ -528,5 +528,7 @@
   "fleet.guideP6L1": "Physical deck crew, megadocks, and LAN / Radmin VPN co-op.",
   "fleet.guideP6L2": "• Hire up to 6 specialists at any port (Sailor, Carpenter, Cook, Navigator, Gunner, Captain). RMB any sailor on deck to manage duties.",
   "fleet.guideP6L3": "• Explore 4 architectural shipyard styles across 3 scales: Standard (1x), Grand (2x), and Imperial Megadocks (5x).",
-  "fleet.guideP6L4": "• Co-op commands: /ship invite <player> [crew|coowner], /ship public true, /ship pay <player> <amount>, or use Fleet Registry buttons."
+  "fleet.guideP6L4": "• Co-op commands: /ship invite <player> [crew|coowner], /ship public true, /ship pay <player> <amount>, /crowns [player] <amount>.",
+  "fleet.crownsGranted": "Updated %s's balance: %s cr.",
+  "fleet.crownsBalance": "Your crown balance: %s cr."
 }

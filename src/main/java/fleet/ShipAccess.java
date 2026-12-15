@@ -13,7 +13,7 @@ final class ShipAccess {
     static final int NONE = 0, CREW = 1, CO_OWNER = 2, OWNER = 3;
 
     static void setup() {
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) ->
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) -> {
             dispatcher.register(Commands.literal("ship")
                 .then(Commands.literal("invite")
                     .then(Commands.argument("player", EntityArgument.player())
@@ -41,7 +41,23 @@ final class ShipAccess {
                         .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100000))
                             .executes(ctx -> pay(ctx.getSource().getPlayerOrException(),
                                 EntityArgument.getPlayer(ctx, "player"),
-                                IntegerArgumentType.getInteger(ctx, "amount"))))))));
+                                IntegerArgumentType.getInteger(ctx, "amount")))))));
+
+            dispatcher.register(Commands.literal("crowns")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.argument("amount", IntegerArgumentType.integer(-1000000, 1000000))
+                    .executes(ctx -> grantCrowns(ctx.getSource(), ctx.getSource().getPlayerOrException(),
+                        IntegerArgumentType.getInteger(ctx, "amount"), false)))
+                .then(Commands.argument("player", EntityArgument.player())
+                    .then(Commands.argument("amount", IntegerArgumentType.integer(-1000000, 1000000))
+                        .executes(ctx -> grantCrowns(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"),
+                            IntegerArgumentType.getInteger(ctx, "amount"), false))))
+                .then(Commands.literal("set")
+                    .then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("amount", IntegerArgumentType.integer(0, 1000000))
+                            .executes(ctx -> grantCrowns(ctx.getSource(), EntityArgument.getPlayer(ctx, "player"),
+                                IntegerArgumentType.getInteger(ctx, "amount"), true))))));
+        });
     }
 
     static Ship nearestOwned(ServerPlayer player) {
@@ -117,6 +133,17 @@ final class ShipAccess {
         Wallet.change(target, amount);
         sender.sendSystemMessage(Component.translatable("fleet.paidFriend", amount, target.getDisplayName()));
         target.sendSystemMessage(Component.translatable("fleet.receivedFriend", amount, sender.getDisplayName()));
+        return 1;
+    }
+
+    static int grantCrowns(net.minecraft.commands.CommandSourceStack source, ServerPlayer target, int amount, boolean setExact) {
+        long delta = setExact ? (amount - Wallet.balance(target)) : amount;
+        if (delta != 0) Wallet.change(target, delta);
+        long total = Wallet.balance(target);
+        source.sendSuccess(() -> Component.translatable("fleet.crownsGranted", target.getDisplayName(), total), true);
+        if (source.getEntity() != target) {
+            target.sendSystemMessage(Component.translatable("fleet.crownsBalance", total));
+        }
         return 1;
     }
 }
