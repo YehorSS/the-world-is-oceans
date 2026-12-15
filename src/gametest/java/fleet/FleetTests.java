@@ -883,6 +883,13 @@ public class FleetTests {
             throw new AssertionError("local hull block destruction failed");
         if (ship.breakPart(BlockPos.ZERO)) throw new AssertionError("helm must never be broken by combat");
 
+        // Verify multi-directional sail aerodynamics: fore-and-aft sails point closer to headwind (145 deg) than square sails
+        var testWind = new Sailing.Wind(0, 100);
+        if (testWind.drive(145, 0) != 0 || testWind.foreAftDrive(145, 0) <= 0.1)
+            throw new AssertionError("fore-and-aft sail should sail close-hauled where square sail stalls");
+        if (testWind.speedPerTick(145, 0, 0, 16, 40) <= 0)
+            throw new AssertionError("combined rig with fore-and-aft sail failed to generate close-hauled speed");
+
         // Cleanup
         shots.forEach(Cannonball::discard);
         ship.discard();

@@ -29,6 +29,11 @@ public final class DeckClient {
                 }
             }
             Ship.clientCarries.clear();
+            if (mc.level != null && mc.player != null) {
+                for (Ship s : Ship.intersecting(mc.level, mc.player.getBoundingBox().inflate(56))) {
+                    if (!s.parts.isEmpty()) SeaVisuals.tickParticles(s, mc.level);
+                }
+            }
             var b = FleetClient.beacon;
             if (b != null && mc.level != null && mc.player != null && mc.player.tickCount % 4 == 0) {
                 for (int dy = 2; dy <= 18; dy += 4) {

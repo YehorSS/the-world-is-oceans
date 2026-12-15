@@ -13,7 +13,7 @@ final class Hydrostatics {
     final Set<BlockPos> skin=new HashSet<>();
     double mass,inertia;
     double momentX,momentZ,rollInertia,pitchInertia;
-    int canvas;
+    int canvas, squareCanvas, foreAftCanvas;
     Hydrostatics(List<Part> parts) { this(parts,Set.of()); }
 
     Hydrostatics(List<Part> parts,Set<BlockPos> gaps) {
@@ -28,7 +28,11 @@ final class Hydrostatics {
             occupied.add(p);
             if(part.seals()) walls.add(p);
             boolean sail=part.state().is(Fleet.sail);
-            if(sail) canvas++;
+            if(sail) {
+                canvas++;
+                if(part.state().getValue(Sail.FACING).getAxis()==net.minecraft.core.Direction.Axis.X) foreAftCanvas++;
+                else squareCanvas++;
+            }
             mass+=part.mass();
             momentX+=part.mass()*p.getX(); momentZ+=part.mass()*p.getZ();
             rollInertia+=part.mass()*(1+p.getX()*p.getX()+p.getY()*p.getY());

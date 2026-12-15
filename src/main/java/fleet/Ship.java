@@ -588,7 +588,10 @@ public final class Ship extends Entity {
             } else turnRate = 0;
         } else turnRate = 0;
         if(rudder!=0 && holding()) course(bearing());
-        double speed=wind().speedPerTick(getYRot()+180d,angle(),area(drop()),mass);
+        double totalSailArea = area(drop());
+        double faRatio = hydro != null && hydro.canvas > 0 ? (double) hydro.foreAftCanvas / hydro.canvas : 0.0;
+        double speed = wind().speedPerTick(getYRot() + 180d, angle(),
+            totalSailArea * (1.0 - faRatio), totalSailArea * faRatio, mass);
         // Only a craft without sails can be paddled, and only while its pilot is rowing.
         if(!hasSails() && !tied && !input.jump() && getFirstPassenger() instanceof ServerPlayer)
             speed=((input.forward()?1:0)-(input.backward()?.6:0))*.24/(1+mass/26);
@@ -720,7 +723,7 @@ public final class Ship extends Entity {
                 var wind=wind();
                 panel.append(net.minecraft.network.chat.Component.translatable("fleet.windPanel",wind.to(),
                     String.format(Locale.ROOT,"%.1f",wind.speed()),drop()*25));
-                if(drop()>0 && wind.headwind(bearing())) panel.append(net.minecraft.network.chat.Component
+                if(drop()>0 && wind.headwind(bearing(), hydro != null && hydro.foreAftCanvas > 0)) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.tackNow").withColor(0xFFBA60));
                 if(wind.hurricane()) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.hurricaneAlert").withColor(0xFF6B53));

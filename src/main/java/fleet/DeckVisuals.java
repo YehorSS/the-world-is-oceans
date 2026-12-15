@@ -40,7 +40,6 @@ final class DeckVisuals {
         quads.clear();
         var cam=net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().position();
         if(ship.position().distanceToSqr(cam)>72*72) return;
-        SeaVisuals.extract(ship,delta,quads);
         var moor=ship.mooring;
         if(moor.anchor!=null) {
             var bow=top(ship,moor.hawse);

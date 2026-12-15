@@ -76,7 +76,17 @@ final class HullMesh {
         }
     }
 
-    record SailGroup(Vec3 pivot, Batch yards, Batch cloth, Batch farCloth) {}
+    static final class SailGroup {
+        final Vec3 pivot;
+        final Batch yards, cloth, farCloth;
+        boolean foreAft;
+        SailGroup(Vec3 pivot) {
+            this.pivot = pivot;
+            this.yards = new Batch();
+            this.cloth = new Batch();
+            this.farCloth = new Batch();
+        }
+    }
 
     final List<Part> sourceParts;
     final Batch solid = new Batch();
@@ -148,7 +158,10 @@ final class HullMesh {
             Batch targetTrans = translucent;
             SailGroup sailGroup = null;
             if (pivot != null) {
-                sailGroup = sailMap.computeIfAbsent(pivot, p -> new SailGroup(p, new Batch(), new Batch(), new Batch()));
+                sailGroup = sailMap.computeIfAbsent(pivot, SailGroup::new);
+                if (state.is(Fleet.sail) && state.getValue(Sail.FACING).getAxis() == Direction.Axis.X) {
+                    sailGroup.foreAft = true;
+                }
                 targetCutout = state.is(Fleet.sail) ? sailGroup.cloth : sailGroup.yards;
                 targetTrans = targetCutout;
                 ox -= (float) pivot.x;
@@ -241,13 +254,18 @@ final class HullMesh {
         for (var group : sails) {
             poses.pushPose();
             poses.translate(group.pivot.x, group.pivot.y, group.pivot.z);
-            poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-angle));
+            poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(group.foreAft ? -angle * 0.65f : -angle));
             group.yards.draw(poses, output, sailType, light);
             quads += group.yards.count / 4;
             Batch clothBatch = far ? group.farCloth : group.cloth;
             if (clothBatch.count > 0) {
                 poses.pushPose();
-                poses.scale(1f, drop, 1f + billow * 0.35f);
+                if (group.foreAft) {
+                    // Fore-and-aft sails billow sideways (along X) perpendicular to the longitudinal cloth
+                    poses.scale(1f + billow * 0.35f, drop, 1f);
+                } else {
+                    poses.scale(1f, drop, 1f + billow * 0.35f);
+                }
                 clothBatch.draw(poses, output, sailType, light);
                 quads += clothBatch.count / 4;
                 poses.popPose();
