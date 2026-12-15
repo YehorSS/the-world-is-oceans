@@ -24,13 +24,13 @@ final class Ballistics {
                 float damage, double knockback, double speedScale, boolean heavy, boolean breaches, int maxAge) {}
 
     private static final Spec[] SPECS = {
-        new Spec(0.036, 0.997, 0.0012, 0.78, 15.0f, 0.90, 1.00, true,  true,  360), // 0: CANNONBALL (balanced, 2x range)
+        new Spec(0.036, 0.997, 0.0012, 0.78, 15.0f, 0.90, 1.00, true,  true,  1500), // 0: CANNONBALL (balanced, 2x range)
         new Spec(0.017, 0.992, 0.0022, 0.72, 11.5f, 0.45, 1.00, false, false, 120), // 1: LEAD_SHOT (balanced)
         new Spec(0.028, 0.962, 0.0035, 0.68,  3.8f, 0.25, 1.00, false, false,  55), // 2: GRAPESHOT (blunderbuss)
         new Spec(0.009, 0.996, 0.0011, 0.76,  8.5f, 0.28, 1.38, false, false, 140), // 3: SWIFT_SHOT (fast, flat, lower dmg)
         new Spec(0.027, 0.986, 0.0026, 0.70, 16.5f, 0.85, 0.72, false, false, 100), // 4: HEAVY_SLUG (slow, arcing, huge dmg)
-        new Spec(0.024, 0.9975, 0.0014, 0.78, 10.5f, 0.65, 1.35, true,  false, 360), // 5: CHAIN_SHOT (fast cannon, 2x range)
-        new Spec(0.048, 0.9955, 0.0010, 0.76, 23.5f, 1.35, 0.72, true,  true,  360)  // 6: HEAVY_SHELL (slow cannon, 2x range)
+        new Spec(0.024, 0.9975, 0.0014, 0.78, 10.5f, 0.65, 1.35, true,  false, 1500), // 5: CHAIN_SHOT (fast cannon, 2x range)
+        new Spec(0.048, 0.9955, 0.0010, 0.76, 23.5f, 1.35, 0.72, true,  true,  1500)  // 6: HEAVY_SHELL (slow cannon, 2x range)
     };
 
     static Spec spec(int kind) {
