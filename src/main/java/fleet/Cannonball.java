@@ -155,7 +155,7 @@ public final class Cannonball extends ThrowableItemProjectile {
 
         // 1. Sails: tear canvas and punch straight through with minimal slowdown
         int k = kind();
-        if (state.is(Fleet.sail)) {
+        if (Sail.isSail(state)) {
             int wear = k == Ballistics.CHAIN_SHOT ? 20 : (spec.breaches() ? 8 : 2);
             ship.sailDamage(ship.sailDamage() + wear);
             srv.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state),
@@ -169,7 +169,7 @@ public final class Cannonball extends ThrowableItemProjectile {
                     for (var dir : net.minecraft.core.Direction.values()) {
                         var adj = part.pos().relative(dir);
                         Part nb = ship.layout.at.get(adj);
-                        if (nb != null && nb.state().is(Fleet.sail) && ship.breakPart(adj) && ++torn >= 2) break;
+                        if (nb != null && Sail.isSail(nb.state()) && ship.breakPart(adj) && ++torn >= 2) break;
                     }
                 }
             }
@@ -206,6 +206,11 @@ public final class Cannonball extends ThrowableItemProjectile {
             // Real visible hull breach crater on the struck ship (scales with shell & cannon caliber)
             double holeR = (heavyShell ? 2.25 : k == Ballistics.CHAIN_SHOT ? 1.1 : 1.55) * Math.sqrt(powerMult);
             int broken = ship.damageHullSphere(part.pos(), Math.min(3.0, holeR), false);
+            // Cannonball-only ship flooding/sinking: puncture the bilge on hull hits (dock bumps never leak)
+            if (spec.breaches() && ship.bilge != null) {
+                ship.bilge.puncture(part.pos());
+                ship.updateBilgeAfterHit();
+            }
 
             // Wooden splinter blast hurts crew/entities behind the hit bulwark
             double radius = (heavyShell ? 4.2 : 3.2) * Math.sqrt(powerMult);

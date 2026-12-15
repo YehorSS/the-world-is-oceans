@@ -19,7 +19,8 @@ public class Fleet implements ModInitializer {
     static EntityType<Cannonball> cannonballEntity;
     static Helm wheel;
     static Port port;
-    static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, longCannon, heavyMortar, rudder;
+    static Block mast, sail, studdingSail, bermudaSail, gaffSail, staysail, jibSail, lateenSail, lugSail, spritSail, spinnakerSail, stormSail, junkSail, crabClawSail,
+        spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, longCannon, heavyMortar, rudder;
     static Item cannonball, chainShot, heavyShell, leadShot, swiftShot, heavySlug,
         ironReflexSight, tacticalScope, sniperScope, suppressor,
         flintlockPistol, navalMusket, sniperMusket, blunderbuss, cutlass, rapier,
@@ -154,6 +155,18 @@ public class Fleet implements ModInitializer {
         ShipAccess.setup();
         mast = block("mast", Mast::new);
         sail = block("sail", props -> new Sail(props.noCollision().sound(SoundType.WOOL)));
+        studdingSail = block("studding_sail", p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(false, 1.18, 0.0, 132.0, -0.15)));
+        bermudaSail = block("bermuda_sail",   p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.72, 1.18, 158.0,  0.15)));
+        gaffSail = block("gaff_sail",         p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.90, 1.05, 150.0,  0.10)));
+        staysail = block("staysail",          p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.76, 1.10, 154.0,  0.20)));
+        jibSail = block("jib_sail",           p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.80, 1.14, 156.0,  0.10)));
+        lateenSail = block("lateen_sail",     p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.94, 1.08, 152.0,  0.05)));
+        lugSail = block("lug_sail",           p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.92, 1.02, 148.0,  0.15)));
+        spritSail = block("sprit_sail",       p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.88, 1.00, 146.0,  0.20)));
+        spinnakerSail = block("spinnaker_sail", p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(false, 1.40, 0.0, 118.0, -0.25)));
+        stormSail = block("storm_sail",       p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.78, 0.95, 150.0,  0.90)));
+        junkSail = block("junk_sail",         p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  1.04, 1.06, 150.0,  0.55)));
+        crabClawSail = block("crab_claw_sail", p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  1.15, 1.12, 154.0,  0.20)));
         spire = block("spire", Spire::new);
         port = block("port", Port::new);
         Wallet.setup();
@@ -182,6 +195,18 @@ public class Fleet implements ModInitializer {
                     output.accept(wheel);
                     output.accept(mast);
                     output.accept(sail);
+                    output.accept(studdingSail);
+                    output.accept(bermudaSail);
+                    output.accept(gaffSail);
+                    output.accept(staysail);
+                    output.accept(jibSail);
+                    output.accept(lateenSail);
+                    output.accept(lugSail);
+                    output.accept(spritSail);
+                    output.accept(spinnakerSail);
+                    output.accept(stormSail);
+                    output.accept(junkSail);
+                    output.accept(crabClawSail);
                     output.accept(spire);
                     output.accept(winch);
                     output.accept(rail);

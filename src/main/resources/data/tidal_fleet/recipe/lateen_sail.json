@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "  S",
+    " WS",
+    "WWW"
+  ],
+  "key": {
+    "W": "minecraft:white_wool",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "id": "tidal_fleet:lateen_sail",
+    "count": 4
+  }
+}

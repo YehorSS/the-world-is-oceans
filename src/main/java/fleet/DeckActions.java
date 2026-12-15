@@ -69,7 +69,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         if(state.is(BlockTags.BEDS)) { ship.berths.sleep(player,part);return; }
         if(state.is(Fleet.anchor)) { ship.mooring.toggleAnchor(player,p);return; }
         if(state.is(Fleet.bollard)) { ship.mooring.toggleRope(player,p);return; }
-        if(state.is(Fleet.sail) || state.is(Fleet.mast)) {
+        if(Sail.isSail(state) || state.is(Fleet.mast)) {
             var held = player.getMainHandItem();
             if(ship.sailDamage()>0 && (player.hasInfiniteMaterials() || held.is(Items.STRING) || held.is(net.minecraft.tags.ItemTags.WOOL))) {
                 ship.repairSails(player);
@@ -127,11 +127,11 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         var added=new ArrayList<Part>();
         added.add(new Part(p,state));
         if(state.is(BlockTags.BEDS)) added.add(new Part(p.relative(front),state.setValue(BED_PART,BedPart.HEAD)));
-        if(state.is(Fleet.sail)) {
+        if(Sail.isSail(state)) {
             var abovePart = ship.layout.at.get(p.above());
             boolean underYard = abovePart != null && abovePart.state().is(Fleet.mast) && abovePart.state().getValue(Mast.AXIS) != Direction.Axis.Y;
             Direction.Axis spanAxis = underYard ? abovePart.state().getValue(Mast.AXIS)
-                : abovePart != null && abovePart.state().is(Fleet.sail) ? state.getValue(Sail.FACING).getClockWise().getAxis() : null;
+                : abovePart != null && Sail.isSail(abovePart.state()) ? state.getValue(Sail.FACING).getClockWise().getAxis() : null;
             if (spanAxis != null) {
                 Direction[] dirs = spanAxis == Direction.Axis.X
                     ? new Direction[]{Direction.EAST, Direction.WEST}
@@ -142,7 +142,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
                         var up = ship.layout.at.get(target.above());
                         boolean match = up != null && (underYard
                             ? (up.state().is(Fleet.mast) && up.state().getValue(Mast.AXIS) == spanAxis)
-                            : up.state().is(Fleet.sail));
+                            : Sail.isSail(up.state()));
                         if (!match) break;
                         if (ship.layout.at.containsKey(target) || !HullData.fits(target) || !canEdit(ship, player, target) || !clear(ship, target)) continue;
                         if (ship.parts.size() + added.size() >= HullData.LIMIT) break;
@@ -163,7 +163,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         int extraSails = 0;
         for(int idx = 0; idx < added.size(); idx++) {
             var part = added.get(idx);
-            if (idx > 0 && state.is(Fleet.sail)) {
+            if (idx > 0 && Sail.isSail(state)) {
                 if (!Sail.consumeSail(player, stack)) break;
                 extraSails++;
             }
@@ -192,7 +192,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         if(part.state().is(BlockTags.BEDS)) removed.add(p.relative(BedBlock.getConnectedDirection(part.state())));
         var next=new LinkedHashMap<>(ship.layout.at);
         removed.forEach(next::remove);
-        boolean isRigging = part.state().is(Fleet.sail) || part.state().is(Fleet.mast);
+        boolean isRigging = Sail.isSail(part.state()) || part.state().is(Fleet.mast);
         boolean wasJoined = joined(ship.layout.at.keySet());
         if(next.size()<3 || (!isRigging && wasJoined && !joined(next.keySet()))) { Helm.fail(player,"split");return; }
         for(var q:removed) {

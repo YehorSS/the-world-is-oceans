@@ -480,5 +480,17 @@
   "fleet.paidFriend": "Sent %s cr. to %s.",
   "fleet.receivedFriend": "Received %s cr. from %s.",
   "fleet.pumpOn": "Pump ON: continuous water drainage active.",
-  "fleet.pumpOff": "Pump OFF."
+  "fleet.pumpOff": "Pump OFF.",
+  "block.tidal_fleet.studding_sail": "Studding / Royal Sail (Square)",
+  "block.tidal_fleet.bermuda_sail": "Bermuda Sail (Fore-and-Aft)",
+  "block.tidal_fleet.gaff_sail": "Gaff Sail (Fore-and-Aft)",
+  "block.tidal_fleet.staysail": "Staysail (Fore-and-Aft)",
+  "block.tidal_fleet.jib_sail": "Jib Sail (Fore-and-Aft)",
+  "block.tidal_fleet.lateen_sail": "Lateen Sail (Fore-and-Aft)",
+  "block.tidal_fleet.lug_sail": "Lug Sail (Fore-and-Aft)",
+  "block.tidal_fleet.sprit_sail": "Spritsail (Fore-and-Aft)",
+  "block.tidal_fleet.spinnaker_sail": "Spinnaker / Gennaker (Downwind)",
+  "block.tidal_fleet.storm_sail": "Storm Sail (Reinforced)",
+  "block.tidal_fleet.junk_sail": "Junk Sail (Battened)",
+  "block.tidal_fleet.crab_claw_sail": "Crab-Claw Sail"
 }

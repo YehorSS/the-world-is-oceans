@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SS",
+    "WW",
+    "W "
+  ],
+  "key": {
+    "W": "minecraft:white_wool",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "id": "tidal_fleet:gaff_sail",
+    "count": 4
+  }
+}

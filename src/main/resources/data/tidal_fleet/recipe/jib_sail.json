@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " R",
+    "TW",
+    "WW"
+  ],
+  "key": {
+    "W": "minecraft:white_wool",
+    "T": "minecraft:string",
+    "R": "minecraft:red_wool"
+  },
+  "result": {
+    "id": "tidal_fleet:jib_sail",
+    "count": 4
+  }
+}

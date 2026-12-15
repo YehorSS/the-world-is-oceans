@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "W ",
+    "WW",
+    "BW"
+  ],
+  "key": {
+    "W": "minecraft:white_wool",
+    "B": "minecraft:light_blue_wool"
+  },
+  "result": {
+    "id": "tidal_fleet:bermuda_sail",
+    "count": 4
+  }
+}

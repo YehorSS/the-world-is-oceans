@@ -92,7 +92,7 @@ public final class Ship extends Entity {
         Map<BlockPos, Part> byPos = new HashMap<>(parts.size() * 2);
         for (Part p : parts) {
             byPos.put(p.pos(), p);
-            if (p.state().is(Fleet.sail)) {
+            if (Sail.isSail(p.state())) {
                 remaining.add(p.pos());
             } else if (p.state().is(Fleet.mast)) {
                 if (p.state().getValue(Mast.AXIS) == net.minecraft.core.Direction.Axis.Y) verticalMasts.add(p.pos());
@@ -157,7 +157,7 @@ public final class Ship extends Entity {
             boolean topIsSail = false;
             for (BlockPos pos : group) {
                 Part gp = byPos.get(pos);
-                if (pos.getY() == (int) y && gp != null && gp.state().is(Fleet.sail)) { topIsSail = true; break; }
+                if (pos.getY() == (int) y && gp != null && Sail.isSail(gp.state())) { topIsSail = true; break; }
             }
             Vec3 pivot = new Vec3(x, topIsSail ? y + 1 : y, z);
             for (var pos : group) pivots.put(pos, pivot);
@@ -227,6 +227,10 @@ public final class Ship extends Entity {
     private List<BlockPos> holdInterior = List.of();
     private final Set<BlockPos> placedLights = new HashSet<>();
     private List<Part> lightParts = List.of();
+    private List<Part> rudderParts = List.of();
+    private List<Part> pumpParts = List.of();
+    private Vec3 lastLightOrigin = Vec3.ZERO;
+    private Vec3 lastPumpOrigin = Vec3.ZERO;
     int sailors;
     final List<String> crewNames = new ArrayList<>();
     final List<Crew.Member> crew = new ArrayList<>();
@@ -359,7 +363,7 @@ public final class Ship extends Entity {
         for (Part part : parts) {
             BlockPos p = part.pos();
             boolean protect = part.state().is(Fleet.wheel) || Cannon.isCannon(part.state())
-                || (sailsOnly && !part.state().is(Fleet.sail));
+                || (sailsOnly && !Sail.isSail(part.state()));
             if (!protect && p.distSqr(center) <= r2 && (parts.size() - broken) > minLeft) {
                 broken++;
             } else {
@@ -386,7 +390,7 @@ public final class Ship extends Entity {
             if(level().isClientSide()) findRigging();
             else {
                 entityData.set(MASS,(float)parts.stream().mapToDouble(Part::mass).sum());
-                entityData.set(EXPOSED,(float)parts.stream().filter(p->p.state().is(Fleet.sail)).count());
+                entityData.set(EXPOSED,(float)parts.stream().filter(p->Sail.isSail(p.state())).count());
                 trim(4,0);
             }
         } else if(HULL.equals(key)) {
@@ -577,11 +581,7 @@ public final class Ship extends Entity {
                 if (!level().getWorldBorder().isWithinBounds(area) || occupied(area) ||
                     level().getBlockCollisions(this, area).iterator().hasNext()) {
                     lastObstacle = describeCollision(area, part);
-                    if (depthAt(part.pos())>.08 && bilge.impact(part,impact)) {
-                        updateBilge();
-                        if (getFirstPassenger() instanceof ServerPlayer pilot)
-                            pilot.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.breached"));
-                    }
+                    // Only cannonball hits cause hull leaks/sinking (dock bumps & collisions never flood)
                     return false;
                 }
             }
@@ -657,27 +657,36 @@ public final class Ship extends Entity {
             }
         }
 
-        // Leak/flooding mechanic disabled; skip bilge water ingress
-        roll-=cargo.momentX;
-        pitch-=cargo.momentZ;
+        // Cannonball-only flooding & sinking: water enters ONLY through cannonball-punched holes (dock bumps never leak)
+        if (!bilge.holes.isEmpty()) {
+            bilge.tick(p -> Math.max(0.35, sea.depth(level(), body.point(p), false)), roll(), pitch());
+        }
+        roll-=cargo.momentX+bilge.momentX;
+        pitch-=cargo.momentZ+bilge.momentZ;
         updateBilge();
-        if (bilge.breach != null && bilge.water >= bilge.capacity * 0.99 && !owner.isEmpty() && (insured || registered)) {
+        if (bilge.breach != null && bilge.water >= bilge.capacity * 0.99) {
             ServerLevel srv = (ServerLevel) level();
-            if (registered) ShipRegistry.markLost(srv, this);
-            if (insured) {
-                int payout = Math.max(1, insuredValue * 80 / 100);
-                insured = false;
-                insuredValue = 0;
-                Wallet.credit(srv, owner, payout);
-                try {
-                    var cap = srv.getServer().getPlayerList().getPlayer(UUID.fromString(owner));
-                    if (cap != null) cap.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.insuredPayout", number(), payout));
-                } catch (IllegalArgumentException ignored) {}
-            } else {
-                try {
-                    var cap = srv.getServer().getPlayerList().getPlayer(UUID.fromString(owner));
-                    if (cap != null) cap.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.shipLost", number()));
-                } catch (IllegalArgumentException ignored) {}
+            srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                getX(), getY() + 1.0, getZ(), 60, 2.5, 1.2, 2.5, 0.2);
+            srv.playSound(null, getX(), getY(), getZ(), net.minecraft.sounds.SoundEvents.GENERIC_SPLASH,
+                net.minecraft.sounds.SoundSource.BLOCKS, 1.6f, 0.7f);
+            if (!owner.isEmpty() && (insured || registered)) {
+                if (registered) ShipRegistry.markLost(srv, this);
+                if (insured) {
+                    int payout = Math.max(1, insuredValue * 80 / 100);
+                    insured = false;
+                    insuredValue = 0;
+                    Wallet.credit(srv, owner, payout);
+                    try {
+                        var cap = srv.getServer().getPlayerList().getPlayer(UUID.fromString(owner));
+                        if (cap != null) cap.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.insuredPayout", number(), payout));
+                    } catch (IllegalArgumentException ignored) {}
+                } else {
+                    try {
+                        var cap = srv.getServer().getPlayerList().getPlayer(UUID.fromString(owner));
+                        if (cap != null) cap.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.shipLost", number()));
+                    } catch (IllegalArgumentException ignored) {}
+                }
             }
             discard();
             return;
@@ -717,9 +726,8 @@ public final class Ship extends Entity {
         boolean oarTurn = piloted && (drop() == 0 || input.sprint());
         double wet = Math.min(1, lift/mass*2);
         int submergedRudders = 0;
-        for (Part part : parts) {
-            if (part.state().is(Fleet.rudder) && sea.depth(level(), body.point(part.pos()), false) > 0.1)
-                submergedRudders++;
+        for (Part part : rudderParts) {
+            if (sea.depth(level(), body.point(part.pos()), false) > 0.1) submergedRudders++;
         }
         double effectiveMass = mass + bilge.water * 1.5;
         double hSpeed = getDeltaMovement().horizontalDistance();
@@ -753,9 +761,10 @@ public final class Ship extends Entity {
         } else turnRate = 0;
         if(rudder!=0 && holding()) course(bearing());
         double totalSailArea = area(drop());
-        double faRatio = hydro != null && hydro.canvas > 0 ? (double) hydro.foreAftCanvas / hydro.canvas : 0.0;
-        double speed = wind().speedPerTick(getYRot() + 180d, angle(),
-            totalSailArea * (1.0 - faRatio), totalSailArea * faRatio, mass) * Crew.speedBonus(this);
+        double sqPow = hydro != null && hydro.canvas > 0 ? totalSailArea * (hydro.squarePower / hydro.canvas) : totalSailArea;
+        double faPow = hydro != null && hydro.canvas > 0 ? totalSailArea * (hydro.foreAftPower / hydro.canvas) : 0.0;
+        double maxUp = hydro != null ? hydro.maxUpwindAngle : 135.0;
+        double speed = wind().speedPerTick(getYRot() + 180d, angle(), sqPow, faPow, maxUp, mass) * Crew.speedBonus(this);
         // Rowing / oar maneuvering: works for oar boats AND for sailing ships when sails are furled (drop==0),
         // when holding Ctrl+W, or when stalled in a headwind so ships can always back out & turn in tight spaces.
         boolean rowing = false;
@@ -791,10 +800,13 @@ public final class Ship extends Entity {
             ? Sailing.current(getX(),getZ()) : Vec3.ZERO;
         double currentX=.085*flowX/Math.max(1,lift)+oceanCurrent.x,currentZ=.085*flowZ/Math.max(1,lift)+oceanCurrent.z;
         if(hasSails() && drop()>=3 && wind().hurricane() && tickCount%20==0 && sailDamage()<100) {
-            int wear=drop()==4?3:1;
-            sailDamage(sailDamage()+wear);
-            if(tickCount%60==0 && getFirstPassenger() instanceof ServerPlayer cap)
-                cap.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.sailTorn",sailDamage()));
+            double resist = hydro != null ? hydro.stormResist : 0.0;
+            int wear = (int) Math.round((drop()==4?3:1) * Math.max(0.08, 1.0 - resist));
+            if (wear > 0) {
+                sailDamage(sailDamage()+wear);
+                if(tickCount%60==0 && getFirstPassenger() instanceof ServerPlayer cap)
+                    cap.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.sailTorn",sailDamage()));
+            }
         }
         double vx=v.x-currentX,vz=v.z-currentZ;
         double along=-sx*vx+czYaw*vz;
@@ -923,7 +935,7 @@ public final class Ship extends Entity {
                 var wind=wind();
                 panel.append(net.minecraft.network.chat.Component.translatable("fleet.windPanel",wind.to(),
                     String.format(Locale.ROOT,"%.1f",wind.speed()),drop()*25));
-                if(drop()>0 && wind.headwind(bearing(), hydro != null && hydro.foreAftCanvas > 0)) panel.append(net.minecraft.network.chat.Component
+                if(drop()>0 && wind.headwind(bearing(), hydro != null ? hydro.maxUpwindAngle : 135.0)) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.tackNow").withColor(0xFFBA60));
                 if(wind.hurricane()) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.hurricaneAlert").withColor(0xFF6B53));
@@ -1087,7 +1099,7 @@ public final class Ship extends Entity {
         Map<Long, int[]> colZ = new HashMap<>(); // (y, x) -> [minZ, maxZ]
         Map<Long, Integer> floorY = new HashMap<>(); // (x, z) -> minY of hull
         for (Part p : parts) {
-            if (p.state().is(Fleet.sail) || p.state().is(Fleet.mast) || p.state().is(Fleet.spire) || p.state().is(Fleet.shroud)) continue;
+            if (Sail.isSail(p.state()) || p.state().is(Fleet.mast) || p.state().is(Fleet.spire) || p.state().is(Fleet.shroud)) continue;
             int x = p.pos().getX(), y = p.pos().getY(), z = p.pos().getZ();
             if (y < minY) minY = y;
             if (y > maxY) maxY = y;
@@ -1115,7 +1127,13 @@ public final class Ship extends Entity {
                 }
             }
         }
-        holdInterior = List.copyOf(found);
+        holdInterior = found.size() > 180 ? List.copyOf(new ArrayList<>(found).subList(0, 180)) : List.copyOf(found);
+    }
+
+    void updateBilgeAfterHit() {
+        if (bilge == null) return;
+        updateBilge();
+        syncWater();
     }
 
     void setPumpActive(boolean on) {
@@ -1127,12 +1145,13 @@ public final class Ship extends Entity {
     }
 
     private void tickPump(ServerLevel srv) {
-        boolean hasPump = false;
-        for (Part p : parts) if (p.state().is(Fleet.pump)) { hasPump = true; break; }
-        if (!pumpActive || !hasPump) {
+        if (!pumpActive || pumpParts.isEmpty()) {
             if (!drainedWater.isEmpty()) restoreDrainedWater(srv);
             return;
         }
+        // Throttle world-water hold draining on big ships (every 4 ticks or when moved > 0.75 blocks)
+        if (tickCount % 4 != 0 && position().distanceToSqr(lastPumpOrigin) < 0.56) return;
+        lastPumpOrigin = position();
         if (bilge != null && (bilge.water > 0 || !bilge.holes.isEmpty())) {
             Arrays.fill(bilge.amounts, 0);
             bilge.water = 0;
@@ -1171,13 +1190,11 @@ public final class Ship extends Entity {
             }
         }
         // Visual feedback on deck so player sees the pump is actively running
-        if (tickCount % 8 == 0) {
-            for (Part p : parts) {
-                if (p.state().is(Fleet.pump)) {
-                    Vec3 pp = frame.point(p.pos());
-                    srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
-                        pp.x, pp.y + 0.9, pp.z, 4, 0.2, 0.25, 0.2, 0.06);
-                }
+        if (tickCount % 12 == 0) {
+            for (Part p : pumpParts) {
+                Vec3 pp = frame.point(p.pos());
+                srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                    pp.x, pp.y + 0.9, pp.z, 4, 0.2, 0.25, 0.2, 0.06);
             }
         }
     }
@@ -1194,11 +1211,18 @@ public final class Ship extends Entity {
     }
 
     private void computeLightParts() {
-        var found = new ArrayList<Part>();
+        var foundLights = new ArrayList<Part>();
+        var foundRudders = new ArrayList<Part>();
+        var foundPumps = new ArrayList<Part>();
         for (Part p : parts) {
-            if (p.state().getLightEmission() > 0) found.add(p);
+            if (p.state().getLightEmission() > 0) foundLights.add(p);
+            if (p.state().is(Fleet.rudder)) foundRudders.add(p);
+            if (p.state().is(Fleet.pump)) foundPumps.add(p);
         }
-        lightParts = found.isEmpty() ? List.of() : List.copyOf(found);
+        lightParts = foundLights.isEmpty() ? List.of() : List.copyOf(foundLights);
+        rudderParts = foundRudders.isEmpty() ? List.of() : List.copyOf(foundRudders);
+        pumpParts = foundPumps.isEmpty() ? List.of() : List.copyOf(foundPumps);
+        lastLightOrigin = Vec3.ZERO; // force light refresh after hull edit
     }
 
     /** Emit real dynamic world light (minecraft:light) for lanterns, torches, glowstone, etc. placed on the ship. */
@@ -1207,11 +1231,18 @@ public final class Ship extends Entity {
             if (!placedLights.isEmpty()) clearLights(srv);
             return;
         }
-        var target = new HashMap<BlockPos, Integer>(lightParts.size() * 2);
+        // Only update chunk light blocks when ship actually moved >= 1.0 block (prevents light-engine lag on big ships!)
+        if (!placedLights.isEmpty() && position().distanceToSqr(lastLightOrigin) < 1.0 && tickCount % 20 != 0) return;
+        lastLightOrigin = position();
+        var target = new HashMap<BlockPos, Integer>(16);
         var frame = frame();
         for (Part p : lightParts) {
             int lv = Math.clamp(p.state().getLightEmission(), 1, 15);
-            BlockPos wp = BlockPos.containing(frame.point(p.pos()));
+            Vec3 w = frame.point(p.pos());
+            // Coalesce light blocks to a 2-block grid on ships with many lanterns (same glow, 4x fewer chunk updates)
+            BlockPos wp = lightParts.size() > 8
+                ? new BlockPos(((int) Math.floor(w.x)) & ~1, (int) Math.floor(w.y), ((int) Math.floor(w.z)) & ~1)
+                : BlockPos.containing(w);
             target.merge(wp, lv, Math::max);
         }
         for (var entry : target.entrySet()) {

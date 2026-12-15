@@ -28,7 +28,7 @@ record Part(BlockPos pos, BlockState state) {
         if (state.is(Fleet.bollard)) return 0.2;
         if (state.is(Fleet.shroud)) return 0.01;
         if (state.is(Fleet.rail)) return 0.16;
-        if (state.is(Fleet.sail)) return 0.02;
+        if (Sail.isSail(state)) return 0.02;
         if (state.is(Fleet.mast) || state.is(Fleet.spire)) return 0.1;
         if (state.is(BlockTags.WOODEN_FENCES)) return 0.18;
         if (state.is(BlockTags.WOODEN_TRAPDOORS) || state.is(BlockTags.WOODEN_DOORS)
@@ -61,7 +61,7 @@ record Part(BlockPos pos, BlockState state) {
         if (state.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)) return 2.4;
         if (state.is(Fleet.shroud)) return 0.02;
         if (state.is(Fleet.rail)) return 0.11;
-        if (state.is(Fleet.sail)) return 0.035;
+        if (Sail.isSail(state)) return 0.035;
         if (state.is(Fleet.mast)) return 0.12;
         if (state.is(Fleet.spire)) return 0.08;
         if (state.is(BlockTags.WOOL)) return 0.08;
@@ -90,7 +90,7 @@ record Part(BlockPos pos, BlockState state) {
         if(s.hasBlockEntity()) return Cargo.holds(s) || s.is(BlockTags.BEDS);
         return
             (s.is(net.minecraft.world.level.block.Blocks.IRON_BLOCK) || s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)
-            || s.getBlock() instanceof Furniture || s.is(Fleet.sail) || s.is(Fleet.mast) || s.is(Fleet.spire)
+            || s.getBlock() instanceof Furniture || Sail.isSail(s) || s.is(Fleet.mast) || s.is(Fleet.spire)
             || s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOOL) || s.is(BlockTags.WOOL_CARPETS)
             || s.is(BlockTags.WOODEN_FENCES) || s.is(BlockTags.WOODEN_SLABS) || s.is(BlockTags.WOODEN_STAIRS)
             || s.is(BlockTags.WOODEN_TRAPDOORS) || s.is(BlockTags.WOODEN_DOORS) || s.is(BlockTags.FENCE_GATES)

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IWI",
+    "WOW",
+    "IWI"
+  ],
+  "key": {
+    "W": "minecraft:red_wool",
+    "O": "minecraft:orange_wool",
+    "I": "minecraft:iron_nugget"
+  },
+  "result": {
+    "id": "tidal_fleet:storm_sail",
+    "count": 4
+  }
+}

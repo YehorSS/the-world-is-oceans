@@ -189,10 +189,10 @@ final class HullMesh {
             SailGroup sailGroup = null;
             if (pivot != null) {
                 sailGroup = sailMap.computeIfAbsent(pivot, SailGroup::new);
-                if (state.is(Fleet.sail) && state.getValue(Sail.FACING).getAxis() == Direction.Axis.X) {
+                if (Sail.isSail(state) && (Sail.specOf(state).foreAft() || state.getValue(Sail.FACING).getAxis() == Direction.Axis.X)) {
                     sailGroup.foreAft = true;
                 }
-                targetCutout = state.is(Fleet.sail) ? sailGroup.cloth : sailGroup.yards;
+                targetCutout = Sail.isSail(state) ? sailGroup.cloth : sailGroup.yards;
                 targetTrans = targetCutout;
                 ox -= (float) pivot.x;
                 oy -= (float) pivot.y;
@@ -238,7 +238,7 @@ final class HullMesh {
                         else {
                             targetCutout.add(q, ox, oy, oz);
                             if (pivot == null && !detail) farSolid.add(q, ox, oy, oz);
-                            if (sailGroup != null && state.is(Fleet.sail) && !simpleSailAdded) {
+                            if (sailGroup != null && Sail.isSail(state) && !simpleSailAdded) {
                                 addSimpleSail(sailGroup.farCloth, q, ox, oy, oz);
                                 simpleSailAdded = true;
                             }

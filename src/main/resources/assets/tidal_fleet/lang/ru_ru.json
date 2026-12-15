@@ -480,5 +480,17 @@
   "fleet.paidFriend": "Вы перевели %s кр. игроку %s.",
   "fleet.receivedFriend": "Вы получили %s кр. от игрока %s.",
   "fleet.pumpOn": "Помпа включена: непрерывная откачка воды активна.",
-  "fleet.pumpOff": "Помпа выключена."
+  "fleet.pumpOff": "Помпа выключена.",
+  "block.tidal_fleet.studding_sail": "Лисель / Трюмсель (прямой)",
+  "block.tidal_fleet.bermuda_sail": "Бермудский парус (косой)",
+  "block.tidal_fleet.gaff_sail": "Гафельный парус (косой)",
+  "block.tidal_fleet.staysail": "Стаксель (косой)",
+  "block.tidal_fleet.jib_sail": "Кливер (косой)",
+  "block.tidal_fleet.lateen_sail": "Латинский парус (косой)",
+  "block.tidal_fleet.lug_sail": "Люгерный парус (косой)",
+  "block.tidal_fleet.sprit_sail": "Шпринтовый парус (косой)",
+  "block.tidal_fleet.spinnaker_sail": "Спинакер / Геннакер (попутный)",
+  "block.tidal_fleet.storm_sail": "Штормовой парус (усиленный)",
+  "block.tidal_fleet.junk_sail": "Парус джонки (с латами)",
+  "block.tidal_fleet.crab_claw_sail": "Парус «Клешня краба»"
 }

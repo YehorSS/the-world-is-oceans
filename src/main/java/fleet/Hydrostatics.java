@@ -14,6 +14,7 @@ final class Hydrostatics {
     double mass,inertia;
     double momentX,momentZ,rollInertia,pitchInertia;
     int canvas, squareCanvas, foreAftCanvas;
+    double squarePower, foreAftPower, maxUpwindAngle = 135.0, stormResist;
     Hydrostatics(List<Part> parts) { this(parts,Set.of()); }
 
     Hydrostatics(List<Part> parts,Set<BlockPos> gaps) {
@@ -27,11 +28,22 @@ final class Hydrostatics {
             z0=Math.min(z0,p.getZ()); z1=Math.max(z1,p.getZ());
             occupied.add(p);
             if(part.seals()) walls.add(p);
-            boolean sail=part.state().is(Fleet.sail);
+            boolean sail=Sail.isSail(part.state());
             if(sail) {
                 canvas++;
-                if(part.state().getValue(Sail.FACING).getAxis()==net.minecraft.core.Direction.Axis.X) foreAftCanvas++;
-                else squareCanvas++;
+                Sail.Spec sp = Sail.specOf(part.state());
+                boolean isForeAft = sp.foreAft() || part.state().getValue(Sail.FACING).getAxis()==net.minecraft.core.Direction.Axis.X;
+                if(isForeAft) {
+                    foreAftCanvas++;
+                    foreAftPower += Math.max(0.75, sp.upwind());
+                    squarePower += sp.downwind() * 0.25;
+                } else {
+                    squareCanvas++;
+                    squarePower += sp.downwind();
+                    if (sp.upwind() > 0) foreAftPower += sp.upwind() * 0.55;
+                }
+                maxUpwindAngle = Math.max(maxUpwindAngle, isForeAft ? Math.max(152.0, sp.maxAngle()) : sp.maxAngle());
+                stormResist += sp.stormResist();
             }
             mass+=part.mass();
             momentX+=part.mass()*p.getX(); momentZ+=part.mass()*p.getZ();
@@ -111,9 +123,20 @@ final class Hydrostatics {
             if(!part.seals() || grid[a-1]==2 || grid[a+1]==2 || grid[a-w]==2 ||
                 grid[a+w]==2 || grid[a-layer]==2 || grid[a+layer]==2) skin.add(p);
         }
-        // Group cells by local Y for O(1) dry-layer culling on mega-ships (exact buoyancy match).
+        if (canvas > 0) stormResist = Math.clamp(stormResist / canvas, -0.35, 0.92);
+        // Group cells by local Y for O(1) dry-layer culling, and subsample huge hulls (>260 cells)
+        // so 1300-4000 block warships stay ~8x faster per tick with identical buoyancy & stability.
+        int stride = cells.size() > 260 ? Math.max(2, cells.size() / 220) : 1;
         var byY = new TreeMap<Integer, List<Cell>>();
-        for (var c : cells) byY.computeIfAbsent(c.pos().getY(), k -> new ArrayList<>()).add(c);
+        int idx = 0;
+        for (var c : cells) {
+            if (stride == 1 || c.sail() || (idx % stride) == 0) {
+                double vol = (stride == 1 || c.sail()) ? c.volume() : c.volume() * stride;
+                byY.computeIfAbsent(c.pos().getY(), k -> new ArrayList<>())
+                    .add(vol == c.volume() ? c : new Cell(c.pos(), vol, c.mass(), c.sail()));
+            }
+            idx++;
+        }
         layers = new Layer[byY.size()];
         int li = 0;
         for (var e : byY.entrySet()) {

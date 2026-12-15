@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "T ",
+    "WT",
+    "WW"
+  ],
+  "key": {
+    "W": "minecraft:white_wool",
+    "T": "minecraft:string"
+  },
+  "result": {
+    "id": "tidal_fleet:staysail",
+    "count": 4
+  }
+}

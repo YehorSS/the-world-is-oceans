@@ -25,6 +25,9 @@ final class SeaVisuals {
     private static final Identifier WATER_TEX = Identifier.withDefaultNamespace("textures/block/water_still.png");
     private static final int HALF_CELLS = 12; // 24x24 grid * 2.0 blocks = 48x48 ocean swell field
     private static final int GRID = HALF_CELLS * 2 + 1; // 25 vertices per side
+    private static int cachedGx = Integer.MIN_VALUE, cachedGz = Integer.MIN_VALUE, cachedWaterY = Integer.MIN_VALUE;
+    private static final boolean[] cachedOpen = new boolean[GRID * GRID];
+    private static final float[] cachedDamp = new float[GRID * GRID];
 
     private static int blendColor(int a, int b, float t) {
         t = Mth.clamp(t, 0f, 1f);
@@ -76,35 +79,48 @@ final class SeaVisuals {
         } catch (Throwable ignored) {}
         int crestTint = blendColor(waterColor, 0xFFEAF9FF, 0.72f);
 
-        // Snap grid to 2.0-block world coordinates so wave vertices never swim/flicker as the ship moves
+        // Snap grid to 2.0-block world coordinates and cache water/damping mask per snapped cell
+        // (eliminates ~3,125 world.getBlockState calls/frame so 1300+ block ships stay smooth!).
         double step = 2.0;
-        double ox = Math.floor(shipX / step) * step - HALF_CELLS * step;
-        double oz = Math.floor(shipZ / step) * step - HALF_CELLS * step;
+        int gx = (int) Math.floor(shipX / step);
+        int gz = (int) Math.floor(shipZ / step);
+        double ox = gx * step - HALF_CELLS * step;
+        double oz = gz * step - HALF_CELLS * step;
+
+        if (gx != cachedGx || gz != cachedGz || waterY != cachedWaterY) {
+            cachedGx = gx; cachedGz = gz; cachedWaterY = waterY;
+            var probe = new BlockPos.MutableBlockPos();
+            for (int ix = 0; ix < GRID; ix++) {
+                double wx = ox + ix * step;
+                for (int iz = 0; iz < GRID; iz++) {
+                    double wz = oz + iz * step;
+                    int idx = ix * GRID + iz;
+                    probe.set((int) Math.floor(wx), waterY, (int) Math.floor(wz));
+                    boolean open = world.getFluidState(probe).is(FluidTags.WATER) && world.getBlockState(probe.above()).isAir();
+                    cachedOpen[idx] = open;
+                    cachedDamp[idx] = open ? (float) SeaState.damping(world, probe) : 0f;
+                }
+            }
+        }
 
         float[] vy = new float[GRID * GRID];
         float[] vFoam = new float[GRID * GRID];
-        boolean[] vOpen = new boolean[GRID * GRID];
-        var probe = new BlockPos.MutableBlockPos();
+        boolean[] vOpen = cachedOpen;
 
         for (int ix = 0; ix < GRID; ix++) {
             double wx = ox + ix * step;
             for (int iz = 0; iz < GRID; iz++) {
                 double wz = oz + iz * step;
                 int idx = ix * GRID + iz;
-                probe.set((int) Math.floor(wx), waterY, (int) Math.floor(wz));
-                boolean open = world.getFluidState(probe).is(FluidTags.WATER) && world.getBlockState(probe.above()).isAir();
-                vOpen[idx] = open;
-                if (!open) {
+                if (!vOpen[idx]) {
                     vy[idx] = (float) (baseY - 0.16);
                     continue;
                 }
                 double dist = Math.hypot(wx - shipX, wz - shipZ);
-                // Smooth radial envelope: dips gently below waterline near the hull and at the outer boundary
                 double innerFade = Mth.clamp((dist - hullR) / 3.5, 0.0, 1.0);
                 double outerFade = Mth.clamp((outerR - dist) / 5.0, 0.0, 1.0);
                 double env = innerFade * outerFade;
-                double raw = sea.height(wx, wz) * SeaState.damping(world, probe);
-                // Volumetric swell: peaks rise smoothly 0.25..1.85 blocks above sea level, troughs dip to -0.14
+                double raw = sea.height(wx, wz) * cachedDamp[idx];
                 double h = (raw * stormBoost * 1.85) * env - (1.0 - env) * 0.14;
                 vy[idx] = (float) (baseY + h);
                 vFoam[idx] = (float) Mth.clamp((h - 0.28) / 0.55, 0.0, 1.0);

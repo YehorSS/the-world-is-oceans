@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "B B",
+    "BWB",
+    " W "
+  ],
+  "key": {
+    "W": "minecraft:yellow_wool",
+    "B": "minecraft:bamboo"
+  },
+  "result": {
+    "id": "tidal_fleet:crab_claw_sail",
+    "count": 4
+  }
+}

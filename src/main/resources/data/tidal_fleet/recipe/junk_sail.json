@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BBB",
+    "WWW",
+    "BBB"
+  ],
+  "key": {
+    "W": "minecraft:orange_wool",
+    "B": "minecraft:bamboo"
+  },
+  "result": {
+    "id": "tidal_fleet:junk_sail",
+    "count": 4
+  }
+}

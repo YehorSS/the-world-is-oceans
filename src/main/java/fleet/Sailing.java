@@ -16,6 +16,9 @@ final class Sailing {
             return diff>180?diff-360:diff< -180?diff+360:diff;
         }
         boolean headwind(double heading) { return Math.abs(relative(heading))>=135; }
+        boolean headwind(double heading, double maxUpwindAngle) {
+            return Math.abs(relative(heading)) >= maxUpwindAngle;
+        }
         boolean headwind(double heading, boolean hasForeAft) {
             return Math.abs(relative(heading)) >= (hasForeAft ? 152 : 135);
         }
@@ -36,29 +39,36 @@ final class Sailing {
         // Fore-and-aft sails (along the hull): airfoil lift excels on beam reach (60..125 deg)
         // and points much closer to the wind (up to 152 deg, ~28 deg off headwind), weaker dead downwind.
         double foreAftDrive(double heading, int yard) {
+            return foreAftDrive(heading, yard, 152.0);
+        }
+
+        double foreAftDrive(double heading, int yard, double maxAngle) {
             double absDiff = Math.abs(relative(heading));
-            if (absDiff >= 152) return 0;
-            // Peak lift on beam reach (~90 deg), strong close-hauled (up to 152 deg), softer dead downwind
+            double limit = Math.clamp(maxAngle, 135.0, 162.0);
+            if (absDiff >= limit) return 0;
             double base;
             if (absDiff < 30) base = 0.45 + 0.35 * (absDiff / 30.0);
             else if (absDiff <= 120) base = 0.80 + 0.25 * Math.sin(Math.toRadians((absDiff - 30) * 2.0));
-            else base = 0.80 * ((152.0 - absDiff) / 32.0);
-            // Trimming the sheet/boom toward the wind boosts efficiency
+            else base = 0.80 * ((limit - absDiff) / Math.max(15.0, limit - 120.0));
             double trimBonus = 0.72 + 0.28 * Math.cos(Math.toRadians(yard * 0.5));
-            return Math.clamp(base * trimBonus, 0.0, 1.05);
+            return Math.clamp(base * trimBonus, 0.0, 1.08);
         }
 
         // Terminal speed from exposed area per tonne (square-only legacy overload).
         double speedPerTick(double heading,int yard,double area,double mass) {
-            return speedPerTick(heading, yard, area, 0, mass);
+            return speedPerTick(heading, yard, area, 0, 135.0, mass);
+        }
+
+        double speedPerTick(double heading,int yard,double squareArea,double foreAftArea,double mass) {
+            return speedPerTick(heading, yard, squareArea, foreAftArea, foreAftArea > 0 ? 152.0 : 135.0, mass);
         }
 
         // Combined rig terminal speed: square sails + fore-and-aft sails sum their aerodynamic thrust.
-        double speedPerTick(double heading,int yard,double squareArea,double foreAftArea,double mass) {
+        double speedPerTick(double heading,int yard,double squareArea,double foreAftArea,double maxUpwind,double mass) {
             double totalArea = squareArea + foreAftArea;
             if(totalArea<=0 || tenths<=0 || mass<=0) return 0;
             double sqEff = squareArea * Math.pow(drive(heading, yard), .75);
-            double faEff = foreAftArea * Math.pow(foreAftDrive(heading, yard), .75);
+            double faEff = foreAftArea * Math.pow(foreAftDrive(heading, yard, maxUpwind), .75);
             double effectiveDrive = (sqEff + faEff) / totalArea;
             if (effectiveDrive <= 0) return 0;
             double caught = speed() * Math.sqrt(totalArea / (totalArea + .42 * mass)) * effectiveDrive;

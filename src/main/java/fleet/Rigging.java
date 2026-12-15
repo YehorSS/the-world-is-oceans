@@ -59,12 +59,12 @@ final class Mast extends RotatedPillarBlock {
             BlockState updated = s;
             if (s.is(Fleet.rail)) updated = Rail.connect(s, d -> map.get(part.pos().relative(d)));
             else if (s.is(Fleet.mast)) updated = Mast.connect(s, d -> map.get(part.pos().relative(d)));
-            else if (s.is(Fleet.sail)) {
+            else if (Sail.isSail(s)) {
                 var f = s.getValue(Sail.FACING);
                 var up = map.get(part.pos().above());
                 var dn = map.get(part.pos().below());
-                updated = s.setValue(Sail.TOP, up == null || !up.is(Fleet.sail) || up.getValue(Sail.FACING) != f)
-                    .setValue(Sail.BOTTOM, dn == null || !dn.is(Fleet.sail) || dn.getValue(Sail.FACING) != f);
+                updated = s.setValue(Sail.TOP, up == null || !Sail.isSail(up) || up.getValue(Sail.FACING) != f)
+                    .setValue(Sail.BOTTOM, dn == null || !Sail.isSail(dn) || dn.getValue(Sail.FACING) != f);
             }
             if (updated != s) parts.set(i, new Part(part.pos(), updated));
         }
@@ -124,22 +124,31 @@ final class Spire extends Block {
 }
 
 final class Sail extends Block {
+    record Spec(boolean foreAft, double downwind, double upwind, double maxAngle, double stormResist) {}
+    static final Spec SQUARE_SPEC = new Spec(false, 1.05, 0.0, 135.0, 0.0);
+
     static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     static final BooleanProperty TOP = BooleanProperty.create("top");
     static final BooleanProperty BOTTOM = BooleanProperty.create("bottom");
+    final Spec spec;
 
-    Sail(Properties properties) {
+    Sail(Properties properties) { this(properties, SQUARE_SPEC); }
+    Sail(Properties properties, Spec spec) {
         super(properties);
+        this.spec = spec;
         registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH)
             .setValue(TOP, true).setValue(BOTTOM, true));
     }
+
+    static boolean isSail(BlockState state) { return state != null && state.getBlock() instanceof Sail; }
+    static Spec specOf(BlockState state) { return state != null && state.getBlock() instanceof Sail s ? s.spec : SQUARE_SPEC; }
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) {
         builder.add(FACING, TOP, BOTTOM);
     }
 
     private boolean end(BlockState neighbor, Direction facing) {
-        return !neighbor.is(this) || neighbor.getValue(FACING) != facing;
+        return !isSail(neighbor) || neighbor.getValue(FACING) != facing;
     }
 
     @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) {
@@ -162,7 +171,7 @@ final class Sail extends Block {
         var above = level.getBlockState(pos.above());
         boolean underYard = above.is(Fleet.mast) && above.getValue(Mast.AXIS) != Direction.Axis.Y;
         Direction.Axis spanAxis = underYard ? above.getValue(Mast.AXIS)
-            : above.is(Fleet.sail) ? state.getValue(FACING).getClockWise().getAxis() : null;
+            : isSail(above) ? state.getValue(FACING).getClockWise().getAxis() : null;
         if (spanAxis == null) return;
         Direction[] dirs = spanAxis == Direction.Axis.X
             ? new Direction[]{Direction.EAST, Direction.WEST}
@@ -171,7 +180,7 @@ final class Sail extends Block {
             for (int i = 1; i <= 16; i++) {
                 BlockPos target = pos.relative(dir, i);
                 BlockState up = level.getBlockState(target.above());
-                boolean match = underYard ? (up.is(Fleet.mast) && up.getValue(Mast.AXIS) == spanAxis) : up.is(Fleet.sail);
+                boolean match = underYard ? (up.is(Fleet.mast) && up.getValue(Mast.AXIS) == spanAxis) : isSail(up);
                 if (!match) break;
                 if (!level.getBlockState(target).canBeReplaced()) continue;
                 if (!consumeSail(player, stack)) return;
@@ -185,10 +194,11 @@ final class Sail extends Block {
 
     static boolean consumeSail(net.minecraft.world.entity.player.Player player, net.minecraft.world.item.ItemStack held) {
         if (player.hasInfiniteMaterials()) return true;
+        var targetItem = held.getItem();
         var inv = player.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             var s = inv.getItem(i);
-            if (s.is(Fleet.sail.asItem()) && s.getCount() > (s == held ? 1 : 0)) {
+            if (s.is(targetItem) && s.getCount() > (s == held ? 1 : 0)) {
                 s.shrink(1);
                 return true;
             }

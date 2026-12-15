@@ -890,9 +890,19 @@ public class FleetTests {
         }
         var megaHydro = new Hydrostatics(mega);
         int layeredCount = 0;
-        for (var l : megaHydro.layers) layeredCount += l.cells().length;
-        if (layeredCount != megaHydro.cells.size() || megaHydro.layers.length < 15)
-            throw new AssertionError("Hydrostatics layer indexing mismatch: " + layeredCount + " vs " + megaHydro.cells.size());
+        double layeredVol = 0, fullVol = 0;
+        for (var c : megaHydro.cells) fullVol += c.volume();
+        for (var l : megaHydro.layers) {
+            layeredCount += l.cells().length;
+            for (var c : l.cells()) layeredVol += c.volume();
+        }
+        if (layeredCount >= megaHydro.cells.size() || megaHydro.layers.length < 15 || Math.abs(layeredVol - fullVol) > fullVol * 0.12)
+            throw new AssertionError("Hydrostatics subsampling mismatch: count=" + layeredCount + "/" + megaHydro.cells.size() + " vol=" + layeredVol + "/" + fullVol);
+        // Verify new historical sail types (Bermuda upwind, Spinnaker downwind, Storm hurricane resist)
+        if (!Sail.isSail(Fleet.bermudaSail.defaultBlockState()) || Sail.specOf(Fleet.bermudaSail.defaultBlockState()).maxAngle() < 155.0
+                || Sail.specOf(Fleet.spinnakerSail.defaultBlockState()).downwind() < 1.35
+                || Sail.specOf(Fleet.stormSail.defaultBlockState()).stormResist() < 0.85)
+            throw new AssertionError("new sail specs invalid");
 
         // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
         Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);
