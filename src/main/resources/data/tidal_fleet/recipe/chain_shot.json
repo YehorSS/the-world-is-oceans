@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "I  ",
+    " C ",
+    "  I"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:iron_chain"
+  },
+  "result": {
+    "id": "tidal_fleet:chain_shot",
+    "count": 2
+  }
+}

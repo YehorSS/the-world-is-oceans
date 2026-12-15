@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " I ",
+    "IGI",
+    " I "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:tnt"
+  },
+  "result": {
+    "id": "tidal_fleet:heavy_shell",
+    "count": 2
+  }
+}

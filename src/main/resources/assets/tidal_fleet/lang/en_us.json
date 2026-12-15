@@ -354,5 +354,10 @@
   "fleet.cutter": "Cutter",
   "fleet.schooner": "Schooner",
   "fleet.traderName": "Merchant %s · %s",
-  "fleet.patrolName": "Naval patrol · %s"
+  "fleet.patrolName": "Naval patrol · %s",
+  "item.tidal_fleet.sniper_musket": "Scoped Naval Rifle (Sniper)",
+  "item.tidal_fleet.swift_shot": "Swift Shot (Fast, Lower Damage)",
+  "item.tidal_fleet.heavy_slug": "Heavy Slug (Slow, High Damage)",
+  "item.tidal_fleet.chain_shot": "Chain Shot (Fast, Shreds Sails)",
+  "item.tidal_fleet.heavy_shell": "Heavy Shell (Slow, Massive Hull Damage)"
 }

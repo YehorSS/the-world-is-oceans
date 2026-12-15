@@ -29,12 +29,22 @@ public final class Cannonball extends ThrowableItemProjectile {
     }
 
     public Cannonball(Level level, LivingEntity shooter, Vec3 pos, int kind, float damageOverride, int ignoreShipId) {
-        super(Fleet.cannonballEntity, pos.x, pos.y, pos.z, level,
-            (kind == Ballistics.CANNONBALL ? Fleet.cannonball : Fleet.leadShot).getDefaultInstance());
+        super(Fleet.cannonballEntity, pos.x, pos.y, pos.z, level, itemForKind(kind).getDefaultInstance());
         setOwner(shooter);
         entityData.set(KIND, kind);
         this.customDamage = damageOverride;
         this.sourceShipId = ignoreShipId;
+    }
+
+    private static Item itemForKind(int kind) {
+        return switch (kind) {
+            case Ballistics.CANNONBALL  -> Fleet.cannonball;
+            case Ballistics.CHAIN_SHOT  -> Fleet.chainShot;
+            case Ballistics.HEAVY_SHELL -> Fleet.heavyShell;
+            case Ballistics.SWIFT_SHOT  -> Fleet.swiftShot;
+            case Ballistics.HEAVY_SLUG  -> Fleet.heavySlug;
+            default                     -> Fleet.leadShot;
+        };
     }
 
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {
@@ -47,7 +57,7 @@ public final class Cannonball extends ThrowableItemProjectile {
     boolean isSubmerged() { return submerged; }
 
     @Override protected Item getDefaultItem() {
-        return kind() == Ballistics.CANNONBALL ? Fleet.cannonball : Fleet.leadShot;
+        return itemForKind(kind());
     }
 
     /** Gravity and drag are integrated directly by our unified Ballistics + SeaPhysics engine. */
@@ -136,15 +146,27 @@ public final class Cannonball extends ThrowableItemProjectile {
         setPos(hitWorld);
 
         // 1. Sails: tear canvas and punch straight through with minimal slowdown
+        int k = kind();
         if (state.is(Fleet.sail)) {
-            ship.sailDamage(ship.sailDamage() + (spec.breaches() ? 8 : 2));
+            int wear = k == Ballistics.CHAIN_SHOT ? 20 : (spec.breaches() ? 8 : 2);
+            ship.sailDamage(ship.sailDamage() + wear);
             srv.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state),
-                hitWorld.x, hitWorld.y, hitWorld.z, spec.breaches() ? 14 : 5, 0.25, 0.25, 0.25, 0.08);
+                hitWorld.x, hitWorld.y, hitWorld.z, spec.heavy() ? 16 : 5, 0.25, 0.25, 0.25, 0.08);
             srv.playSound(null, hitWorld.x, hitWorld.y, hitWorld.z, SoundEvents.WOOL_BREAK,
                 SoundSource.BLOCKS, 1.0f, 0.9f);
-            if (spec.breaches()) ship.breakPart(part.pos());
+            if (spec.breaches() || k == Ballistics.CHAIN_SHOT) {
+                ship.breakPart(part.pos());
+                if (k == Ballistics.CHAIN_SHOT) {
+                    int torn = 0;
+                    for (var dir : net.minecraft.core.Direction.values()) {
+                        var adj = part.pos().relative(dir);
+                        Part nb = ship.layout.at.get(adj);
+                        if (nb != null && nb.state().is(Fleet.sail) && ship.breakPart(adj) && ++torn >= 2) break;
+                    }
+                }
+            }
             // Punch through sail canvas
-            Vec3 through = vel.scale(spec.breaches() ? 0.85 : 0.72);
+            Vec3 through = vel.scale(spec.heavy() ? 0.88 : 0.74);
             setPos(hitWorld.add(vel.normalize().scale(0.55)));
             setDeltaMovement(through);
             return;
@@ -170,27 +192,30 @@ public final class Cannonball extends ThrowableItemProjectile {
 
         if (spec.breaches()) {
             double speed = vel.length();
-            ship.applyRecoil(part.pos(), vel.normalize().scale(-1), 16.0);
+            boolean heavyShell = k == Ballistics.HEAVY_SHELL;
+            ship.applyRecoil(part.pos(), vel.normalize().scale(-1), heavyShell ? 22.0 : 16.0);
 
-            // Local hull destruction: break impacted block and 1 adjacent plank on high-energy hits
+            // Local hull destruction: standard ball breaks 1-2 blocks, heavy shell breaks up to 4 blocks
             boolean broke = ship.breakPart(part.pos());
-            if (broke && speed > 1.15) {
+            int extraBudget = heavyShell ? 3 : (speed > 1.15 ? 1 : 0);
+            if (broke && extraBudget > 0) {
+                int extra = 0;
                 for (var dir : net.minecraft.core.Direction.values()) {
                     var adj = part.pos().relative(dir);
                     Part nb = ship.layout.at.get(adj);
                     if (nb != null && !nb.state().is(Fleet.wheel) && !nb.state().is(Fleet.cannon)) {
-                        ship.breakPart(adj);
-                        break;
+                        if (ship.breakPart(adj) && ++extra >= extraBudget) break;
                     }
                 }
             }
 
             // Wooden splinter blast hurts crew/entities behind the hit bulwark
-            AABB blast = AABB.ofSize(hitWorld, 6.4, 4.0, 6.4);
+            double radius = heavyShell ? 4.2 : 3.2;
+            AABB blast = AABB.ofSize(hitWorld, radius * 2, 4.5, radius * 2);
             for (LivingEntity victim : srv.getEntitiesOfClass(LivingEntity.class, blast)) {
                 double d = victim.position().distanceTo(hitWorld);
-                if (d < 3.2) {
-                    float splinterDmg = (float) (5.5 * (1.0 - d / 3.2));
+                if (d < radius) {
+                    float splinterDmg = (float) ((heavyShell ? 8.5 : 5.5) * (1.0 - d / radius));
                     victim.hurtServer(srv, damageSources().thrown(this, getOwner()), splinterDmg);
                     Vec3 away = victim.position().subtract(hitWorld).normalize();
                     victim.push(away.x * 0.45, 0.22, away.z * 0.45);
@@ -228,7 +253,8 @@ public final class Cannonball extends ThrowableItemProjectile {
             Ballistics.Spec spec = Ballistics.spec(k);
             Vec3 vel = getDeltaMovement();
             double speed = vel.length();
-            boolean headshot = k == Ballistics.LEAD_SHOT && target instanceof LivingEntity
+            boolean headshot = (k == Ballistics.LEAD_SHOT || k == Ballistics.SWIFT_SHOT || k == Ballistics.HEAVY_SLUG)
+                && target instanceof LivingEntity
                 && hit.getLocation().y >= target.getEyeY() - 0.28;
             float baseDmg = customDamage > 0 ? customDamage : spec.damage();
             float dmg = Ballistics.kineticDamage(baseDmg, speed, k, headshot, submerged);

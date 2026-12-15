@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " G ",
+    "IIM",
+    " P "
+  ],
+  "key": {
+    "G": "minecraft:spyglass",
+    "I": "minecraft:iron_ingot",
+    "M": "tidal_fleet:naval_musket",
+    "P": "minecraft:gold_ingot"
+  },
+  "result": {
+    "id": "tidal_fleet:sniper_musket",
+    "count": 1
+  }
+}

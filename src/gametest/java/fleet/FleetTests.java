@@ -818,32 +818,42 @@ public class FleetTests {
         if (sweptHit == null || !sweptHit.part().pos().equals(new BlockPos(-1, 1, 1)))
             throw new AssertionError("swept hull raycast tunneled or missed wall: " + sweptHit);
 
-        // Firearms: Pistol, Musket, Blunderbuss (7 pellets) + survival ammo consumption
+        // Firearms: Pistol, Musket, Sniper (ADS + Swift Shot), Blunderbuss (7 pellets) + survival ammo consumption
         player.getAbilities().instabuild = false;
         player.setPos(o.getX() + 0.5, o.getY() + 8, o.getZ() + 0.5);
         var pistol = new net.minecraft.world.item.ItemStack(Fleet.flintlockPistol);
         var musket = new net.minecraft.world.item.ItemStack(Fleet.navalMusket);
+        var sniper = new net.minecraft.world.item.ItemStack(Fleet.sniperMusket);
         var blunder = new net.minecraft.world.item.ItemStack(Fleet.blunderbuss);
 
-        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, sniper);
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new net.minecraft.world.item.ItemStack(Fleet.swiftShot, 1));
         player.getInventory().add(new net.minecraft.world.item.ItemStack(Fleet.leadShot, 3));
-        if (!pistol.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
+        if (!((Firearms.FirearmItem) sniper.getItem()).tryFire(world, player, sniper, net.minecraft.world.InteractionHand.MAIN_HAND, true))
+            throw new AssertionError("sniper failed to fire with swift_shot");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
+        if (!((Firearms.FirearmItem) pistol.getItem()).tryFire(world, player, pistol, net.minecraft.world.InteractionHand.MAIN_HAND, false))
             throw new AssertionError("pistol failed to fire");
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, musket);
-        if (!musket.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
+        if (!((Firearms.FirearmItem) musket.getItem()).tryFire(world, player, musket, net.minecraft.world.InteractionHand.MAIN_HAND, true))
             throw new AssertionError("musket failed to fire");
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, blunder);
-        if (!blunder.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
+        if (!((Firearms.FirearmItem) blunder.getItem()).tryFire(world, player, blunder, net.minecraft.world.InteractionHand.MAIN_HAND, true))
             throw new AssertionError("blunderbuss failed to fire");
 
         var shots = world.getEntitiesOfClass(Cannonball.class, new AABB(o).inflate(16));
-        if (shots.size() != 9) // 1 pistol + 1 musket + 7 blunderbuss pellets
-            throw new AssertionError("expected 9 firearm projectiles (1+1+7), got " + shots.size());
-        // Verify ammo was consumed (0 lead_shot remaining -> next shot fails)
+        if (shots.size() != 10) // 1 sniper + 1 pistol + 1 musket + 7 blunderbuss pellets
+            throw new AssertionError("expected 10 firearm projectiles (1+1+1+7), got " + shots.size());
+        // Verify ammo was consumed (0 shots remaining -> next shot fails)
         player.getCooldowns().removeCooldown(Fleet.id("flintlock_pistol"));
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pistol);
-        if (pistol.use(world, player, net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction())
-            throw new AssertionError("pistol fired with 0 lead_shot in survival!");
+        if (((Firearms.FirearmItem) pistol.getItem()).tryFire(world, player, pistol, net.minecraft.world.InteractionHand.MAIN_HAND, false))
+            throw new AssertionError("pistol fired with 0 ammo in survival!");
+        // Verify fast vs heavy ammo ballistic specs
+        if (Ballistics.spec(Ballistics.SWIFT_SHOT).speedScale() <= 1.2 || Ballistics.spec(Ballistics.HEAVY_SLUG).damage() <= Ballistics.spec(Ballistics.LEAD_SHOT).damage())
+            throw new AssertionError("firearm ammo speed/damage tradeoffs invalid");
+        if (Ballistics.spec(Ballistics.CHAIN_SHOT).speedScale() <= 1.2 || Ballistics.spec(Ballistics.HEAVY_SHELL).damage() <= Ballistics.spec(Ballistics.CANNONBALL).damage())
+            throw new AssertionError("cannon ammo speed/damage tradeoffs invalid");
 
         // Verify layer-culled Hydrostatics on a tall flagship: exact cell count & fast tick (<1ms/tick)
         var mega = new java.util.ArrayList<Part>(Shipyard.design(7));

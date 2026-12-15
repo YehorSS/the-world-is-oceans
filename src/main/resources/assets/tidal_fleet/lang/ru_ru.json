@@ -354,5 +354,10 @@
   "fleet.cutter": "Куттер",
   "fleet.schooner": "Шхуна",
   "fleet.traderName": "Купеческий %s · %s",
-  "fleet.patrolName": "Морской патруль · %s"
+  "fleet.patrolName": "Морской патруль · %s",
+  "item.tidal_fleet.sniper_musket": "Снайперский штуцер (Оптика)",
+  "item.tidal_fleet.swift_shot": "Скоростная пуля (быстрая, меньше урона)",
+  "item.tidal_fleet.heavy_slug": "Тяжёлая пуля (медленная, высокий урон)",
+  "item.tidal_fleet.chain_shot": "Книппель (быстрый, рвёт паруса)",
+  "item.tidal_fleet.heavy_shell": "Тяжёлое бомбическое ядро (медленное, огромный урон)"
 }

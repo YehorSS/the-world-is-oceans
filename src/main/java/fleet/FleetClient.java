@@ -152,6 +152,8 @@ public class FleetClient implements ClientModInitializer {
             Fleet.id("perf_debug"), (graphics, tickCounter) -> renderPerfOverlay(graphics));
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Fleet.id("ship_beacon"), (graphics, tickCounter) -> renderShipBeacon(graphics));
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Fleet.id("firearm_scope"), (graphics, tickCounter) -> FirearmClient.renderScopeOverlay(graphics));
     }
 
     private static final String[] COMPASS_ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};

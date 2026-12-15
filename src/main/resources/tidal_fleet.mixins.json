@@ -3,6 +3,6 @@
   "package": "fleet.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": ["DeckMixin","EntityDeckMixin","SleepMixin","FurnaceMixin","ShipFluidMixin","DeckStepMixin"],
-  "client": ["DeckUseMixin","DeckWalkMixin"],
+  "client": ["DeckUseMixin","DeckWalkMixin","FirearmAttackMixin","FirearmRenderMixin","FirearmFovMixin"],
   "injectors": {"defaultRequire":1}
 }

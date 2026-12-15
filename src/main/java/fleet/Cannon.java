@@ -20,8 +20,38 @@ import net.minecraft.world.phys.*;
 
 final class Cannon extends Furniture {
     private static final Map<UUID, Long> cooldowns = new WeakHashMap<>();
-    private static final Set<String> loaded = new HashSet<>();
+    private static final Map<String, Integer> loaded = new HashMap<>();
     private static final Map<UUID, Gunner> gunners = new HashMap<>();
+
+    private static boolean isShell(ItemStack stack) {
+        return stack.is(Fleet.cannonball) || stack.is(Fleet.chainShot) || stack.is(Fleet.heavyShell);
+    }
+
+    private static int shellKind(ItemStack stack) {
+        if (stack.is(Fleet.chainShot)) return Ballistics.CHAIN_SHOT;
+        if (stack.is(Fleet.heavyShell)) return Ballistics.HEAVY_SHELL;
+        return Ballistics.CANNONBALL;
+    }
+
+    private static int consumeShell(ServerPlayer player) {
+        ItemStack main = player.getMainHandItem();
+        if (isShell(main)) {
+            int k = shellKind(main);
+            if (!player.hasInfiniteMaterials()) main.shrink(1);
+            return k;
+        }
+        ItemStack off = player.getOffhandItem();
+        if (isShell(off)) {
+            int k = shellKind(off);
+            if (!player.hasInfiniteMaterials()) off.shrink(1);
+            return k;
+        }
+        if (player.hasInfiniteMaterials()) return Ballistics.CANNONBALL;
+        if (Port.pay(player, Fleet.heavyShell, 1)) return Ballistics.HEAVY_SHELL;
+        if (Port.pay(player, Fleet.chainShot, 1)) return Ballistics.CHAIN_SHOT;
+        if (Port.pay(player, Fleet.cannonball, 1)) return Ballistics.CANNONBALL;
+        return -1;
+    }
 
     static final class Gunner {
         final int shipId;
@@ -87,7 +117,7 @@ final class Cannon extends Furniture {
                     p.resetFallDistance();
                 }
                 if (p.tickCount % 5 == 0) {
-                    boolean isLoaded = loaded.contains(g.key()) || p.hasInfiniteMaterials();
+                    boolean isLoaded = loaded.containsKey(g.key()) || p.hasInfiniteMaterials();
                     p.sendOverlayMessage(Component.translatable(isLoaded ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
                 }
             }
@@ -120,14 +150,14 @@ final class Cannon extends Furniture {
                                                     BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (player instanceof ServerPlayer sp) {
             mount(sp, -1, pos, state.getValue(FACING));
-            if (stack.is(Fleet.cannonball)) handleAction(sp, 1);
+            if (isShell(stack)) handleAction(sp, 1);
         }
         return InteractionResult.SUCCESS;
     }
 
     static void openOnDeck(Ship ship, ServerPlayer player, Part part) {
         mount(player, ship.getId(), part.pos(), part.state().getValue(FACING));
-        if (player.getMainHandItem().is(Fleet.cannonball)) handleAction(player, 1);
+        if (isShell(player.getMainHandItem())) handleAction(player, 1);
     }
 
     private static void mount(ServerPlayer player, int shipId, BlockPos pos, Direction facing) {
@@ -136,7 +166,7 @@ final class Cannon extends Furniture {
         if (breech == null) return;
         gunners.put(player.getUUID(), g);
         player.teleportTo(breech.x, breech.y, breech.z);
-        boolean isLoaded = loaded.contains(g.key()) || player.hasInfiniteMaterials();
+        boolean isLoaded = loaded.containsKey(g.key()) || player.hasInfiniteMaterials();
         sendSync(player, true, isLoaded, shipId, pos);
         player.sendOverlayMessage(Component.translatable(isLoaded ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
     }
@@ -152,12 +182,13 @@ final class Cannon extends Furniture {
         ServerLevel world = player.level();
         String key = g.key();
         if (action == 1) {
-            if (loaded.contains(key)) return;
-            if (!player.hasInfiniteMaterials() && !Port.pay(player, Fleet.cannonball, 1)) {
+            if (loaded.containsKey(key)) return;
+            int ammoKind = consumeShell(player);
+            if (ammoKind < 0) {
                 Helm.fail(player, "needCannonball");
                 return;
             }
-            loaded.add(key);
+            loaded.put(key, ammoKind);
             world.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.0f, 0.7f);
             sendSync(player, true, true, g.shipId, g.pos);
@@ -165,9 +196,15 @@ final class Cannon extends Furniture {
             return;
         }
         if (action == 2) {
-            if (!loaded.contains(key) && !player.hasInfiniteMaterials()) {
-                Helm.fail(player, "cannonEmpty");
-                return;
+            Integer ammoKind = loaded.get(key);
+            if (ammoKind == null) {
+                if (!player.hasInfiniteMaterials()) {
+                    Helm.fail(player, "cannonEmpty");
+                    return;
+                }
+                ammoKind = isShell(player.getMainHandItem()) ? shellKind(player.getMainHandItem())
+                    : isShell(player.getOffhandItem()) ? shellKind(player.getOffhandItem())
+                    : Ballistics.CANNONBALL;
             }
             Vec3 aimDir = player.getLookAngle().normalize();
             Vec3 muzzle;
@@ -178,7 +215,7 @@ final class Cannon extends Furniture {
             } else {
                 muzzle = Vec3.atCenterOf(g.pos).add(0, 0.18, 0).add(aimDir.scale(1.05));
             }
-            if (fireLoaded(world, player, muzzle, aimDir, carrier, g.pos)) {
+            if (fireLoaded(world, player, muzzle, aimDir, carrier, g.pos, ammoKind)) {
                 loaded.remove(key);
                 sendSync(player, true, player.hasInfiniteMaterials(), g.shipId, g.pos);
                 player.sendOverlayMessage(Component.translatable(
@@ -188,20 +225,21 @@ final class Cannon extends Furniture {
     }
 
     static boolean fireLoaded(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir) {
-        return fireLoaded(world, player, muzzle, dir, null, BlockPos.ZERO);
+        return fireLoaded(world, player, muzzle, dir, null, BlockPos.ZERO, Ballistics.CANNONBALL);
     }
 
-    static boolean fireLoaded(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir, Ship carrier, BlockPos cannonPos) {
+    static boolean fireLoaded(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir, Ship carrier, BlockPos cannonPos, int ammoKind) {
         long now = world.getGameTime();
         long ready = cooldowns.getOrDefault(player.getUUID(), 0L);
         if (now < ready) return false;
         cooldowns.put(player.getUUID(), now + 24);
+        Ballistics.Spec spec = Ballistics.spec(ammoKind);
         Vec3 carrierVel = carrier != null ? carrier.getDeltaMovement() : Ballistics.carrierVelocity(player);
         int ignoreId = carrier != null ? carrier.getId() : -1;
-        Cannonball ball = new Cannonball(world, player, muzzle, Ballistics.CANNONBALL, -1f, ignoreId);
-        ball.setDeltaMovement(Ballistics.launchVelocity(dir, 2.05, carrierVel, 0.012, world.getRandom()));
+        Cannonball ball = new Cannonball(world, player, muzzle, ammoKind, -1f, ignoreId);
+        ball.setDeltaMovement(Ballistics.launchVelocity(dir, 2.05 * spec.speedScale(), carrierVel, 0.012, world.getRandom()));
         world.addFreshEntity(ball);
-        if (carrier != null) carrier.applyRecoil(cannonPos, dir, 14.0);
+        if (carrier != null) carrier.applyRecoil(cannonPos, dir, ammoKind == Ballistics.HEAVY_SHELL ? 19.0 : 14.0);
         world.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 8, 0.12, 0.12, 0.12, 0.08);
         world.sendParticles(ParticleTypes.LARGE_SMOKE, muzzle.x, muzzle.y, muzzle.z, 12, 0.2, 0.2, 0.2, 0.05);
         world.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.GENERIC_EXPLODE.value(),
@@ -210,10 +248,11 @@ final class Cannon extends Furniture {
     }
 
     static boolean fire(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir, ItemStack ammo) {
+        int ammoKind = shellKind(ammo);
         if (!player.hasInfiniteMaterials()) {
-            if (!ammo.is(Fleet.cannonball)) return false;
+            if (!isShell(ammo)) return false;
             ammo.consume(1, player);
         }
-        return fireLoaded(world, player, muzzle, dir);
+        return fireLoaded(world, player, muzzle, dir, null, BlockPos.ZERO, ammoKind);
     }
 }

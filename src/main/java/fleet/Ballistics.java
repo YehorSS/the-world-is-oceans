@@ -12,21 +12,33 @@ import net.minecraft.world.phys.Vec3;
  * swept continuous ship-hull raycast (zero tunneling), and hydrodynamic water ricochet/drag.
  */
 final class Ballistics {
-    static final int CANNONBALL = 0;
-    static final int LEAD_SHOT  = 1;
-    static final int GRAPESHOT  = 2;
+    static final int CANNONBALL  = 0;
+    static final int LEAD_SHOT   = 1;
+    static final int GRAPESHOT   = 2;
+    static final int SWIFT_SHOT  = 3;
+    static final int HEAVY_SLUG  = 4;
+    static final int CHAIN_SHOT  = 5;
+    static final int HEAVY_SHELL = 6;
 
     record Spec(double gravity, double airDrag, double windScale, double waterDrag,
-                float damage, double knockback, boolean heavy, boolean breaches, int maxAge) {}
+                float damage, double knockback, double speedScale, boolean heavy, boolean breaches, int maxAge) {}
 
     private static final Spec[] SPECS = {
-        new Spec(0.036, 0.994, 0.0012, 0.78, 15.0f, 0.90, true,  true,  220), // CANNONBALL
-        new Spec(0.017, 0.992, 0.0022, 0.72, 11.5f, 0.45, false, false, 120), // LEAD_SHOT
-        new Spec(0.028, 0.962, 0.0035, 0.68,  3.8f, 0.25, false, false,  55)  // GRAPESHOT
+        new Spec(0.036, 0.994, 0.0012, 0.78, 15.0f, 0.90, 1.00, true,  true,  220), // 0: CANNONBALL (balanced)
+        new Spec(0.017, 0.992, 0.0022, 0.72, 11.5f, 0.45, 1.00, false, false, 120), // 1: LEAD_SHOT (balanced)
+        new Spec(0.028, 0.962, 0.0035, 0.68,  3.8f, 0.25, 1.00, false, false,  55), // 2: GRAPESHOT (blunderbuss)
+        new Spec(0.009, 0.996, 0.0011, 0.76,  8.5f, 0.28, 1.38, false, false, 140), // 3: SWIFT_SHOT (fast, flat, lower dmg)
+        new Spec(0.027, 0.986, 0.0026, 0.70, 16.5f, 0.85, 0.72, false, false, 100), // 4: HEAVY_SLUG (slow, arcing, huge dmg)
+        new Spec(0.024, 0.995, 0.0014, 0.78, 10.5f, 0.65, 1.35, true,  false, 220), // 5: CHAIN_SHOT (fast cannon, shreds sails)
+        new Spec(0.048, 0.991, 0.0010, 0.76, 23.5f, 1.35, 0.72, true,  true,  220)  // 6: HEAVY_SHELL (slow cannon, massive hull damage)
     };
 
     static Spec spec(int kind) {
         return SPECS[Math.clamp(kind, 0, SPECS.length - 1)];
+    }
+
+    static boolean isCannonAmmo(int kind) {
+        return kind == CANNONBALL || kind == CHAIN_SHOT || kind == HEAVY_SHELL;
     }
 
     /** Velocity of the ship carrying a shooter (riding or standing on deck), or Vec3.ZERO. */
@@ -96,8 +108,16 @@ final class Ballistics {
 
     /** Scale damage by current kinetic velocity relative to nominal muzzle speed. */
     static float kineticDamage(float baseDamage, double speed, int kind, boolean headshot, boolean submerged) {
-        double ref = kind == CANNONBALL ? 1.55 : kind == LEAD_SHOT ? 2.8 : 1.9;
-        double factor = Math.clamp(speed / ref, 0.35, 1.35);
+        double ref = switch (kind) {
+            case CANNONBALL  -> 1.55;
+            case CHAIN_SHOT  -> 2.05;
+            case HEAVY_SHELL -> 1.15;
+            case SWIFT_SHOT  -> 3.60;
+            case HEAVY_SLUG  -> 2.00;
+            case GRAPESHOT   -> 1.90;
+            default          -> 2.80;
+        };
+        double factor = Math.clamp(speed / ref, 0.45, 1.35);
         float dmg = (float) (baseDamage * factor);
         if (headshot) dmg *= 1.6f;
         if (submerged) dmg *= 0.4f;
