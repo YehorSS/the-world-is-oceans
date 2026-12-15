@@ -112,7 +112,7 @@ final class DeckLayout {
         Hit best=null;
         for(var part:at.values()) {
             var p=part.pos();
-            if(start.distanceToSqr(p.getCenter())>81) continue;
+            if(start.distanceToSqr(p.getCenter())>256) continue;
             var shape=part.state().getShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO);
             var hit=shape.clip(start,stop,p);
             if(hit==null) continue;

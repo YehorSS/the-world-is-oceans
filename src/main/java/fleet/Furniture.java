@@ -24,6 +24,38 @@ class Furniture extends Block {
     @Override protected BlockState mirror(BlockState state,Mirror mirror) {
         return state.setValue(FACING,mirror.mirror(state.getValue(FACING)));
     }
+    @Override protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state,
+            net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.phys.BlockHitResult hit) {
+        if (this == Fleet.pump) {
+            if (level instanceof net.minecraft.server.level.ServerLevel srv) {
+                int drained = drainWaterAround(srv, pos, 5);
+                srv.playSound(null, pos, net.minecraft.sounds.SoundEvents.BUCKET_EMPTY,
+                    net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, drained > 0 ? 1.15f : 0.75f);
+                srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                    pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, 14, 0.35, 0.4, 0.35, 0.12);
+            }
+            return net.minecraft.world.InteractionResult.SUCCESS;
+        }
+        return super.useWithoutItem(state, level, pos, player, hit);
+    }
+
+    static int drainWaterAround(net.minecraft.server.level.ServerLevel srv, BlockPos center, int radius) {
+        int drained = 0;
+        for (var p : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
+            if (p.distSqr(center) > radius * radius) continue;
+            var st = srv.getBlockState(p);
+            if (st.is(Blocks.WATER)) {
+                srv.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
+                if (++drained >= 96) break;
+            } else if (st.hasProperty(BlockStateProperties.WATERLOGGED) && st.getValue(BlockStateProperties.WATERLOGGED)) {
+                srv.setBlock(p, st.setValue(BlockStateProperties.WATERLOGGED, false), 3);
+                if (++drained >= 96) break;
+            }
+        }
+        return drained;
+    }
+
     @Override protected net.minecraft.world.InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack,
             BlockState state,net.minecraft.world.level.Level level,BlockPos pos,net.minecraft.world.entity.player.Player player,
             net.minecraft.world.InteractionHand hand,net.minecraft.world.phys.BlockHitResult hit) {

@@ -198,24 +198,14 @@ public final class Cannonball extends ThrowableItemProjectile {
         srv.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state),
             hitWorld.x, hitWorld.y, hitWorld.z, spec.breaches() ? 22 : 7, 0.3, 0.3, 0.3, 0.14);
 
-        if (spec.breaches()) {
+        if (spec.breaches() || k == Ballistics.CHAIN_SHOT) {
             double speed = vel.length();
             boolean heavyShell = k == Ballistics.HEAVY_SHELL;
-            ship.applyRecoil(part.pos(), vel.normalize().scale(-1), heavyShell ? 22.0 : 16.0);
+            ship.applyRecoil(part.pos(), vel.normalize().scale(-1), (heavyShell ? 22.0 : 16.0) * powerMult);
 
-            // Local hull destruction: scales with shell type and cannon caliber (heavy mortar + shell breaks up to 6 blocks)
-            boolean broke = ship.breakPart(part.pos());
-            int extraBudget = (int) Math.round((heavyShell ? 3 : (speed > 1.15 ? 1 : 0)) * powerMult);
-            if (broke && extraBudget > 0) {
-                int extra = 0;
-                for (var dir : net.minecraft.core.Direction.values()) {
-                    var adj = part.pos().relative(dir);
-                    Part nb = ship.layout.at.get(adj);
-                    if (nb != null && !nb.state().is(Fleet.wheel) && !Cannon.isCannon(nb.state())) {
-                        if (ship.breakPart(adj) && ++extra >= extraBudget) break;
-                    }
-                }
-            }
+            // Real visible hull breach crater on the struck ship (scales with shell & cannon caliber)
+            double holeR = (heavyShell ? 2.25 : k == Ballistics.CHAIN_SHOT ? 1.1 : 1.55) * Math.sqrt(powerMult);
+            int broken = ship.damageHullSphere(part.pos(), Math.min(3.0, holeR), false);
 
             // Wooden splinter blast hurts crew/entities behind the hit bulwark
             double radius = (heavyShell ? 4.2 : 3.2) * Math.sqrt(powerMult);
@@ -231,7 +221,7 @@ public final class Cannonball extends ThrowableItemProjectile {
             }
 
             // High-energy cannonballs can punch clean through thin wooden bulwarks
-            if (broke && speed > 1.1) {
+            if (broken > 0 && speed > 1.1) {
                 srv.sendParticles(ParticleTypes.EXPLOSION, hitWorld.x, hitWorld.y, hitWorld.z, 1, 0.15, 0.15, 0.15, 0.0);
                 srv.playSound(null, hitWorld.x, hitWorld.y, hitWorld.z, SoundEvents.GENERIC_EXPLODE.value(),
                     SoundSource.BLOCKS, 1.3f, 0.95f);

@@ -69,6 +69,29 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         if(state.is(BlockTags.BEDS)) { ship.berths.sleep(player,part);return; }
         if(state.is(Fleet.anchor)) { ship.mooring.toggleAnchor(player,p);return; }
         if(state.is(Fleet.bollard)) { ship.mooring.toggleRope(player,p);return; }
+        if(state.is(Fleet.sail) || state.is(Fleet.mast)) {
+            var held = player.getMainHandItem();
+            if(ship.sailDamage()>0 && (player.hasInfiniteMaterials() || held.is(Items.STRING) || held.is(net.minecraft.tags.ItemTags.WOOL))) {
+                ship.repairSails(player);
+                return;
+            }
+        }
+        if(state.is(Fleet.pump)) {
+            if(ship.bilge!=null) {
+                java.util.Arrays.fill(ship.bilge.amounts, 0);
+                ship.bilge.water = 0;
+                ship.bilge.holes.clear();
+                ship.bilge.breach = null;
+                ship.syncWater();
+            }
+            var wp = BlockPos.containing(ship.point(part.pos()));
+            Furniture.drainWaterAround(player.level(), wp, 4);
+            player.level().playSound(null, wp, net.minecraft.sounds.SoundEvents.BUCKET_EMPTY,
+                net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, 1.15f);
+            player.level().sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                wp.getX() + 0.5, wp.getY() + 1.1, wp.getZ() + 0.5, 16, 0.35, 0.4, 0.35, 0.12);
+            return;
+        }
         if(Cannon.isCannon(state)) { Cannon.openOnDeck(ship,player,part);return; }
         if(hand.getItem() instanceof BlockItem) place(ship,player,hit);
     }
@@ -174,7 +197,9 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         if(part.state().is(BlockTags.BEDS)) removed.add(p.relative(BedBlock.getConnectedDirection(part.state())));
         var next=new LinkedHashMap<>(ship.layout.at);
         removed.forEach(next::remove);
-        if(next.size()<3 || !joined(next.keySet())) { Helm.fail(player,"split");return; }
+        boolean isRigging = part.state().is(Fleet.sail) || part.state().is(Fleet.mast);
+        boolean wasJoined = joined(ship.layout.at.keySet());
+        if(next.size()<3 || (!isRigging && wasJoined && !joined(next.keySet()))) { Helm.fail(player,"split");return; }
         for(var q:removed) {
             var above=next.get(q.above());
             if(above!=null && above.state().is(BlockTags.BEDS)) { Helm.fail(player,"busy");return; }

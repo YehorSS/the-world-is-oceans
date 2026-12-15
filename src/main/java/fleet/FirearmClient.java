@@ -92,8 +92,9 @@ public final class FirearmClient {
         return mc.player != null && mc.player.getMainHandItem().getItem() instanceof Firearms.FirearmItem;
     }
 
-    /** Hide vanilla Minecraft crosshair whenever aiming down sights with any firearm. */
+    /** Hide vanilla Minecraft crosshair whenever aiming down sights or manning a cannon. */
     public static boolean hideCrosshair() {
+        if (CannonScreen.manning) return true;
         return adsProgress > 0.35f && isHoldingFirearm(Minecraft.getInstance());
     }
 
@@ -130,9 +131,10 @@ public final class FirearmClient {
         }
     }
 
-    /** Smooth FOV zoom while aiming down sights (adapts to attached scope). */
+    /** Smooth FOV zoom while aiming down sights or manning the long-range culverin cannon. */
     public static float fovMultiplier(AbstractClientPlayer player) {
         if (player != Minecraft.getInstance().player) return 1.0f;
+        if (CannonScreen.manning && CannonScreen.cannonKind == 1) return 0.72f;
         tickSmooth();
         if (adsProgress <= 0.001f) return 1.0f;
         ItemStack stack = player.getMainHandItem();

@@ -240,6 +240,35 @@ public final class Ship extends Entity {
         setHull(updated);
         return true;
     }
+
+    /** Breach a spherical crater of blocks on the ship in a single fast hull update. */
+    int damageHullSphere(BlockPos center, double radius, boolean sailsOnly) {
+        if (parts.size() <= 4) return 0;
+        double r2 = radius * radius;
+        var updated = new ArrayList<Part>(parts.size());
+        int broken = 0;
+        int minLeft = 4;
+        for (Part part : parts) {
+            BlockPos p = part.pos();
+            boolean protect = part.state().is(Fleet.wheel) || Cannon.isCannon(part.state())
+                || (sailsOnly && !part.state().is(Fleet.sail));
+            if (!protect && p.distSqr(center) <= r2 && (parts.size() - broken) > minLeft) {
+                broken++;
+            } else {
+                updated.add(part);
+            }
+        }
+        if (broken > 0) {
+            setHull(updated);
+            // Sink heavily crippled NPC ships when reduced below 18 blocks
+            if (voyage >= 0 && updated.size() < 18 && level() instanceof ServerLevel srv) {
+                srv.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
+                    getX(), getY() + 1.5, getZ(), 2, 1.5, 1.0, 1.5, 0.0);
+                discard();
+            }
+        }
+        return broken;
+    }
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
         if(DATA.equals(key) && entityData.get(DATA).startsWith("npc:")) {

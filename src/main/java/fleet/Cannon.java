@@ -65,13 +65,21 @@ final class Cannon extends Furniture {
         String key() { return shipId + ":" + pos.asLong(); }
     }
 
-    /** Server -> Client: whether player is currently manning a cannon, if it's loaded, and which cannon. */
-    record Sync(boolean active, boolean loaded, int shipId, BlockPos pos) implements CustomPacketPayload {
+    /** Server -> Client: whether player is currently manning a cannon, if it's loaded, which cannon, and its kind (0=std,1=long,2=mortar). */
+    record Sync(boolean active, boolean loaded, int shipId, BlockPos pos, int kind) implements CustomPacketPayload {
         static final Type<Sync> TYPE = new Type<>(Fleet.id("cannon_sync"));
         static final StreamCodec<RegistryFriendlyByteBuf, Sync> CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, Sync::active, ByteBufCodecs.BOOL, Sync::loaded,
-            ByteBufCodecs.VAR_INT, Sync::shipId, BlockPos.STREAM_CODEC, Sync::pos, Sync::new);
+            ByteBufCodecs.VAR_INT, Sync::shipId, BlockPos.STREAM_CODEC, Sync::pos,
+            ByteBufCodecs.VAR_INT, Sync::kind, Sync::new);
         @Override public Type<Sync> type() { return TYPE; }
+    }
+
+    static int kindOf(BlockState state) {
+        if (state == null) return 0;
+        if (state.is(Fleet.longCannon)) return 1;
+        if (state.is(Fleet.heavyMortar)) return 2;
+        return 0;
     }
 
     /** Client -> Server: action 1=load cannonball, 2=fire along mouse look, 3=leave cannon. */
@@ -119,14 +127,14 @@ final class Cannon extends Furniture {
                 ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
                 if (p == null || !p.isAlive() || p.isSpectator() || p.isShiftKeyDown()) {
                     it.remove();
-                    if (p != null) sendSync(p, false, false, -1, BlockPos.ZERO);
+                    if (p != null) sendSync(p, false, false, -1, BlockPos.ZERO, 0);
                     continue;
                 }
                 Gunner g = e.getValue();
                 Vec3 breech = breechPos(p.level(), g);
                 if (breech == null) {
                     it.remove();
-                    sendSync(p, false, false, -1, BlockPos.ZERO);
+                    sendSync(p, false, false, -1, BlockPos.ZERO, 0);
                     continue;
                 }
                 if (p.position().distanceToSqr(breech) > 0.04) {
@@ -142,9 +150,17 @@ final class Cannon extends Furniture {
         });
     }
 
-    private static void sendSync(ServerPlayer player, boolean active, boolean isLoaded, int shipId, BlockPos pos) {
+    private static void sendSync(ServerPlayer player, boolean active, boolean isLoaded, int shipId, BlockPos pos, int kind) {
         if (ServerPlayNetworking.canSend(player, Sync.TYPE))
-            ServerPlayNetworking.send(player, new Sync(active, isLoaded, shipId, pos));
+            ServerPlayNetworking.send(player, new Sync(active, isLoaded, shipId, pos, kind));
+    }
+
+    private static int gunnerKind(ServerLevel world, Gunner g) {
+        if (g.shipId >= 0 && world.getEntity(g.shipId) instanceof Ship s) {
+            var part = s.layout.at.get(g.pos);
+            return part != null ? kindOf(part.state()) : 0;
+        }
+        return world.isLoaded(g.pos) ? kindOf(world.getBlockState(g.pos)) : 0;
     }
 
     private static Vec3 breechPos(ServerLevel world, Gunner g) {
@@ -185,7 +201,7 @@ final class Cannon extends Furniture {
         gunners.put(player.getUUID(), g);
         player.teleportTo(breech.x, breech.y, breech.z);
         boolean isLoaded = loaded.containsKey(g.key()) || player.hasInfiniteMaterials();
-        sendSync(player, true, isLoaded, shipId, pos);
+        sendSync(player, true, isLoaded, shipId, pos, gunnerKind(player.level(), g));
         player.sendOverlayMessage(Component.translatable(isLoaded ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
     }
 
@@ -194,7 +210,7 @@ final class Cannon extends Furniture {
         if (g == null) return;
         if (action == 3) {
             gunners.remove(player.getUUID());
-            sendSync(player, false, false, -1, BlockPos.ZERO);
+            sendSync(player, false, false, -1, BlockPos.ZERO, 0);
             return;
         }
         ServerLevel world = player.level();
@@ -209,7 +225,7 @@ final class Cannon extends Furniture {
             loaded.put(key, ammoKind);
             world.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 1.0f, 0.7f);
-            sendSync(player, true, true, g.shipId, g.pos);
+            sendSync(player, true, true, g.shipId, g.pos, gunnerKind(world, g));
             player.sendOverlayMessage(Component.translatable("fleet.cannonHudReady"));
             return;
         }
@@ -239,7 +255,7 @@ final class Cannon extends Furniture {
             }
             if (fireLoaded(world, player, muzzle, aimDir, carrier, g.pos, ammoKind, cannonBlock)) {
                 loaded.remove(key);
-                sendSync(player, true, player.hasInfiniteMaterials(), g.shipId, g.pos);
+                sendSync(player, true, player.hasInfiniteMaterials(), g.shipId, g.pos, gunnerKind(world, g));
                 player.sendOverlayMessage(Component.translatable(
                     player.hasInfiniteMaterials() ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));
             }
