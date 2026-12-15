@@ -161,8 +161,8 @@ public class Fleet implements ModInitializer {
         Firearms.setup();
         Crew.setup();
         ShipAccess.setup();
-        mast = block("mast", Mast::new);
-        gaffMast = block("gaff_mast", Mast::new);
+        mast = block("mast", props -> new Mast(props.strength(6.0f, 12.0f)));
+        gaffMast = block("gaff_mast", props -> new Mast(props.strength(6.0f, 12.0f)));
         sail = block("sail", props -> new Sail(props.noCollision().sound(SoundType.WOOL)));
         studdingSail = block("studding_sail", p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(false, 1.18, 0.0, 132.0, -0.15)));
         bermudaSail = block("bermuda_sail",   p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.72, 1.18, 158.0,  0.15)));

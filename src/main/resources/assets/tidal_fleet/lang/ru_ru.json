@@ -62,6 +62,7 @@
   "fleet.brig": "Бриг",
   "fleet.frigate": "Фрегат",
   "fleet.liner": "Линейный корабль",
+  "fleet.end_ship": "Корабль Энда",
   "fleet.exchange": "Аукцион и контракты",
   "fleet.empty": "Нет предложений",
   "fleet.lot0": "Аукцион · %s кр. · %s сек.",

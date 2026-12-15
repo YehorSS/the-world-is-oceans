@@ -342,11 +342,15 @@ public final class Ship extends Entity {
         setHull(updated);
     }
 
+    private final Map<BlockPos, Integer> mastHits = new HashMap<>();
+
     /** Locally destroy a single block on the ship (combat impact). Preserves saved blueprint for repair. */
     boolean breakPart(BlockPos p) {
         if (parts.size() <= 4) return false;
         Part target = layout.at.get(p);
         if (target == null || target.state().is(Fleet.wheel)) return false;
+        if (Mast.isMast(target.state()) && mastHits.merge(p, 1, Integer::sum) < 3) return false;
+        mastHits.remove(p);
         var updated = new ArrayList<>(parts);
         if (!updated.remove(target)) return false;
         setHull(updated, false);
@@ -365,7 +369,12 @@ public final class Ship extends Entity {
             boolean protect = part.state().is(Fleet.wheel) || Cannon.isCannon(part.state())
                 || (sailsOnly && !Sail.isSail(part.state()));
             if (!protect && p.distSqr(center) <= r2 && (parts.size() - broken) > minLeft) {
-                broken++;
+                if (Mast.isMast(part.state()) && mastHits.merge(p, 1, Integer::sum) < 3) {
+                    updated.add(part);
+                } else {
+                    mastHits.remove(p);
+                    broken++;
+                }
             } else {
                 updated.add(part);
             }

@@ -62,6 +62,7 @@
   "fleet.brig": "Brig",
   "fleet.frigate": "Frigate",
   "fleet.liner": "Ship of the line",
+  "fleet.end_ship": "End Ship",
   "fleet.exchange": "Auctions and contracts",
   "fleet.empty": "No listings",
   "fleet.lot0": "Auction · %s cr. · %s sec",

@@ -10,61 +10,39 @@ import net.minecraft.world.phys.*;
 final class Voyages {
     static final String[] NAMES = {
         "sloop", "cutter", "schooner", "brig", "caravel", "galleon", "frigate", "liner",
-        "junk", "brigantine", "yacht", "proa"
+        "junk", "brigantine", "yacht", "proa", "end_ship"
     };
-    private static final int[] LENGTH = {6, 8, 10, 11, 12, 14, 15, 16, 12, 11, 9, 8};
+    private static final int[] LENGTH = {14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 15};
 
     static List<Part> model(int kind) {
         int k = Math.clamp(kind, 0, NAMES.length - 1);
         return switch (k) {
-            // 0: Bermuda Sloop (birch/oak, triangular Bermuda sail + Jib)
-            case 0 -> Shipyard.buildVessel(5, 2, 1, 1, 0, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_BIRCH_WOOD, Blocks.OAK_LOG, Blocks.OAK_PLANKS, Blocks.SPRUCE_PLANKS, Blocks.LIGHT_BLUE_TERRACOTTA,
-                Fleet.bermudaSail, Fleet.bermudaSail, Fleet.jibSail, true, false, false, false, Fleet.cannon), false);
-            // 1: Fast Cutter (dark oak & cyan, Gaff sail + Jib, 1 cannon/side)
-            case 1 -> Shipyard.buildVessel(7, 2, 2, 1, 1, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_SPRUCE_WOOD, Blocks.DARK_OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.CYAN_TERRACOTTA,
-                Fleet.gaffSail, Fleet.staysail, Fleet.jibSail, true, false, false, false, Fleet.cannon), false);
-            // 2: Two-Mast Schooner (white & spruce, Gaff + Bermuda fore-and-aft + Jib, quarterdeck)
-            case 2 -> Shipyard.buildVessel(9, 3, 2, 2, 2, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_OAK_WOOD, Blocks.SPRUCE_LOG, Blocks.BIRCH_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.WHITE_TERRACOTTA,
-                Fleet.gaffSail, Fleet.bermudaSail, Fleet.jibSail, true, false, true, false, Fleet.cannon), false);
-            // 3: Merchant Brig (oak & gold-ochre, Square + Studding sails + Jib, crow's nest)
-            case 3 -> Shipyard.buildVessel(10, 3, 2, 2, 2, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_OAK_WOOD, Blocks.DARK_OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.YELLOW_TERRACOTTA,
-                Fleet.sail, Fleet.studdingSail, Fleet.jibSail, false, false, true, true, Fleet.cannon), false);
-            // 4: Mediterranean Caravel (acacia & terracotta, 3 Lateen sails, ornate stern castle)
-            case 4 -> Shipyard.buildVessel(11, 3, 2, 3, 2, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_ACACIA_WOOD, Blocks.ACACIA_LOG, Blocks.OAK_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.TERRACOTTA,
-                Fleet.lateenSail, Fleet.lateenSail, Fleet.jibSail, true, false, true, false, Fleet.cannon), false);
-            // 5: Royal Galleon (dark oak & crimson/gold, Square + Studding + Lateen mizzen + Culverins)
-            case 5 -> Shipyard.buildVessel(13, 4, 3, 3, 3, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_DARK_OAK_WOOD, Blocks.DARK_OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.RED_TERRACOTTA,
-                Fleet.sail, Fleet.lateenSail, Fleet.jibSail, false, true, true, true, Fleet.longCannon), false);
-            // 6: Naval Frigate (navy blue & dark oak, Square + Studding + Gaff mizzen + Long Culverins)
-            case 6 -> Shipyard.buildVessel(14, 4, 3, 3, 4, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_SPRUCE_WOOD, Blocks.DARK_OAK_LOG, Blocks.OAK_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.BLUE_TERRACOTTA,
-                Fleet.sail, Fleet.gaffSail, Fleet.jibSail, false, true, true, true, Fleet.longCannon), false);
-            // 7: Ship of the Line (flagship: black/gold hull, Square + Studding + Spinnaker bow + Heavy Mortars)
-            case 7 -> Shipyard.buildVessel(15, 4, 3, 3, 4, new Shipyard.VesselSpec(
-                Blocks.DARK_OAK_PLANKS, Blocks.POLISHED_DEEPSLATE, Blocks.SPRUCE_PLANKS, Blocks.DEEPSLATE_BRICKS, Blocks.GOLD_BLOCK,
-                Fleet.sail, Fleet.studdingSail, Fleet.spinnakerSail, false, false, true, true, Fleet.heavyMortar), false);
-            // 8: Eastern War Junk (mangrove & red/gold, 3 battened Junk sails)
-            case 8 -> Shipyard.buildVessel(11, 3, 2, 3, 2, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_MANGROVE_WOOD, Blocks.MANGROVE_LOG, Blocks.ACACIA_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.RED_TERRACOTTA,
-                Fleet.junkSail, Fleet.junkSail, null, true, false, true, false, Fleet.cannon), false);
-            // 9: Nordic Storm Brigantine (deepslate & spruce, Square foremast + reinforced Storm Sail + Staysail)
-            case 9 -> Shipyard.buildVessel(10, 3, 2, 2, 2, new Shipyard.VesselSpec(
-                Blocks.SPRUCE_PLANKS, Blocks.DEEPSLATE_BRICKS, Blocks.DARK_OAK_PLANKS, Blocks.POLISHED_DEEPSLATE, Blocks.ORANGE_TERRACOTTA,
-                Fleet.sail, Fleet.stormSail, Fleet.staysail, false, true, true, true, Fleet.cannon), false);
-            // 10: Racing Yacht (white quartz/birch & cyan, tall Bermuda sail + ballooning Spinnaker)
-            case 10 -> Shipyard.buildVessel(8, 2, 2, 1, 0, new Shipyard.VesselSpec(
-                Blocks.QUARTZ_BLOCK, Blocks.STRIPPED_BIRCH_WOOD, Blocks.BIRCH_PLANKS, Blocks.SMOOTH_QUARTZ, Blocks.CYAN_TERRACOTTA,
-                Fleet.bermudaSail, Fleet.bermudaSail, Fleet.spinnakerSail, true, false, false, false, Fleet.cannon), false);
-            // 11: Polynesian Proa (jungle/bamboo & sand-gold, twin exotic Crab-Claw sails)
-            default -> Shipyard.buildVessel(8, 2, 1, 2, 0, new Shipyard.VesselSpec(
-                Blocks.STRIPPED_JUNGLE_WOOD, Blocks.BAMBOO_BLOCK, Blocks.BAMBOO_PLANKS, Blocks.JUNGLE_PLANKS, Blocks.YELLOW_TERRACOTTA,
-                Fleet.crabClawSail, Fleet.crabClawSail, null, true, false, false, false, Fleet.cannon), false);
+            // 0: Bermuda Sloop (Vanilla Birch/Oak shipwreck hull + Bermuda sails + Jib)
+            case 0 -> VanillaHulls.shipwreck("rightsideup_full", 7, Fleet.bermudaSail, Fleet.bermudaSail, Fleet.jibSail, true, false, 0, Fleet.cannon);
+            // 1: Coastal Cutter (Vanilla Oak/Spruce shipwreck hull + Gaff & Staysail + Jib)
+            case 1 -> VanillaHulls.shipwreck("rightsideup_full", 4, Fleet.gaffSail, Fleet.staysail, Fleet.jibSail, true, false, 1, Fleet.cannon);
+            // 2: Schooner (Vanilla Oak/Spruce shipwreck hull + Gaff & Bermuda + Jib)
+            case 2 -> VanillaHulls.shipwreck("rightsideup_full", 0, Fleet.gaffSail, Fleet.bermudaSail, Fleet.jibSail, true, false, 2, Fleet.cannon);
+            // 3: Merchant Brig (Vanilla 3-mast shipwreck with_mast + Square + Studding + Jib)
+            case 3 -> VanillaHulls.shipwreck("with_mast", 4, Fleet.sail, Fleet.studdingSail, Fleet.jibSail, false, false, 2, Fleet.cannon);
+            // 4: Mediterranean Caravel (Vanilla Jungle/Spruce shipwreck + 3 Lateen sails + Jib)
+            case 4 -> VanillaHulls.shipwreck("rightsideup_full", 1, Fleet.lateenSail, Fleet.lateenSail, Fleet.jibSail, true, false, 2, Fleet.cannon);
+            // 5: Royal Galleon (Vanilla Dark Oak/Spruce with_mast + Square + Lateen mizzen + Culverins)
+            case 5 -> VanillaHulls.shipwreck("with_mast", 3, Fleet.sail, Fleet.lateenSail, Fleet.jibSail, false, true, 3, Fleet.longCannon);
+            // 6: Naval Frigate (Vanilla Dark Oak/Spruce with_mast + Square + Gaff mizzen + Culverins)
+            case 6 -> VanillaHulls.shipwreck("with_mast", 6, Fleet.sail, Fleet.gaffSail, Fleet.jibSail, false, true, 4, Fleet.longCannon);
+            // 7: Ship of the Line (Vanilla Dark Oak/Jungle with_mast + Square + Studding + Spinnaker + Heavy Mortars)
+            case 7 -> VanillaHulls.shipwreck("with_mast", 2, Fleet.sail, Fleet.studdingSail, Fleet.spinnakerSail, false, false, 4, Fleet.heavyMortar);
+            // 8: Eastern War Junk (Vanilla Jungle/Spruce shipwreck + 3 battened Junk sails)
+            case 8 -> VanillaHulls.shipwreck("rightsideup_full", 5, Fleet.junkSail, Fleet.junkSail, null, true, false, 2, Fleet.cannon);
+            // 9: Nordic Storm Brigantine (Vanilla Dark Oak shipwreck + Square foremast + Storm Sail + Staysail)
+            case 9 -> VanillaHulls.shipwreck("rightsideup_full", 3, Fleet.sail, Fleet.stormSail, Fleet.staysail, false, true, 2, Fleet.cannon);
+            // 10: Racing Yacht (Vanilla Birch/Oak shipwreck + Bermuda sails + Spinnaker)
+            case 10 -> VanillaHulls.shipwreck("rightsideup_full", 7, Fleet.bermudaSail, Fleet.bermudaSail, Fleet.spinnakerSail, true, false, 0, Fleet.cannon);
+            // 11: Polynesian Proa (Vanilla Jungle shipwreck + twin Crab-Claw sails)
+            case 11 -> VanillaHulls.shipwreck("rightsideup_full", 1, Fleet.crabClawSail, Fleet.crabClawSail, null, true, false, 0, Fleet.cannon);
+            // 12: Vanilla End Ship (Mojang end_city/ship.nbt + Dragon Head + Square/Studding + Spinnaker + Culverins)
+            default -> VanillaHulls.endShip(Fleet.sail, Fleet.spinnakerSail, Fleet.longCannon);
         };
     }
 

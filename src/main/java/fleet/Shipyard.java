@@ -33,18 +33,19 @@ final class Shipyard {
     /** Symmetric, detailed hull designs with clear space behind the helm (local 0,0,0) and underwater rudders. */
     static List<Part> design(int size) {
         if (size <= 1) return raft();
+        // Classes 5-7 (Brig, Caravel, Galleon) use Mojang's real vanilla Minecraft ship hulls rigged with our sails!
+        if (size == 5) return VanillaHulls.shipwreck("with_mast", 4, Fleet.sail, Fleet.studdingSail, Fleet.jibSail, false, false, 2, Fleet.cannon);
+        if (size == 6) return VanillaHulls.shipwreck("rightsideup_full", 1, Fleet.lateenSail, Fleet.lateenSail, Fleet.jibSail, true, false, 2, Fleet.cannon);
+        if (size >= 7) return VanillaHulls.shipwreck("with_mast", 3, Fleet.sail, Fleet.lateenSail, Fleet.jibSail, false, true, 3, Fleet.longCannon);
         int halfLen = switch (size) {
             case 2 -> 5;  // Sloop 11x5
             case 3 -> 7;  // Cutter 15x5
-            case 4 -> 9;  // Schooner 19x7
-            case 5 -> 10; // Brig 21x7
-            case 6 -> 11; // Caravel 23x7
-            default -> 13; // Galleon 27x9
+            default -> 9; // Schooner 19x7
         };
-        int beam = size <= 3 ? 2 : size <= 6 ? 3 : 4;
-        int depth = size <= 2 ? 1 : size <= 4 ? 2 : 3;
-        int masts = size <= 3 ? 1 : size <= 5 ? 2 : 3;
-        int cannonsPerSide = size <= 2 ? 0 : size == 3 ? 1 : size <= 6 ? 2 : 3;
+        int beam = size <= 3 ? 2 : 3;
+        int depth = size <= 2 ? 1 : 2;
+        int masts = size <= 3 ? 1 : 2;
+        int cannonsPerSide = size <= 2 ? 0 : size == 3 ? 1 : 2;
         return buildVessel(halfLen, beam, depth, masts, cannonsPerSide, size, true);
     }
 

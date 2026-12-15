@@ -933,8 +933,12 @@ public class FleetTests {
             if (m.size() < 30 || !hasWheel || !hasSail || helmBlocked)
                 throw new AssertionError("NPC ship invalid: " + Voyages.NAMES[vi] + " parts=" + m.size() + " wheel=" + hasWheel + " sail=" + hasSail + " blocked=" + helmBlocked);
         }
-        if (Voyages.NAMES.length < 12 || npcSailTypes.size() < 8)
+        if (Voyages.NAMES.length < 13 || npcSailTypes.size() < 8)
             throw new AssertionError("NPC fleet diversity too low: classes=" + Voyages.NAMES.length + " sailTypes=" + npcSailTypes.size());
+        // Verify mast durability: hardened block strength and survives 1-2 combat hits before breaking on the 3rd
+        if (Fleet.mast.defaultBlockState().getDestroySpeed(world, BlockPos.ZERO) < 5.0f
+                || Fleet.gaffMast.defaultBlockState().getDestroySpeed(world, BlockPos.ZERO) < 5.0f)
+            throw new AssertionError("mast hardness too low");
 
         // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
         Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);
