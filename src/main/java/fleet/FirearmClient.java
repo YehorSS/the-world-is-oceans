@@ -72,6 +72,11 @@ public final class FirearmClient {
         return mc.player != null && mc.player.getMainHandItem().getItem() instanceof Firearms.FirearmItem;
     }
 
+    /** Hide vanilla Minecraft crosshair whenever aiming down sights with any firearm. */
+    public static boolean hideCrosshair() {
+        return adsProgress > 0.35f && isHoldingFirearm(Minecraft.getInstance());
+    }
+
     /** Hide the 3D firearm model once fully scoped into a 2x/4x optical scope so only the clean reticle is visible. */
     public static boolean hideModelInScope(ItemStack stack, ItemDisplayContext ctx) {
         if (!ctx.firstPerson() || !(stack.getItem() instanceof Firearms.FirearmItem gun)) return false;

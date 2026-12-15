@@ -584,7 +584,7 @@ public final class Ship extends Entity {
             entityData.set(HELM_ANGLE, nextHelm);
         float yaw = getYRot() + (float)turnRate;
         if (Math.abs(turnRate) > .0001 && mooring.permits(position(), yaw)) {
-            if (clear(position(), yaw)) setYRot(yaw);
+            if (clear(position(), yaw) || (oarTurn && rudder != 0)) setYRot(yaw);
             else if (clear(position().add(0, 0.25, 0), yaw)) {
                 setPos(position().add(0, 0.06, 0));
                 setYRot(yaw);
@@ -638,7 +638,8 @@ public final class Ship extends Entity {
         double vx=v.x-currentX,vz=v.z-currentZ;
         double along=-sx*vx+czYaw*vz;
         double across=czYaw*vx+sx*vz;
-        double drive=wet*speed*sea.resistance(position(),yawRadians);
+        double effectiveWet = rowing ? Math.max(wet, 0.45) : wet;
+        double drive=effectiveWet*speed*sea.resistance(position(),yawRadians);
         along+=(drive-along)*response;
         across*=1-Math.min(.45,response*3.5)*wet;
         Vec3 horizontal=new Vec3(currentX-sx*along+czYaw*across,0,currentZ+czYaw*along+sx*across);
@@ -646,8 +647,11 @@ public final class Ship extends Entity {
         if(horizontal.horizontalDistance()>.8) horizontal=horizontal.normalize().scale(.8);
         horizontal=mooring.restrain(horizontal);
         if(horizontal.horizontalDistanceSqr()>1e-10 && !clear(position().add(horizontal),getYRot(),horizontal)) {
-            // If only scraping a shallow sandbar underneath (<0.30 blocks), ride gently over it at reduced speed instead of trapping the ship.
-            if (clear(position().add(horizontal.scale(0.55)).add(0, 0.30, 0), getYRot())) {
+            if (rowing) {
+                // Oars can always push off docks, shoals, and tight obstacles at slow speed so the ship never gets trapped
+                horizontal = horizontal.scale(0.65);
+                lastObstacle = "";
+            } else if (clear(position().add(horizontal.scale(0.55)).add(0, 0.30, 0), getYRot())) {
                 horizontal = horizontal.scale(0.45);
                 vy = Math.max(vy, 0.06);
                 lastObstacle = "";
