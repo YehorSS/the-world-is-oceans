@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "tidal_fleet",
-  "version": "1.17.4",
+  "version": "1.17.5",
   "name": "The World Is Oceans",
   "description": "Build and sail ships, run maritime trade empires, battle with naval cannons and blades, and wear nautical outfits.",
   "mixins": ["tidal_fleet.mixins.json"],
@@ -11,7 +11,7 @@
     "client": ["fleet.FleetClient"]
   },
   "depends": {
-    "fabricloader": ">=0.19.3",
+    "fabricloader": ">=0.19.0",
     "minecraft": "26.1.2",
     "java": ">=25",
     "fabric-api": "*"
