@@ -10,8 +10,8 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Client-side Modern Warfare-style firearm handling:
- * - RMB hold: smooth exponential ADS transition (model alignment + FOV zoom + optional sniper scope reticle)
+ * Client-side Modern Warfare-style firearm handling with modular scopes & suppressors:
+ * - RMB hold: smooth exponential ADS transition (model alignment + FOV zoom + scope reticle)
  * - LMB press: instant ballistic shot packet + smooth first-person recoil kick (without breaking blocks)
  */
 public final class FirearmClient {
@@ -19,18 +19,28 @@ public final class FirearmClient {
     private static float recoil = 0f;
     private static long lastNs = System.nanoTime();
 
+    private static int effectiveScope(ItemStack stack, Firearms.FirearmItem gun) {
+        int mod = Firearms.getScope(stack);
+        if (mod > Firearms.SCOPE_NONE) return mod;
+        return gun.scoped ? Firearms.SCOPE_TACTICAL : Firearms.SCOPE_NONE;
+    }
+
     private static void tickSmooth() {
         long now = System.nanoTime();
         float dt = Math.clamp((now - lastNs) / 1_000_000_000.0f, 0.0f, 0.05f);
         lastNs = now;
 
         Minecraft mc = Minecraft.getInstance();
+        ItemStack stack = mc.player != null ? mc.player.getMainHandItem() : ItemStack.EMPTY;
         boolean holdingGun = mc.player != null && mc.screen == null
-            && mc.player.getMainHandItem().getItem() instanceof Firearms.FirearmItem;
-        boolean wantAds = holdingGun && mc.options.keyUse.isDown() && !mc.player.isSpectator();
+            && stack.getItem() instanceof Firearms.FirearmItem;
+        // Shift+RMB is used to attach/detach modules, so do not enter ADS while sneaking
+        boolean wantAds = holdingGun && mc.options.keyUse.isDown()
+            && !mc.player.isSpectator() && !mc.player.isShiftKeyDown();
 
+        int scope = holdingGun ? effectiveScope(stack, (Firearms.FirearmItem) stack.getItem()) : Firearms.SCOPE_NONE;
         float target = wantAds ? 1.0f : 0.0f;
-        float speed = wantAds ? 13.5f : 16.0f;
+        float speed = wantAds ? (scope == Firearms.SCOPE_REFLEX ? 17.5f : 13.5f) : 16.0f;
         float alpha = 1.0f - (float) Math.exp(-dt * speed);
         adsProgress += (target - adsProgress) * alpha;
         if (Math.abs(target - adsProgress) < 0.001f) adsProgress = target;
@@ -53,7 +63,7 @@ public final class FirearmClient {
         if (!(stack.getItem() instanceof Firearms.FirearmItem)) return false;
         if (!mc.player.getCooldowns().isOnCooldown(stack)) {
             ClientPlayNetworking.send(new Firearms.Shoot(adsProgress > 0.35f));
-            recoil = 1.0f;
+            recoil = Firearms.hasSuppressor(stack) ? 0.65f : 1.0f;
         }
         return true;
     }
@@ -62,11 +72,12 @@ public final class FirearmClient {
         return mc.player != null && mc.player.getMainHandItem().getItem() instanceof Firearms.FirearmItem;
     }
 
-    /** Hide the 3D firearm model once fully scoped in so only the clean optic reticle is visible. */
+    /** Hide the 3D firearm model once fully scoped into a 2x/4x optical scope so only the clean reticle is visible. */
     public static boolean hideModelInScope(ItemStack stack, ItemDisplayContext ctx) {
-        if (!ctx.firstPerson() || !(stack.getItem() instanceof Firearms.FirearmItem gun) || !gun.scoped) return false;
+        if (!ctx.firstPerson() || !(stack.getItem() instanceof Firearms.FirearmItem gun)) return false;
         tickSmooth();
-        return adsProgress >= 0.74f;
+        int scope = effectiveScope(stack, gun);
+        return (scope == Firearms.SCOPE_TACTICAL || scope == Firearms.SCOPE_SNIPER) && adsProgress >= 0.74f;
     }
 
     /** Smoothly align the 3D firearm into sightline during ADS and apply first-person recoil kick. */
@@ -88,41 +99,63 @@ public final class FirearmClient {
         }
     }
 
-    /** Smooth FOV zoom while aiming down sights. */
+    /** Smooth FOV zoom while aiming down sights (adapts to attached scope). */
     public static float fovMultiplier(AbstractClientPlayer player) {
         if (player != Minecraft.getInstance().player) return 1.0f;
         tickSmooth();
         if (adsProgress <= 0.001f) return 1.0f;
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof Firearms.FirearmItem gun)) return 1.0f;
+        int mod = Firearms.getScope(stack);
+        float targetFov = switch (mod) {
+            case Firearms.SCOPE_REFLEX   -> Math.min(gun.adsFovScale, 0.74f);
+            case Firearms.SCOPE_TACTICAL -> 0.50f;
+            case Firearms.SCOPE_SNIPER   -> 0.28f;
+            default                      -> gun.adsFovScale;
+        };
         float s = smoothstep(adsProgress);
-        return 1.0f + (gun.adsFovScale - 1.0f) * s;
+        return 1.0f + (targetFov - 1.0f) * s;
     }
 
-    /** Draw clean circular spyglass optic with mil-dot reticle when fully scoped in with the sniper musket. */
+    /** Draw reflex dot or circular 2x/4x optical reticle when aiming down sights. */
     public static void renderScopeOverlay(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null) return;
         ItemStack stack = mc.player.getMainHandItem();
-        if (!(stack.getItem() instanceof Firearms.FirearmItem gun) || !gun.scoped) return;
-        if (adsProgress < 0.74f) return;
-
-        float fade = Math.clamp((adsProgress - 0.74f) / 0.26f, 0f, 1f);
-        int dark = ((int) (fade * 245) << 24) | 0x04070B;
-        int line = ((int) (fade * 220) << 24) | 0x0E151D;
-        int brass = ((int) (fade * 240) << 24) | 0xD4A84F;
+        if (!(stack.getItem() instanceof Firearms.FirearmItem gun)) return;
+        int scope = effectiveScope(stack, gun);
+        if (scope == Firearms.SCOPE_NONE) return;
 
         int w = g.guiWidth(), h = g.guiHeight();
         int cx = w / 2, cy = h / 2;
-        int r = (int) (Math.min(w, h) * 0.42f);
 
-        // Solid top/bottom vignette outside the circle
+        // 1. Reflex red/gold dot + minimal brass frame
+        if (scope == Firearms.SCOPE_REFLEX) {
+            if (adsProgress < 0.45f) return;
+            float fade = Math.clamp((adsProgress - 0.45f) / 0.55f, 0f, 1f);
+            int dot = ((int) (fade * 255) << 24) | 0xFF3A3A;
+            int ring = ((int) (fade * 170) << 24) | 0xD4A84F;
+            g.fill(cx - 1, cy - 1, cx + 2, cy + 2, dot);
+            g.fill(cx - 14, cy, cx - 8, cy + 1, ring);
+            g.fill(cx + 9, cy, cx + 15, cy + 1, ring);
+            g.fill(cx, cy - 14, cx + 1, cy - 8, ring);
+            g.fill(cx, cy + 9, cx + 1, cy + 15, ring);
+            return;
+        }
+
+        // 2. Clean circular 2x Tactical or 4x Sniper optic (3D gun model is hidden)
+        if (adsProgress < 0.74f) return;
+        float fade = Math.clamp((adsProgress - 0.74f) / 0.26f, 0f, 1f);
+        int dark = ((int) (fade * 245) << 24) | 0x04070B;
+        int line = ((int) (fade * 220) << 24) | 0x0E151D;
+        int accent = ((int) (fade * 240) << 24) | (scope == Firearms.SCOPE_SNIPER ? 0xD4A84F : 0x6FE3C1);
+
+        int r = (int) (Math.min(w, h) * (scope == Firearms.SCOPE_SNIPER ? 0.43f : 0.36f));
         int yTop = Math.max(0, cy - r);
         int yBot = Math.min(h, cy + r);
         g.fill(0, 0, w, yTop, dark);
         g.fill(0, yBot, w, h, dark);
 
-        // Circular aperture mask + thin brass rim (2px horizontal scanlines for zero cost)
         for (int y = yTop; y < yBot; y += 2) {
             int dy = y - cy;
             int dx = (int) Math.sqrt(Math.max(0.0, (double) r * r - (double) dy * dy));
@@ -130,18 +163,18 @@ public final class FirearmClient {
             int xR = Math.min(w, cx + dx);
             g.fill(0, y, xL, Math.min(y + 2, yBot), dark);
             g.fill(xR, y, w, Math.min(y + 2, yBot), dark);
-            g.fill(Math.max(0, xL - 2), y, xL + 1, Math.min(y + 2, yBot), brass);
-            g.fill(Math.max(0, xR - 1), y, Math.min(w, xR + 2), Math.min(y + 2, yBot), brass);
+            g.fill(Math.max(0, xL - 2), y, xL + 1, Math.min(y + 2, yBot), accent);
+            g.fill(Math.max(0, xR - 1), y, Math.min(w, xR + 2), Math.min(y + 2, yBot), accent);
         }
 
-        // Crisp thin crosshair + ballistic drop mil-dots below center
         g.fill(cx - r, cy, cx + r, cy + 1, line);
         g.fill(cx, cy - r, cx + 1, cy + r, line);
-        g.fill(cx - 1, cy - 1, cx + 2, cy + 2, brass);
-        for (int i = 1; i <= 4; i++) {
-            int dy = cy + i * (r / 6);
+        g.fill(cx - 1, cy - 1, cx + 2, cy + 2, accent);
+        int ticks = scope == Firearms.SCOPE_SNIPER ? 5 : 2;
+        for (int i = 1; i <= ticks; i++) {
+            int dy = cy + i * (r / (ticks + 2));
             int half = i % 2 == 0 ? 6 : 3;
-            g.fill(cx - half, dy, cx + half + 1, dy + 1, brass);
+            g.fill(cx - half, dy, cx + half + 1, dy + 1, accent);
         }
     }
 }

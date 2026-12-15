@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "tidal_fleet",
-  "version": "1.11.3",
+  "version": "1.12.0",
   "name": "The World Is Oceans",
   "description": "Build and sail ships, run maritime trade empires, battle with naval cannons and blades, and wear nautical outfits.",
   "mixins": ["tidal_fleet.mixins.json"],

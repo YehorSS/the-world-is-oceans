@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GIG",
+    "SPS",
+    "I I"
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "I": "minecraft:iron_ingot",
+    "S": "minecraft:spyglass",
+    "P": "minecraft:amethyst_shard"
+  },
+  "result": {
+    "id": "tidal_fleet:sniper_scope",
+    "count": 1
+  }
+}

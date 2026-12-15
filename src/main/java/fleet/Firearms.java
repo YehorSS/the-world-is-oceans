@@ -1,8 +1,11 @@
 package fleet;
 
 import net.fabricmc.fabric.api.networking.v1.*;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.*;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.*;
@@ -11,11 +14,17 @@ import net.minecraft.world.*;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-/** Handheld naval firearms powered by the unified Ballistics + SeaPhysics engine with ADS & multi-ammo support. */
+/** Handheld naval firearms powered by the unified Ballistics + SeaPhysics engine with ADS, multi-ammo, and attachments. */
 public final class Firearms {
+    public static final int SCOPE_NONE     = 0;
+    public static final int SCOPE_REFLEX   = 1; // 1.35x quick reflex dot
+    public static final int SCOPE_TACTICAL = 2; // 2.0x clean round optic
+    public static final int SCOPE_SNIPER   = 3; // 4.0x long-range mil-dot optic
+
     /** Client -> Server: LMB trigger pull while holding a firearm (with current ADS aiming flag). */
     public record Shoot(boolean aiming) implements CustomPacketPayload {
         static final Type<Shoot> TYPE = new Type<>(Fleet.id("firearm_shoot"));
@@ -36,8 +45,91 @@ public final class Firearms {
         });
     }
 
+    public static int getScope(ItemStack stack) {
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd == null) return SCOPE_NONE;
+        return cd.copyTag().getIntOr("FleetScope", SCOPE_NONE);
+    }
+
+    public static boolean hasSuppressor(ItemStack stack) {
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        if (cd == null) return false;
+        return cd.copyTag().getBooleanOr("FleetSuppressor", false);
+    }
+
+    static void setMods(ItemStack stack, int scope, boolean suppressor) {
+        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
+        CompoundTag tag = cd != null ? cd.copyTag() : new CompoundTag();
+        if (scope > SCOPE_NONE) tag.putInt("FleetScope", scope); else tag.remove("FleetScope");
+        if (suppressor) tag.putBoolean("FleetSuppressor", true); else tag.remove("FleetSuppressor");
+        if (tag.isEmpty()) stack.remove(DataComponents.CUSTOM_DATA);
+        else stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+    }
+
+    private static Item scopeItem(int scope) {
+        return switch (scope) {
+            case SCOPE_REFLEX   -> Fleet.ironReflexSight;
+            case SCOPE_TACTICAL -> Fleet.tacticalScope;
+            case SCOPE_SNIPER   -> Fleet.sniperScope;
+            default             -> null;
+        };
+    }
+
+    private static int scopeFromItem(ItemStack stack) {
+        if (stack.is(Fleet.ironReflexSight)) return SCOPE_REFLEX;
+        if (stack.is(Fleet.tacticalScope))   return SCOPE_TACTICAL;
+        if (stack.is(Fleet.sniperScope))     return SCOPE_SNIPER;
+        return SCOPE_NONE;
+    }
+
+    /** Attach a module from offhand (Shift+RMB) or strip installed modules if offhand is empty. */
+    static boolean toggleModule(ServerPlayer player, ItemStack gunStack) {
+        ItemStack off = player.getOffhandItem();
+        int curScope = getScope(gunStack);
+        boolean curSup = hasSuppressor(gunStack);
+
+        int newScope = scopeFromItem(off);
+        if (newScope > SCOPE_NONE) {
+            if (!player.hasInfiniteMaterials()) off.shrink(1);
+            if (curScope > SCOPE_NONE && !player.hasInfiniteMaterials()) {
+                Item prev = scopeItem(curScope);
+                if (prev != null) player.getInventory().placeItemBackInInventory(new ItemStack(prev));
+            }
+            setMods(gunStack, newScope, curSup);
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.PLAYERS, 0.8f, 1.4f);
+            player.sendOverlayMessage(Component.translatable("fleet.modAttached",
+                Component.translatable("fleet.scopeName" + newScope)));
+            return true;
+        }
+        if (off.is(Fleet.suppressor)) {
+            if (curSup) return false;
+            if (!player.hasInfiniteMaterials()) off.shrink(1);
+            setMods(gunStack, curScope, true);
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.PLAYERS, 0.8f, 1.2f);
+            player.sendOverlayMessage(Component.translatable("fleet.modAttached",
+                Component.translatable("item.tidal_fleet.suppressor")));
+            return true;
+        }
+        if (off.isEmpty() && (curScope > SCOPE_NONE || curSup)) {
+            if (!player.hasInfiniteMaterials()) {
+                if (curScope > SCOPE_NONE) {
+                    Item prev = scopeItem(curScope);
+                    if (prev != null) player.getInventory().placeItemBackInInventory(new ItemStack(prev));
+                }
+                if (curSup) player.getInventory().placeItemBackInInventory(new ItemStack(Fleet.suppressor));
+            }
+            setMods(gunStack, SCOPE_NONE, false);
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.PLAYERS, 0.7f, 1.3f);
+            player.sendOverlayMessage(Component.translatable("fleet.modsRemoved"));
+            return true;
+        }
+        return false;
+    }
+
     private static int selectAmmo(ServerPlayer player, int defaultKind) {
-        // Offhand takes priority so players can easily choose Swift vs Heavy vs Standard ammo
         ItemStack off = player.getOffhandItem();
         if (off.is(Fleet.swiftShot)) {
             if (!player.hasInfiniteMaterials()) off.shrink(1);
@@ -52,7 +144,6 @@ public final class Firearms {
             return defaultKind;
         }
         if (player.hasInfiniteMaterials()) return defaultKind;
-        // Otherwise search inventory in slot order (hotbar first)
         var inv = player.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
@@ -97,8 +188,14 @@ public final class Firearms {
             this.scoped = scoped;
         }
 
-        /** Right-click is reserved for smooth ADS aiming on the client; LMB fires via Shoot packet. */
+        /** Normal RMB = smooth ADS on client; Shift+RMB = attach module from offhand or detach installed modules. */
         @Override public InteractionResult use(Level level, Player player, InteractionHand hand) {
+            if (hand == InteractionHand.MAIN_HAND && player.isShiftKeyDown()) {
+                if (!level.isClientSide() && player instanceof ServerPlayer sp) {
+                    if (toggleModule(sp, player.getItemInHand(hand))) return InteractionResult.SUCCESS;
+                }
+                return InteractionResult.SUCCESS;
+            }
             return InteractionResult.PASS;
         }
 
@@ -109,10 +206,12 @@ public final class Firearms {
                 Helm.fail(player, "needLeadShot");
                 return false;
             }
-            // For blunderbuss (pellets > 1), swift/heavy still scale speed & damage while keeping pellet spread
+            int scope = getScope(stack);
+            boolean suppressed = hasSuppressor(stack);
+
             int spawnKind = pellets > 1 ? Ballistics.GRAPESHOT : chosenKind;
             Ballistics.Spec ammoSpec = Ballistics.spec(chosenKind);
-            double speedMult = ammoSpec.speedScale();
+            double speedMult = ammoSpec.speedScale() * (suppressed ? 0.93 : 1.0);
             float dmgMult = chosenKind == Ballistics.SWIFT_SHOT ? 0.72f
                           : chosenKind == Ballistics.HEAVY_SLUG ? 1.45f : 1.0f;
 
@@ -121,7 +220,15 @@ public final class Firearms {
             Vec3 carrierVel = Ballistics.carrierVelocity(player);
             Ship aboard = player.getVehicle() instanceof Ship s ? s : Course.aboard(player);
             int ignoreShip = aboard != null ? aboard.getId() : -1;
-            double effSpread = aiming ? spread * adsSpreadScale : spread;
+
+            double scopeTight = switch (scope) {
+                case SCOPE_REFLEX   -> 0.55;
+                case SCOPE_TACTICAL -> 0.30;
+                case SCOPE_SNIPER   -> 0.15;
+                default             -> 1.0;
+            };
+            double effSpread = (aiming ? spread * Math.min(adsSpreadScale, scopeTight) : spread)
+                * (suppressed ? 0.85 : 1.0);
 
             for (int i = 0; i < pellets; i++) {
                 Cannonball shot = new Cannonball(srv, player, muzzle, spawnKind, damage * dmgMult, ignoreShip);
@@ -129,13 +236,21 @@ public final class Firearms {
                     aim, muzzleSpeed * speedMult, carrierVel, effSpread, srv.getRandom()));
                 srv.addFreshEntity(shot);
             }
-            // Clean low smoke puff (no blinding muzzle fire) so the bullet trajectory stays clearly visible
-            srv.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y - 0.25, muzzle.z, pellets > 1 ? 4 : 2, 0.06, 0.04, 0.06, 0.01);
-            srv.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.GENERIC_EXPLODE.value(),
-                SoundSource.PLAYERS, pellets > 1 ? 1.15f : 0.85f, soundPitch + srv.getRandom().nextFloat() * 0.12f);
+
+            if (suppressed) {
+                // Quiet muffled suppressor thump and zero smoke
+                srv.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.ARROW_SHOOT,
+                    SoundSource.PLAYERS, 0.35f, 1.85f + srv.getRandom().nextFloat() * 0.12f);
+            } else {
+                srv.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y - 0.25, muzzle.z,
+                    pellets > 1 ? 4 : 2, 0.06, 0.04, 0.06, 0.01);
+                srv.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.GENERIC_EXPLODE.value(),
+                    SoundSource.PLAYERS, pellets > 1 ? 1.15f : 0.85f, soundPitch + srv.getRandom().nextFloat() * 0.12f);
+            }
 
             if (recoilPush > 0 && !player.isPassenger()) {
-                Vec3 kick = aim.scale(-recoilPush * (aiming ? 0.65 : 1.0));
+                double supDamp = suppressed ? 0.72 : 1.0;
+                Vec3 kick = aim.scale(-recoilPush * (aiming ? 0.65 : 1.0) * supDamp);
                 player.push(kick.x, Math.max(0.02, kick.y * 0.4), kick.z);
             }
             player.getCooldowns().addCooldown(stack, cooldownTicks);

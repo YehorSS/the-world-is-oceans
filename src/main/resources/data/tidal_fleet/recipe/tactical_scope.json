@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IPI",
+    "GSG",
+    "   "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:glass_pane",
+    "G": "minecraft:gold_nugget",
+    "S": "minecraft:spyglass"
+  },
+  "result": {
+    "id": "tidal_fleet:tactical_scope",
+    "count": 1
+  }
+}

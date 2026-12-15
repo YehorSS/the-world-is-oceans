@@ -363,5 +363,17 @@
   "fleet.oarsHud": "  ·  Вёсла: S назад · A/D поворот · Ctrl+W вперёд",
   "fleet.shipNameHint": "Имя корабля...",
   "fleet.registerHere": "Зарегать / Назвать",
-  "fleet.noShipNearby": "Рядом нет вашего корабля (подойдите ближе 24 блоков)."
+  "fleet.noShipNearby": "Рядом нет вашего корабля (подойдите ближе 24 блоков).",
+  "item.tidal_fleet.iron_reflex_sight": "Коллиматорный прицел (1.35× · быстрый ADS)",
+  "item.tidal_fleet.tactical_scope": "Тактический прицел (2× · круглая оптика)",
+  "item.tidal_fleet.sniper_scope": "Снайперская оптика (4× · mil-dots)",
+  "item.tidal_fleet.suppressor": "Глушитель (тихий выстрел, -28% отдачи)",
+  "fleet.scopeName1": "Коллиматор 1.35×",
+  "fleet.scopeName2": "Тактический 2×",
+  "fleet.scopeName3": "Снайперский 4×",
+  "fleet.modAttached": "Установлен модуль: %s",
+  "fleet.modsRemoved": "Все модули сняты с оружия.",
+  "fleet.tooltipScope": "Прицел: %s",
+  "fleet.tooltipSuppressor": "Ствол: Глушитель (тихий выстрел)",
+  "fleet.tooltipGunControls": "ЛКМ — огонь · ПКМ — прицел · Shift+ПКМ (модуль в левой руке) — обвес"
 }

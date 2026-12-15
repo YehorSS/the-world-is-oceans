@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "III",
+    "GWG",
+    "III"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:gold_nugget",
+    "W": "minecraft:black_wool"
+  },
+  "result": {
+    "id": "tidal_fleet:suppressor",
+    "count": 1
+  }
+}

@@ -20,6 +20,7 @@ public class Fleet implements ModInitializer {
     static Port port;
     static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, rudder;
     static Item cannonball, chainShot, heavyShell, leadShot, swiftShot, heavySlug,
+        ironReflexSight, tacticalScope, sniperScope, suppressor,
         flintlockPistol, navalMusket, sniperMusket, blunderbuss, cutlass, rapier,
         captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber, royalCharter;
 
@@ -80,6 +81,10 @@ public class Fleet implements ModInitializer {
         leadShot = item("lead_shot", props -> new Item(props.stacksTo(64)));
         swiftShot = item("swift_shot", props -> new Item(props.stacksTo(64)));
         heavySlug = item("heavy_slug", props -> new Item(props.stacksTo(64)));
+        ironReflexSight = item("iron_reflex_sight", props -> new Item(props.stacksTo(16)));
+        tacticalScope = item("tactical_scope", props -> new Item(props.stacksTo(16)));
+        sniperScope = item("sniper_scope", props -> new Item(props.stacksTo(16)));
+        suppressor = item("suppressor", props -> new Item(props.stacksTo(16)));
         flintlockPistol = item("flintlock_pistol", props -> new Firearms.FirearmItem(
             props.durability(240), Ballistics.LEAD_SHOT, 1, 2.75, 0.024, 9.5f, 22, 0.07, 1.55f,
             0.82f, 0.28, -0.34f, 0.14f, 0.12f, false));
@@ -181,6 +186,10 @@ public class Fleet implements ModInitializer {
                     output.accept(leadShot);
                     output.accept(swiftShot);
                     output.accept(heavySlug);
+                    output.accept(ironReflexSight);
+                    output.accept(tacticalScope);
+                    output.accept(sniperScope);
+                    output.accept(suppressor);
                     output.accept(flintlockPistol);
                     output.accept(navalMusket);
                     output.accept(sniperMusket);

@@ -897,6 +897,17 @@ public class FleetTests {
             throw new AssertionError("UI ship registration/naming failed: " + ship.number());
         ShipRegistry.remove(world, ship);
 
+        // Verify firearm attachment system (scope + suppressor attach & detach)
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new net.minecraft.world.item.ItemStack(Fleet.sniperScope, 1));
+        if (!Firearms.toggleModule(player, musket) || Firearms.getScope(musket) != Firearms.SCOPE_SNIPER)
+            throw new AssertionError("failed to attach sniper_scope");
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new net.minecraft.world.item.ItemStack(Fleet.suppressor, 1));
+        if (!Firearms.toggleModule(player, musket) || !Firearms.hasSuppressor(musket))
+            throw new AssertionError("failed to attach suppressor");
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+        if (!Firearms.toggleModule(player, musket) || Firearms.getScope(musket) != Firearms.SCOPE_NONE || Firearms.hasSuppressor(musket))
+            throw new AssertionError("failed to detach modules");
+
         // Cleanup
         shots.forEach(Cannonball::discard);
         ship.discard();

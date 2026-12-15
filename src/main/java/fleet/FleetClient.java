@@ -129,6 +129,19 @@ public class FleetClient implements ClientModInitializer {
         DeckClient.setup();
         CourseScreen.setup();
         net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
+            if (stack.getItem() instanceof Firearms.FirearmItem) {
+                int scope = Firearms.getScope(stack);
+                boolean sup = Firearms.hasSuppressor(stack);
+                if (scope > Firearms.SCOPE_NONE) {
+                    lines.add(Component.translatable("fleet.tooltipScope",
+                        Component.translatable("fleet.scopeName" + scope)).withColor(0xFFD575));
+                }
+                if (sup) {
+                    lines.add(Component.translatable("fleet.tooltipSuppressor").withColor(0x7FE3C3));
+                }
+                lines.add(Component.translatable("fleet.tooltipGunControls").withColor(0xA6B8C8));
+                return;
+            }
             if (!(stack.getItem() instanceof net.minecraft.world.item.BlockItem item)) return;
             var state = item.getBlock().defaultBlockState();
             if (!Part.allowed(state)) return;

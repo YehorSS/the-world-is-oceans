@@ -363,5 +363,17 @@
   "fleet.oarsHud": "  ·  Oars: S back · A/D turn · Ctrl+W forward",
   "fleet.shipNameHint": "Ship name...",
   "fleet.registerHere": "Register / Name",
-  "fleet.noShipNearby": "No owned ship within 24 blocks."
+  "fleet.noShipNearby": "No owned ship within 24 blocks.",
+  "item.tidal_fleet.iron_reflex_sight": "Reflex Dot Sight (1.35× · Fast ADS)",
+  "item.tidal_fleet.tactical_scope": "Tactical Scope (2× · Clean Optic)",
+  "item.tidal_fleet.sniper_scope": "Sniper Scope (4× · Mil-Dots)",
+  "item.tidal_fleet.suppressor": "Suppressor (Quiet Shot, -28% Recoil)",
+  "fleet.scopeName1": "Reflex 1.35×",
+  "fleet.scopeName2": "Tactical 2×",
+  "fleet.scopeName3": "Sniper 4×",
+  "fleet.modAttached": "Attached module: %s",
+  "fleet.modsRemoved": "Detached all modules.",
+  "fleet.tooltipScope": "Optic: %s",
+  "fleet.tooltipSuppressor": "Muzzle: Suppressor (Quiet)",
+  "fleet.tooltipGunControls": "LMB Fire · RMB Aim · Shift+RMB (module in offhand) Attach/Detach"
 }
