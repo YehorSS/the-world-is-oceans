@@ -163,6 +163,10 @@ public class FleetClient implements ClientModInitializer {
         });
         EntityRendererRegistry.register(Fleet.cannonballEntity, ThrownItemRenderer::new);
         CrewScreen.initNetwork();
+        Fleet.openGuideClient = () -> {
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            mc.setScreen(new GuideScreen(mc.screen));
+        };
         CostumeLayer.setup();
         var perfKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
             new net.minecraft.client.KeyMapping("key.tidal_fleet.perf", org.lwjgl.glfw.GLFW.GLFW_KEY_F8,

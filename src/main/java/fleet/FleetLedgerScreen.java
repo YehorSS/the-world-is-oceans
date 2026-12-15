@@ -69,7 +69,9 @@ final class FleetLedgerScreen extends LetterScreen {
             ClientPlayNetworking.send(new ShipRegistry.RegisterShip(nameInput.getValue()));
             onClose();
         }));
-        addRenderableWidget(new InkButton(x, y + 155, 296, Component.translatable("gui.back"), false,
+        addRenderableWidget(new InkButton(x - 76, y + 155, 144, Component.translatable("fleet.guideBtn"), false,
+            b -> minecraft.setScreen(new GuideScreen(this))));
+        addRenderableWidget(new InkButton(x + 76, y + 155, 144, Component.translatable("gui.back"), false,
             b -> minecraft.setScreen(parent)));
     }
 

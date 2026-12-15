@@ -155,7 +155,7 @@ final class HullMesh {
             float ox = pos.getX() - 0.5f, oy = pos.getY(), oz = pos.getZ() - 0.5f;
             var pivot = ship.pivots.get(pos);
             // Move horizontal mast_joint stubs on a vertical mast pole into the adjacent yardarm's rotating SailGroup
-            if (pivot == null && state.is(Fleet.mast) && state.getValue(Mast.AXIS) == Direction.Axis.Y) {
+            if (pivot == null && Mast.isMast(state) && state.getValue(Mast.AXIS) == Direction.Axis.Y) {
                 var bare = state.setValue(Mast.NORTH, false).setValue(Mast.SOUTH, false)
                     .setValue(Mast.EAST, false).setValue(Mast.WEST, false).setValue(Mast.DOWN, false);
                 var bareParts = new ArrayList<BlockStateModelPart>(4);

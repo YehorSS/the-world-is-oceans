@@ -94,7 +94,7 @@ public final class Ship extends Entity {
             byPos.put(p.pos(), p);
             if (Sail.isSail(p.state())) {
                 remaining.add(p.pos());
-            } else if (p.state().is(Fleet.mast)) {
+            } else if (Mast.isMast(p.state())) {
                 if (p.state().getValue(Mast.AXIS) == net.minecraft.core.Direction.Axis.Y) verticalMasts.add(p.pos());
                 else remaining.add(p.pos());
             }
@@ -115,7 +115,7 @@ public final class Ship extends Entity {
                 }
                 // Bridge left/right (or fore/aft) halves of a yardarm across the vertical mast pole
                 Part curPart = byPos.get(cur);
-                if (curPart != null && curPart.state().is(Fleet.mast)) {
+                if (curPart != null && Mast.isMast(curPart.state())) {
                     var axis = curPart.state().getValue(Mast.AXIS);
                     for (var dir : horizontals) {
                         if (dir.getAxis() != axis) continue;
@@ -1099,7 +1099,7 @@ public final class Ship extends Entity {
         Map<Long, int[]> colZ = new HashMap<>(); // (y, x) -> [minZ, maxZ]
         Map<Long, Integer> floorY = new HashMap<>(); // (x, z) -> minY of hull
         for (Part p : parts) {
-            if (Sail.isSail(p.state()) || p.state().is(Fleet.mast) || p.state().is(Fleet.spire) || p.state().is(Fleet.shroud)) continue;
+            if (Sail.isSail(p.state()) || Mast.isMast(p.state()) || p.state().is(Fleet.spire) || p.state().is(Fleet.shroud)) continue;
             int x = p.pos().getX(), y = p.pos().getY(), z = p.pos().getZ();
             if (y < minY) minY = y;
             if (y > maxY) maxY = y;

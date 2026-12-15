@@ -19,12 +19,13 @@ public class Fleet implements ModInitializer {
     static EntityType<Cannonball> cannonballEntity;
     static Helm wheel;
     static Port port;
-    static Block mast, sail, studdingSail, bermudaSail, gaffSail, staysail, jibSail, lateenSail, lugSail, spritSail, spinnakerSail, stormSail, junkSail, crabClawSail,
+    static Block mast, gaffMast, sail, studdingSail, bermudaSail, gaffSail, staysail, jibSail, lateenSail, lugSail, spritSail, spinnakerSail, stormSail, junkSail, crabClawSail,
         spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, longCannon, heavyMortar, rudder;
     static Item cannonball, chainShot, heavyShell, leadShot, swiftShot, heavySlug,
         ironReflexSight, tacticalScope, sniperScope, suppressor,
         flintlockPistol, navalMusket, sniperMusket, blunderbuss, cutlass, rapier,
-        captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber, royalCharter;
+        captainCoat, pirateCoat, sailorCoat, seaPearl, ancientDoubloon, seaAmber, royalCharter, sailorGuide;
+    static Runnable openGuideClient = () -> {};
 
     private static <T extends Item> T item(String name, Function<Item.Properties, T> factory) {
         var key = ResourceKey.create(Registries.ITEM, id(name));
@@ -147,6 +148,13 @@ public class Fleet implements ModInitializer {
         ancientDoubloon = item("ancient_doubloon", Item::new);
         seaAmber = item("sea_amber", Item::new);
         royalCharter = item("royal_charter", Kingdoms.RoyalCharterItem::new);
+        sailorGuide = item("sailor_guide", props -> new Item(props.stacksTo(1)) {
+            @Override public net.minecraft.world.InteractionResult use(net.minecraft.world.level.Level level,
+                    net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand) {
+                if (level.isClientSide()) openGuideClient.run();
+                return net.minecraft.world.InteractionResult.SUCCESS;
+            }
+        });
         Maintenance.setup();
         Trim.setup();
         Cannon.setup();
@@ -154,6 +162,7 @@ public class Fleet implements ModInitializer {
         Crew.setup();
         ShipAccess.setup();
         mast = block("mast", Mast::new);
+        gaffMast = block("gaff_mast", Mast::new);
         sail = block("sail", props -> new Sail(props.noCollision().sound(SoundType.WOOL)));
         studdingSail = block("studding_sail", p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(false, 1.18, 0.0, 132.0, -0.15)));
         bermudaSail = block("bermuda_sail",   p -> new Sail(p.noCollision().sound(SoundType.WOOL), new Sail.Spec(true,  0.72, 1.18, 158.0,  0.15)));
@@ -192,8 +201,10 @@ public class Fleet implements ModInitializer {
                 .icon(() -> new ItemStack(wheel))
                 .title(net.minecraft.network.chat.Component.translatable("itemGroup.tidal_fleet"))
                 .displayItems((params, output) -> {
+                    output.accept(sailorGuide);
                     output.accept(wheel);
                     output.accept(mast);
+                    output.accept(gaffMast);
                     output.accept(sail);
                     output.accept(studdingSail);
                     output.accept(bermudaSail);

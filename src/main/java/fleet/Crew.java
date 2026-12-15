@@ -429,7 +429,7 @@ final class Crew {
         if (duty == Duty.REST || (dayPhase(level) == 3 && ship.getDeltaMovement().horizontalDistance() < 0.03)) {
             anchor = findBlock(ship, p -> p.state().is(net.minecraft.tags.BlockTags.BEDS), BlockPos.ZERO);
         } else if (duty == Duty.SAILS) {
-            anchor = findBlock(ship, p -> p.state().is(Fleet.winch) || p.state().is(Fleet.mast), new BlockPos(0, 0, 2));
+            anchor = findBlock(ship, p -> p.state().is(Fleet.winch) || Mast.isMast(p.state()), new BlockPos(0, 0, 2));
         } else if (duty == Duty.GUNNERY) {
             anchor = findBlock(ship, p -> Cannon.isCannon(p.state()), new BlockPos(slot % 2 == 0 ? 2 : -2, 0, 0));
         } else if (duty == Duty.GALLEY) {

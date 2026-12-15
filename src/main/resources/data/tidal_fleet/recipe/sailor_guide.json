@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["minecraft:book", "minecraft:compass"],
+  "result": { "id": "tidal_fleet:sailor_guide", "count": 1 }
+}

@@ -27,8 +27,10 @@ final class Mast extends RotatedPillarBlock {
         builder.add(NORTH, SOUTH, EAST, WEST, DOWN);
     }
 
+    static boolean isMast(BlockState state) { return state != null && state.getBlock() instanceof Mast; }
+
     private static boolean attaches(BlockState neighbor, Direction.Axis selfAxis) {
-        return neighbor != null && neighbor.is(Fleet.mast) && neighbor.getValue(AXIS) != selfAxis;
+        return neighbor != null && isMast(neighbor) && neighbor.getValue(AXIS) != selfAxis;
     }
 
     static BlockState connect(BlockState state, java.util.function.Function<Direction, BlockState> neighbor) {
@@ -46,7 +48,7 @@ final class Mast extends RotatedPillarBlock {
             BlockPos p = entry.getKey();
             BlockState s = entry.getValue();
             if (s.is(Fleet.rail)) entry.setValue(Rail.connect(s, d -> blocks.get(p.relative(d))));
-            else if (s.is(Fleet.mast)) entry.setValue(Mast.connect(s, d -> blocks.get(p.relative(d))));
+            else if (isMast(s)) entry.setValue(Mast.connect(s, d -> blocks.get(p.relative(d))));
         }
     }
 
@@ -58,7 +60,7 @@ final class Mast extends RotatedPillarBlock {
             BlockState s = part.state();
             BlockState updated = s;
             if (s.is(Fleet.rail)) updated = Rail.connect(s, d -> map.get(part.pos().relative(d)));
-            else if (s.is(Fleet.mast)) updated = Mast.connect(s, d -> map.get(part.pos().relative(d)));
+            else if (isMast(s)) updated = Mast.connect(s, d -> map.get(part.pos().relative(d)));
             else if (Sail.isSail(s)) {
                 var f = s.getValue(Sail.FACING);
                 var up = map.get(part.pos().above());
@@ -151,9 +153,22 @@ final class Sail extends Block {
         return !isSail(neighbor) || neighbor.getValue(FACING) != facing;
     }
 
+    /** Compute smart facing for fore-and-aft sails placed on a gaff_mast (auto-aligns lengthwise!). */
+    static Direction autoFacing(BlockState state, Direction clickedFace, BlockState clickedAgainst, Direction fallback) {
+        if (!specOf(state).foreAft() || clickedAgainst == null || !clickedAgainst.is(Fleet.gaffMast)) return fallback;
+        Direction.Axis mastAxis = clickedAgainst.getValue(Mast.AXIS);
+        if (mastAxis == Direction.Axis.Z) return Direction.EAST;
+        if (mastAxis == Direction.Axis.X) return Direction.SOUTH;
+        // Clicked on the side of a vertical gaff_mast -> align sail along that horizontal boom direction
+        if (clickedFace != null && clickedFace.getAxis().isHorizontal()) return clickedFace.getClockWise();
+        return fallback;
+    }
+
     @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        var facing = ctx.getHorizontalDirection();
         var pos = ctx.getClickedPos();
+        var clickedFace = ctx.getClickedFace();
+        var against = ctx.getLevel().getBlockState(pos.relative(clickedFace.getOpposite()));
+        var facing = autoFacing(defaultBlockState(), clickedFace, against, ctx.getHorizontalDirection());
         return defaultBlockState().setValue(FACING, facing)
             .setValue(TOP, end(ctx.getLevel().getBlockState(pos.above()), facing))
             .setValue(BOTTOM, end(ctx.getLevel().getBlockState(pos.below()), facing));
@@ -169,25 +184,47 @@ final class Sail extends Block {
             net.minecraft.world.entity.LivingEntity placer, net.minecraft.world.item.ItemStack stack) {
         if (level.isClientSide() || !(placer instanceof net.minecraft.world.entity.player.Player player) || player.isShiftKeyDown()) return;
         var above = level.getBlockState(pos.above());
-        boolean underYard = above.is(Fleet.mast) && above.getValue(Mast.AXIS) != Direction.Axis.Y;
+        boolean underYard = Mast.isMast(above) && above.getValue(Mast.AXIS) != Direction.Axis.Y;
         Direction.Axis spanAxis = underYard ? above.getValue(Mast.AXIS)
             : isSail(above) ? state.getValue(FACING).getClockWise().getAxis() : null;
-        if (spanAxis == null) return;
-        Direction[] dirs = spanAxis == Direction.Axis.X
-            ? new Direction[]{Direction.EAST, Direction.WEST}
-            : new Direction[]{Direction.NORTH, Direction.SOUTH};
-        for (Direction dir : dirs) {
-            for (int i = 1; i <= 16; i++) {
-                BlockPos target = pos.relative(dir, i);
-                BlockState up = level.getBlockState(target.above());
-                boolean match = underYard ? (up.is(Fleet.mast) && up.getValue(Mast.AXIS) == spanAxis) : isSail(up);
-                if (!match) break;
-                if (!level.getBlockState(target).canBeReplaced()) continue;
-                if (!consumeSail(player, stack)) return;
-                BlockState placed = state
-                    .setValue(TOP, end(up, state.getValue(FACING)))
-                    .setValue(BOTTOM, end(level.getBlockState(target.below()), state.getValue(FACING)));
-                level.setBlock(target, placed, 3);
+        if (spanAxis != null) {
+            Direction[] dirs = spanAxis == Direction.Axis.X
+                ? new Direction[]{Direction.EAST, Direction.WEST}
+                : new Direction[]{Direction.NORTH, Direction.SOUTH};
+            for (Direction dir : dirs) {
+                for (int i = 1; i <= 16; i++) {
+                    BlockPos target = pos.relative(dir, i);
+                    BlockState up = level.getBlockState(target.above());
+                    boolean match = underYard ? (Mast.isMast(up) && up.getValue(Mast.AXIS) == spanAxis) : isSail(up);
+                    if (!match) break;
+                    if (!level.getBlockState(target).canBeReplaced()) continue;
+                    if (!consumeSail(player, stack)) return;
+                    BlockState placed = state
+                        .setValue(TOP, end(up, state.getValue(FACING)))
+                        .setValue(BOTTOM, end(level.getBlockState(target.below()), state.getValue(FACING)));
+                    level.setBlock(target, placed, 3);
+                }
+            }
+            return;
+        }
+        // Fore-and-aft sail placed on the side of a vertical gaff_mast -> auto-fill downward along the pole!
+        if (spec.foreAft()) {
+            Direction poleDir = null;
+            for (var d : Direction.Plane.HORIZONTAL) {
+                var nb = level.getBlockState(pos.relative(d));
+                if (nb.is(Fleet.gaffMast) && nb.getValue(Mast.AXIS) == Direction.Axis.Y) { poleDir = d; break; }
+            }
+            if (poleDir != null) {
+                for (int dy = 1; dy <= 12; dy++) {
+                    BlockPos target = pos.below(dy);
+                    if (!level.getBlockState(target.relative(poleDir)).is(Fleet.gaffMast)) break;
+                    if (!level.getBlockState(target).canBeReplaced()) break;
+                    if (!consumeSail(player, stack)) return;
+                    BlockState placed = state
+                        .setValue(TOP, end(level.getBlockState(target.above()), state.getValue(FACING)))
+                        .setValue(BOTTOM, end(level.getBlockState(target.below()), state.getValue(FACING)));
+                    level.setBlock(target, placed, 3);
+                }
             }
         }
     }
