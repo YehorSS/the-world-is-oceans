@@ -375,5 +375,7 @@
   "fleet.modsRemoved": "Все модули сняты с оружия.",
   "fleet.tooltipScope": "Прицел: %s",
   "fleet.tooltipSuppressor": "Ствол: Глушитель (тихий выстрел)",
-  "fleet.tooltipGunControls": "ЛКМ — огонь · ПКМ — прицел · Shift+ПКМ (модуль в левой руке) — обвес"
+  "fleet.tooltipGunControls": "ЛКМ — огонь · ПКМ — прицел · Shift+ПКМ (модуль в левой руке) — обвес",
+  "block.tidal_fleet.long_cannon": "Дальнобойная кулеврина (высокая дальность)",
+  "block.tidal_fleet.heavy_mortar": "Тяжёлая бомбарда (огромная мощь и разрушение)"
 }

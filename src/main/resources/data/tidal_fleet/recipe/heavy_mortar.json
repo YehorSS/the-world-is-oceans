@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IGI",
+    "BCB",
+    "PPP"
+  ],
+  "key": {
+    "I": "minecraft:iron_block",
+    "G": "minecraft:gold_ingot",
+    "B": "minecraft:iron_ingot",
+    "C": "tidal_fleet:cannon",
+    "P": "minecraft:dark_oak_planks"
+  },
+  "result": {
+    "id": "tidal_fleet:heavy_mortar",
+    "count": 1
+  }
+}

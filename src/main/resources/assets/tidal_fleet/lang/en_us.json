@@ -375,5 +375,7 @@
   "fleet.modsRemoved": "Detached all modules.",
   "fleet.tooltipScope": "Optic: %s",
   "fleet.tooltipSuppressor": "Muzzle: Suppressor (Quiet)",
-  "fleet.tooltipGunControls": "LMB Fire · RMB Aim · Shift+RMB (module in offhand) Attach/Detach"
+  "fleet.tooltipGunControls": "LMB Fire · RMB Aim · Shift+RMB (module in offhand) Attach/Detach",
+  "block.tidal_fleet.long_cannon": "Long Culverin (Extreme Range)",
+  "block.tidal_fleet.heavy_mortar": "Heavy Bombard (Massive Destruction)"
 }

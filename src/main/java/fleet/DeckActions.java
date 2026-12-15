@@ -69,7 +69,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         if(state.is(BlockTags.BEDS)) { ship.berths.sleep(player,part);return; }
         if(state.is(Fleet.anchor)) { ship.mooring.toggleAnchor(player,p);return; }
         if(state.is(Fleet.bollard)) { ship.mooring.toggleRope(player,p);return; }
-        if(state.is(Fleet.cannon)) { Cannon.openOnDeck(ship,player,part);return; }
+        if(Cannon.isCannon(state)) { Cannon.openOnDeck(ship,player,part);return; }
         if(hand.getItem() instanceof BlockItem) place(ship,player,hit);
     }
 
@@ -97,7 +97,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         Direction front=Direction.fromYRot(player.getYRot()-ship.getYRot());
         if(state.hasProperty(HORIZONTAL_FACING)) {
             Direction facing = state.is(Fleet.rudder) && face.getAxis().isHorizontal() ? face.getOpposite()
-                : (state.is(BlockTags.BEDS) || state.is(BlockTags.WOODEN_STAIRS) || state.is(Fleet.cannon) || state.is(Fleet.rudder))
+                : (state.is(BlockTags.BEDS) || state.is(BlockTags.WOODEN_STAIRS) || Cannon.isCannon(state) || state.is(Fleet.rudder))
                     ? front : front.getOpposite();
             state = state.setValue(HORIZONTAL_FACING, facing);
         }

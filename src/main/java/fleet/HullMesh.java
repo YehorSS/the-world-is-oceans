@@ -147,7 +147,7 @@ final class HullMesh {
         for (Part part : ship.parts) {
             var state = part.state();
             if (state.is(Fleet.spire)) { spires.add(part); continue; }
-            if (state.is(Fleet.cannon)) { cannons.add(part); continue; }
+            if (Cannon.isCannon(state)) { cannons.add(part); continue; }
             if (state.is(Fleet.rudder)) { rudders.add(part); continue; }
             if (state.getBlock() instanceof EntityBlock) { entities.add(part); continue; }
 

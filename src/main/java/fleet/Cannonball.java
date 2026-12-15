@@ -19,6 +19,13 @@ public final class Cannonball extends ThrowableItemProjectile {
     private boolean submerged;
     private float customDamage = -1f;
     private int sourceShipId = -1;
+    private float powerMult = 1.0f;
+    private int wallPenetrations = 0;
+
+    Cannonball withPower(float mult) {
+        this.powerMult = Math.clamp(mult, 0.5f, 3.0f);
+        return this;
+    }
 
     public Cannonball(EntityType<? extends Cannonball> type, Level level) {
         super(type, level);
@@ -196,22 +203,22 @@ public final class Cannonball extends ThrowableItemProjectile {
             boolean heavyShell = k == Ballistics.HEAVY_SHELL;
             ship.applyRecoil(part.pos(), vel.normalize().scale(-1), heavyShell ? 22.0 : 16.0);
 
-            // Local hull destruction: standard ball breaks 1-2 blocks, heavy shell breaks up to 4 blocks
+            // Local hull destruction: scales with shell type and cannon caliber (heavy mortar + shell breaks up to 6 blocks)
             boolean broke = ship.breakPart(part.pos());
-            int extraBudget = heavyShell ? 3 : (speed > 1.15 ? 1 : 0);
+            int extraBudget = (int) Math.round((heavyShell ? 3 : (speed > 1.15 ? 1 : 0)) * powerMult);
             if (broke && extraBudget > 0) {
                 int extra = 0;
                 for (var dir : net.minecraft.core.Direction.values()) {
                     var adj = part.pos().relative(dir);
                     Part nb = ship.layout.at.get(adj);
-                    if (nb != null && !nb.state().is(Fleet.wheel) && !nb.state().is(Fleet.cannon)) {
+                    if (nb != null && !nb.state().is(Fleet.wheel) && !Cannon.isCannon(nb.state())) {
                         if (ship.breakPart(adj) && ++extra >= extraBudget) break;
                     }
                 }
             }
 
             // Wooden splinter blast hurts crew/entities behind the hit bulwark
-            double radius = heavyShell ? 4.2 : 3.2;
+            double radius = (heavyShell ? 4.2 : 3.2) * Math.sqrt(powerMult);
             AABB blast = AABB.ofSize(hitWorld, radius * 2, 4.5, radius * 2);
             for (LivingEntity victim : srv.getEntitiesOfClass(LivingEntity.class, blast)) {
                 double d = victim.position().distanceTo(hitWorld);
@@ -305,11 +312,69 @@ public final class Cannonball extends ThrowableItemProjectile {
 
             // Material-accurate debris particles on block impact
             Vec3 loc = hit.getLocation();
-            Ballistics.Spec spec = Ballistics.spec(kind());
+            int k = kind();
+            Ballistics.Spec spec = Ballistics.spec(k);
             srv.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, state),
-                loc.x, loc.y, loc.z, spec.heavy() ? 18 : 6, 0.22, 0.22, 0.22, 0.12);
+                loc.x, loc.y, loc.z, spec.heavy() ? 22 : 6, 0.25, 0.25, 0.25, 0.14);
 
-            // Fragile blocks (glass, leaves) shatter on any shot
+            // Real cannonball building/wall destruction (wood, planks, brick, cobble, stone, roofs, windows)
+            if (Ballistics.isCannonAmmo(k)) {
+                double baseRadius = (k == Ballistics.HEAVY_SHELL ? 2.45 : k == Ballistics.CHAIN_SHOT ? 1.15 : 1.75) * Math.sqrt(powerMult);
+                double R = Math.min(3.4, baseRadius);
+                float maxHardness = (k == Ballistics.HEAVY_SHELL || powerMult > 1.3f) ? 6.5f
+                    : (k == Ballistics.CHAIN_SHOT ? 1.8f : 3.5f);
+                int rCeil = (int) Math.ceil(R + 1.2);
+                int debrisSent = 0;
+                for (int dx = -rCeil; dx <= rCeil; dx++) {
+                    for (int dy = -rCeil; dy <= rCeil; dy++) {
+                        for (int dz = -rCeil; dz <= rCeil; dz++) {
+                            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                            if (d > R + 1.2) continue;
+                            var bp = pos.offset(dx, dy, dz);
+                            var bs = srv.getBlockState(bp);
+                            if (bs.isAir() || !bs.getFluidState().isEmpty()) continue;
+                            float h = bs.getDestroySpeed(srv, bp);
+                            if (h < 0f || h > 20f) continue; // never break bedrock/obsidian
+                            boolean breakIt = (d <= R * 0.78 && h <= maxHardness)
+                                || (d <= R && h <= 2.2f && srv.getRandom().nextDouble() < (1.0 - d / (R + 0.4)))
+                                || (d <= R + 1.2 && h <= 0.6f); // shockwave shatters nearby glass/lanterns
+                            if (breakIt) {
+                                srv.destroyBlock(bp, false, getOwner());
+                                if (debrisSent < 6) {
+                                    srv.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, bs),
+                                        bp.getX() + 0.5, bp.getY() + 0.5, bp.getZ() + 0.5, 6, 0.3, 0.3, 0.3, 0.14);
+                                    debrisSent++;
+                                }
+                            }
+                        }
+                    }
+                }
+                // Concussive blast hurts & knocks back entities inside/behind the breached wall
+                double blastR = R + 1.6;
+                for (LivingEntity victim : srv.getEntitiesOfClass(LivingEntity.class, AABB.ofSize(loc, blastR * 2, blastR * 2, blastR * 2))) {
+                    double d = victim.position().distanceTo(loc);
+                    if (d < blastR) {
+                        float dmg = (float) ((k == Ballistics.HEAVY_SHELL ? 12.0 : 7.0) * powerMult * (1.0 - d / blastR));
+                        victim.hurtServer(srv, damageSources().thrown(this, getOwner()), dmg);
+                        Vec3 away = victim.position().subtract(loc).normalize();
+                        victim.push(away.x * 0.65, 0.3, away.z * 0.65);
+                    }
+                }
+                // Punch through thin wooden walls if still moving fast
+                if (hardness >= 0f && hardness <= 2.2f && wallPenetrations == 0 && vel.length() > 1.25) {
+                    wallPenetrations++;
+                    srv.sendParticles(ParticleTypes.EXPLOSION, loc.x, loc.y, loc.z, 1, 0.2, 0.2, 0.2, 0.0);
+                    srv.playSound(null, loc.x, loc.y, loc.z, SoundEvents.GENERIC_EXPLODE.value(),
+                        SoundSource.BLOCKS, 1.3f, 0.9f);
+                    setPos(loc.add(vel.normalize().scale(0.85)));
+                    setDeltaMovement(vel.scale(0.48));
+                    return;
+                }
+                impact(srv, true);
+                return;
+            }
+
+            // Fragile blocks (glass, leaves) shatter on firearm shots
             if (hardness >= 0f && hardness <= 0.45f) {
                 srv.destroyBlock(pos, false, getOwner());
                 setDeltaMovement(vel.scale(0.85));

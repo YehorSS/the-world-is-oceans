@@ -18,7 +18,7 @@ public class Fleet implements ModInitializer {
     static EntityType<Cannonball> cannonballEntity;
     static Helm wheel;
     static Port port;
-    static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, rudder;
+    static Block mast, sail, spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, longCannon, heavyMortar, rudder;
     static Item cannonball, chainShot, heavyShell, leadShot, swiftShot, heavySlug,
         ironReflexSight, tacticalScope, sniperScope, suppressor,
         flintlockPistol, navalMusket, sniperMusket, blunderbuss, cutlass, rapier,
@@ -75,6 +75,8 @@ public class Fleet implements ModInitializer {
         anchor=block("anchor",Furniture::new);
         rudder=block("rudder",Rudder::new);
         cannon=block("cannon",props -> new Cannon(props.strength(3.0f).sound(SoundType.METAL)));
+        longCannon=block("long_cannon",props -> new Cannon(props.strength(3.5f).sound(SoundType.METAL), 3.20, 0.004, 1.15, 1.15, 28));
+        heavyMortar=block("heavy_mortar",props -> new Cannon(props.strength(4.0f).sound(SoundType.METAL), 1.75, 0.016, 1.75, 1.70, 44));
         cannonball = item("cannonball", props -> new Item(props.stacksTo(16)));
         chainShot = item("chain_shot", props -> new Item(props.stacksTo(16)));
         heavyShell = item("heavy_shell", props -> new Item(props.stacksTo(16)));
@@ -180,6 +182,8 @@ public class Fleet implements ModInitializer {
                     output.accept(anchor);
                     output.accept(rudder);
                     output.accept(cannon);
+                    output.accept(longCannon);
+                    output.accept(heavyMortar);
                     output.accept(cannonball);
                     output.accept(chainShot);
                     output.accept(heavyShell);

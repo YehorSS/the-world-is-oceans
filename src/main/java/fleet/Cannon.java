@@ -82,7 +82,25 @@ final class Cannon extends Furniture {
         @Override public Type<Action> type() { return TYPE; }
     }
 
-    Cannon(Properties properties) { super(properties); }
+    final double muzzleSpeed, spread, powerMult, recoilMult;
+    final int cooldownTicks;
+
+    Cannon(Properties properties) {
+        this(properties, 2.05, 0.012, 1.0, 1.0, 24);
+    }
+
+    Cannon(Properties properties, double muzzleSpeed, double spread, double powerMult, double recoilMult, int cooldownTicks) {
+        super(properties);
+        this.muzzleSpeed = muzzleSpeed;
+        this.spread = spread;
+        this.powerMult = powerMult;
+        this.recoilMult = recoilMult;
+        this.cooldownTicks = cooldownTicks;
+    }
+
+    static boolean isCannon(BlockState state) {
+        return state != null && state.getBlock() instanceof Cannon;
+    }
 
     @Override public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext ctx) {
         return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection());
@@ -133,10 +151,10 @@ final class Cannon extends Furniture {
         if (g.shipId >= 0) {
             if (!(world.getEntity(g.shipId) instanceof Ship s) || !s.isAlive()) return null;
             var part = s.layout.at.get(g.pos);
-            if (part == null || !part.state().is(Fleet.cannon)) return null;
+            if (part == null || !isCannon(part.state())) return null;
             return s.frame().point(g.pos.relative(g.facing.getOpposite())).add(0, 0.05, 0);
         }
-        if (!world.isLoaded(g.pos) || !world.getBlockState(g.pos).is(Fleet.cannon)) return null;
+        if (!world.isLoaded(g.pos) || !isCannon(world.getBlockState(g.pos))) return null;
         return Vec3.atBottomCenterOf(g.pos.relative(g.facing.getOpposite()));
     }
 
@@ -209,13 +227,17 @@ final class Cannon extends Furniture {
             Vec3 aimDir = player.getLookAngle().normalize();
             Vec3 muzzle;
             Ship carrier = null;
+            Cannon cannonBlock = (Cannon) Fleet.cannon;
             if (g.shipId >= 0 && world.getEntity(g.shipId) instanceof Ship s && s.isAlive()) {
                 carrier = s;
+                var part = s.layout.at.get(g.pos);
+                if (part != null && part.state().getBlock() instanceof Cannon c) cannonBlock = c;
                 muzzle = s.frame().point(g.pos).add(0, 0.68, 0).add(aimDir.scale(1.05));
             } else {
+                if (world.getBlockState(g.pos).getBlock() instanceof Cannon c) cannonBlock = c;
                 muzzle = Vec3.atCenterOf(g.pos).add(0, 0.18, 0).add(aimDir.scale(1.05));
             }
-            if (fireLoaded(world, player, muzzle, aimDir, carrier, g.pos, ammoKind)) {
+            if (fireLoaded(world, player, muzzle, aimDir, carrier, g.pos, ammoKind, cannonBlock)) {
                 loaded.remove(key);
                 sendSync(player, true, player.hasInfiniteMaterials(), g.shipId, g.pos);
                 player.sendOverlayMessage(Component.translatable(
@@ -225,25 +247,30 @@ final class Cannon extends Furniture {
     }
 
     static boolean fireLoaded(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir) {
-        return fireLoaded(world, player, muzzle, dir, null, BlockPos.ZERO, Ballistics.CANNONBALL);
+        return fireLoaded(world, player, muzzle, dir, null, BlockPos.ZERO, Ballistics.CANNONBALL, (Cannon) Fleet.cannon);
     }
 
-    static boolean fireLoaded(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir, Ship carrier, BlockPos cannonPos, int ammoKind) {
+    static boolean fireLoaded(ServerLevel world, ServerPlayer player, Vec3 muzzle, Vec3 dir, Ship carrier, BlockPos cannonPos, int ammoKind, Cannon cannonBlock) {
         long now = world.getGameTime();
         long ready = cooldowns.getOrDefault(player.getUUID(), 0L);
         if (now < ready) return false;
-        cooldowns.put(player.getUUID(), now + 24);
+        cooldowns.put(player.getUUID(), now + cannonBlock.cooldownTicks);
         Ballistics.Spec spec = Ballistics.spec(ammoKind);
         Vec3 carrierVel = carrier != null ? carrier.getDeltaMovement() : Ballistics.carrierVelocity(player);
         int ignoreId = carrier != null ? carrier.getId() : -1;
-        Cannonball ball = new Cannonball(world, player, muzzle, ammoKind, -1f, ignoreId);
-        ball.setDeltaMovement(Ballistics.launchVelocity(dir, 2.05 * spec.speedScale(), carrierVel, 0.012, world.getRandom()));
+        float dmg = (float) (spec.damage() * cannonBlock.powerMult);
+        Cannonball ball = new Cannonball(world, player, muzzle, ammoKind, dmg, ignoreId)
+            .withPower((float) cannonBlock.powerMult);
+        ball.setDeltaMovement(Ballistics.launchVelocity(
+            dir, cannonBlock.muzzleSpeed * spec.speedScale(), carrierVel, cannonBlock.spread, world.getRandom()));
         world.addFreshEntity(ball);
-        if (carrier != null) carrier.applyRecoil(cannonPos, dir, ammoKind == Ballistics.HEAVY_SHELL ? 19.0 : 14.0);
-        world.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 8, 0.12, 0.12, 0.12, 0.08);
-        world.sendParticles(ParticleTypes.LARGE_SMOKE, muzzle.x, muzzle.y, muzzle.z, 12, 0.2, 0.2, 0.2, 0.05);
+        if (carrier != null) carrier.applyRecoil(cannonPos, dir,
+            (ammoKind == Ballistics.HEAVY_SHELL ? 19.0 : 14.0) * cannonBlock.recoilMult);
+        world.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, cannonBlock.powerMult > 1.3 ? 14 : 8, 0.14, 0.14, 0.14, 0.08);
+        world.sendParticles(ParticleTypes.LARGE_SMOKE, muzzle.x, muzzle.y, muzzle.z, cannonBlock.powerMult > 1.3 ? 18 : 12, 0.22, 0.22, 0.22, 0.05);
         world.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.GENERIC_EXPLODE.value(),
-            SoundSource.BLOCKS, 1.6f, 0.78f + world.getRandom().nextFloat() * 0.18f);
+            SoundSource.BLOCKS, cannonBlock.powerMult > 1.3 ? 2.0f : 1.6f,
+            (cannonBlock.powerMult > 1.3 ? 0.58f : 0.78f) + world.getRandom().nextFloat() * 0.16f);
         return true;
     }
 
@@ -253,6 +280,6 @@ final class Cannon extends Furniture {
             if (!isShell(ammo)) return false;
             ammo.consume(1, player);
         }
-        return fireLoaded(world, player, muzzle, dir, null, BlockPos.ZERO, ammoKind);
+        return fireLoaded(world, player, muzzle, dir, null, BlockPos.ZERO, ammoKind, (Cannon) Fleet.cannon);
     }
 }

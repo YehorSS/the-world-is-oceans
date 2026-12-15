@@ -908,6 +908,19 @@ public class FleetTests {
         if (!Firearms.toggleModule(player, musket) || Firearms.getScope(musket) != Firearms.SCOPE_NONE || Firearms.hasSuppressor(musket))
             throw new AssertionError("failed to detach modules");
 
+        // Verify real building/wall destruction from cannonballs (planks & cobble breached, not just glass)
+        var wallOrigin = basin.offset(0, 6, 4);
+        for (int wx = -1; wx <= 1; wx++) for (int wy = 0; wy <= 2; wy++)
+            world.setBlock(wallOrigin.offset(wx, wy, 0), (wy == 0 ? Blocks.COBBLESTONE : Blocks.OAK_PLANKS).defaultBlockState(), 2);
+        var siegeBall = new Cannonball(world, player, Vec3.atCenterOf(wallOrigin.offset(0, 1, -3)), Ballistics.CANNONBALL, 25f, -1).withPower(1.75f);
+        siegeBall.setDeltaMovement(0, 0, 1.8);
+        world.addFreshEntity(siegeBall);
+        for (int t = 0; t < 8 && siegeBall.isAlive(); t++) siegeBall.tick();
+        if (!world.getBlockState(wallOrigin.offset(0, 1, 0)).isAir())
+            throw new AssertionError("cannonball failed to breach oak planks wall!");
+        for (int wx = -2; wx <= 2; wx++) for (int wy = -1; wy <= 3; wy++)
+            world.setBlock(wallOrigin.offset(wx, wy, 0), Blocks.AIR.defaultBlockState(), 2);
+
         // Cleanup
         shots.forEach(Cannonball::discard);
         ship.discard();

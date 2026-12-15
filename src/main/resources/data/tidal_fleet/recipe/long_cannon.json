@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "III",
+    "GCI",
+    " P "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:gold_ingot",
+    "C": "tidal_fleet:cannon",
+    "P": "minecraft:oak_planks"
+  },
+  "result": {
+    "id": "tidal_fleet:long_cannon",
+    "count": 1
+  }
+}
