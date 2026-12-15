@@ -890,11 +890,20 @@ public class FleetTests {
         if (testWind.speedPerTick(145, 0, 0, 16, 40) <= 0)
             throw new AssertionError("combined rig with fore-and-aft sail failed to generate close-hauled speed");
 
-        // Verify UI ship registration & custom naming works anywhere without a port
+        // Verify UI ship registration, edit mode, and full blueprint repair after hull crater damage
         ship.owner = player.getStringUUID();
         player.setPos(ship.getX(), ship.getY() + 1, ship.getZ());
+        int fullSize = ship.parts.size();
         if (!ShipRegistry.registerFromUi(player, "Чёрная Жемчужина") || !ship.registered || !"Чёрная Жемчужина".equals(ship.number()))
             throw new AssertionError("UI ship registration/naming failed: " + ship.number());
+        if (!ShipRegistry.dockAction(player, 1) || !ship.editing())
+            throw new AssertionError("edit mode failed to enable");
+        if (ship.damageHullSphere(new BlockPos(2, -1, 0), 1.8, false) <= 0 || ship.parts.size() >= fullSize)
+            throw new AssertionError("sphere hull damage failed");
+        player.getAbilities().instabuild = true;
+        if (!ShipRegistry.dockAction(player, 2) || ship.parts.size() != fullSize)
+            throw new AssertionError("blueprint ship repair failed: " + ship.parts.size() + " vs " + fullSize);
+        ShipRegistry.dockAction(player, 1);
         ShipRegistry.remove(world, ship);
 
         // Verify firearm attachment system (scope + suppressor attach & detach)

@@ -38,11 +38,20 @@ final class FleetLedgerScreen extends LetterScreen {
                     ? Component.translatable("fleet.restoreFree")
                     : Component.translatable("fleet.restorePaid", ship.restoreCost()))
                 : Component.translatable("fleet.restoreOrFind");
-            addRenderableWidget(new InkButton(x, y + 108, 296, restoreLabel, ship.lost(), b -> {
+            addRenderableWidget(new InkButton(x, y + 86, 296, restoreLabel, ship.lost(), b -> {
                 ClientPlayNetworking.send(new ShipRegistry.Restore(ship.code()));
                 onClose();
             }));
         }
+        // Ship edit mode (level drydock freeze on water) & instant blueprint/sail repair right from inventory
+        addRenderableWidget(new InkButton(x, y + 109, 146, Component.translatable("fleet.editModeBtn"), false, b -> {
+            ClientPlayNetworking.send(new ShipRegistry.DockAction(1));
+            onClose();
+        }));
+        addRenderableWidget(new InkButton(x + 150, y + 109, 146, Component.translatable("fleet.repairShipBtn"), true, b -> {
+            ClientPlayNetworking.send(new ShipRegistry.DockAction(2));
+            onClose();
+        }));
         // Quick register & rename for the nearest ship (works anywhere, even near obstacles)
         nameInput = new EditBox(font, x, y + 132, 168, 18, Component.translatable("fleet.shipNameHint"));
         nameInput.setMaxLength(24);

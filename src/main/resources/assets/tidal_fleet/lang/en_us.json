@@ -384,5 +384,10 @@
   "fleet.modNoSup": "Standard Muzzle",
   "fleet.modSup": "Suppressor",
   "fleet.modStatus": "Optic: %s  ·  Muzzle: %s",
-  "fleet.needModule": "You need that attachment module in your inventory."
+  "fleet.needModule": "You need that attachment module in your inventory.",
+  "fleet.editModeBtn": "Edit Mode (Lock)",
+  "fleet.repairShipBtn": "Repair Ship",
+  "fleet.editModeOn": "Ship \"%s\" entered Edit Mode (leveled and locked on water).",
+  "fleet.editModeOff": "Ship \"%s\" exited Edit Mode — ready to sail.",
+  "fleet.shipRepaired": "Ship \"%s\" repaired! Restored blocks: %s."
 }

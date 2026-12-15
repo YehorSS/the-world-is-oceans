@@ -109,6 +109,7 @@ public final class Ship extends Entity {
     private static final EntityDataAccessor<Float> ROLL = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> PITCH = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> HELM_ANGLE = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> EDITING = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.BOOLEAN);
     record Carry(Entity entity, int entityTick, double dx, double dy, double dz, float dYaw) {}
     static final List<Carry> clientCarries = new ArrayList<>();
     private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
@@ -116,6 +117,16 @@ public final class Ship extends Entity {
     float roll() { return entityData.get(ROLL); }
     float pitch() { return entityData.get(PITCH); }
     float helmAngle() { return entityData.get(HELM_ANGLE); }
+    boolean editing() { return entityData.get(EDITING); }
+    void editing(boolean on) {
+        entityData.set(EDITING, on);
+        if (on) {
+            stop();
+            attitude(0f, 0f);
+            rollRate = pitchRate = turnRate = 0;
+            setDeltaMovement(Vec3.ZERO);
+        }
+    }
     Vec3 point(BlockPos p) { return frame().point(p); }
     public AABB extent() { return layout.bounds(position()); }
     void linesChanged() { entityData.set(LINES,mooring.snapshot()); }
@@ -216,11 +227,16 @@ public final class Ship extends Entity {
         builder.define(ROLL, 0f);
         builder.define(PITCH, 0f);
         builder.define(HELM_ANGLE, 0f);
+        builder.define(EDITING, false);
     }
 
     void setHull(List<Part> hull) {
+        setHull(hull, true);
+    }
+
+    void setHull(List<Part> hull, boolean updateBlueprint) {
         entityData.set(HULL,HullData.encode(hull,gaps));
-        if (registered && level() instanceof ServerLevel srv) ShipRegistry.registerOrUpdate(srv, this);
+        if (updateBlueprint && registered && level() instanceof ServerLevel srv) ShipRegistry.registerOrUpdate(srv, this);
     }
     void changeState(BlockPos p,BlockState state) {
         var updated=new ArrayList<>(parts);
@@ -230,18 +246,18 @@ public final class Ship extends Entity {
         setHull(updated);
     }
 
-    /** Locally destroy a single block on the ship (combat impact). Never breaks the helm or last block. */
+    /** Locally destroy a single block on the ship (combat impact). Preserves saved blueprint for repair. */
     boolean breakPart(BlockPos p) {
         if (parts.size() <= 4) return false;
         Part target = layout.at.get(p);
         if (target == null || target.state().is(Fleet.wheel)) return false;
         var updated = new ArrayList<>(parts);
         if (!updated.remove(target)) return false;
-        setHull(updated);
+        setHull(updated, false);
         return true;
     }
 
-    /** Breach a spherical crater of blocks on the ship in a single fast hull update. */
+    /** Breach a spherical crater of blocks on the ship in a single fast hull update (preserves blueprint). */
     int damageHullSphere(BlockPos center, double radius, boolean sailsOnly) {
         if (parts.size() <= 4) return 0;
         double r2 = radius * radius;
@@ -259,7 +275,7 @@ public final class Ship extends Entity {
             }
         }
         if (broken > 0) {
-            setHull(updated);
+            setHull(updated, false);
             // Sink heavily crippled NPC ships when reduced below 18 blocks
             if (voyage >= 0 && updated.size() < 18 && level() instanceof ServerLevel srv) {
                 srv.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
@@ -481,6 +497,13 @@ public final class Ship extends Entity {
     }
     void simulate(Input input,SeaState waves) {
         sea=waves;
+        if (editing()) {
+            // Ship edit mode: keep hull perfectly level and stationary on the water for easy building/repair
+            attitude(0f, 0f);
+            rollRate = pitchRate = turnRate = 0;
+            setDeltaMovement(Vec3.ZERO);
+            return;
+        }
         double lift=0,roll=0,pitch=0,exposed=0;
         mooring.tick((ServerLevel)level());
         cargo.tick((ServerLevel)level());

@@ -93,6 +93,14 @@ final class ShipRegistry extends SavedData {
         @Override public Type<RegisterShip> type() { return TYPE; }
     }
 
+    /** Client -> Server: 1 = toggle level ship edit mode, 2 = repair sails & restore missing hull blocks from blueprint. */
+    public record DockAction(int action) implements CustomPacketPayload {
+        static final Type<DockAction> TYPE = new Type<>(Fleet.id("fleet_dock_action"));
+        static final StreamCodec<RegistryFriendlyByteBuf, DockAction> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, DockAction::action, DockAction::new);
+        @Override public Type<DockAction> type() { return TYPE; }
+    }
+
     record Beacon(String code, int x, int y, int z) implements CustomPacketPayload {
         static final Type<Beacon> TYPE = new Type<>(Fleet.id("ship_beacon"));
         static final StreamCodec<RegistryFriendlyByteBuf, Beacon> CODEC = StreamCodec.composite(
@@ -133,6 +141,7 @@ final class ShipRegistry extends SavedData {
         PayloadTypeRegistry.clientboundPlay().register(Beacon.TYPE, Beacon.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Restore.TYPE, Restore.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RegisterShip.TYPE, RegisterShip.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(DockAction.TYPE, DockAction.CODEC);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
             sync(handler.player));
         ServerPlayNetworking.registerGlobalReceiver(Restore.TYPE, (req, ctx) -> {
@@ -142,6 +151,10 @@ final class ShipRegistry extends SavedData {
         ServerPlayNetworking.registerGlobalReceiver(RegisterShip.TYPE, (req, ctx) -> {
             var player = ctx.player();
             if (!player.isSpectator()) registerFromUi(player, req.customName());
+        });
+        ServerPlayNetworking.registerGlobalReceiver(DockAction.TYPE, (req, ctx) -> {
+            var player = ctx.player();
+            if (!player.isSpectator()) dockAction(player, req.action());
         });
     }
 
@@ -190,7 +203,7 @@ final class ShipRegistry extends SavedData {
         syncByUuid(world, ship.owner);
     }
 
-    static boolean registerFromUi(ServerPlayer player, String rawName) {
+    private static Ship findNearestOwned(ServerPlayer player) {
         ServerLevel world = player.level();
         Ship target = player.getVehicle() instanceof Ship v && v.ownedBy(player) ? v : Course.aboard(player);
         if (target != null && !target.ownedBy(player)) target = null;
@@ -199,6 +212,61 @@ final class ShipRegistry extends SavedData {
                     s -> s.isAlive() && !s.parts.isEmpty() && s.ownedBy(player))
                 .stream().min(Comparator.comparingDouble(s -> s.distanceToSqr(player))).orElse(null);
         }
+        return target;
+    }
+
+    static boolean dockAction(ServerPlayer player, int action) {
+        Ship target = findNearestOwned(player);
+        if (target == null) {
+            Helm.fail(player, "noShipNearby");
+            return false;
+        }
+        if (action == 1) {
+            boolean next = !target.editing();
+            target.editing(next);
+            player.sendSystemMessage(Component.translatable(next ? "fleet.editModeOn" : "fleet.editModeOff", target.number()));
+            return true;
+        }
+        if (action == 2) {
+            ServerLevel world = player.level();
+            int restoredBlocks = 0;
+            String code = target.registryCode.isEmpty() ? target.number() : target.registryCode;
+            var reg = get(world);
+            Record saved = null;
+            for (var r : reg.records) {
+                if (r.owner.equals(target.owner) && (r.code.equals(code) || r.id.equals(target.getStringUUID()))) {
+                    saved = r; break;
+                }
+            }
+            if (saved != null && saved.hull.size() > target.parts.size()) {
+                int missing = saved.hull.size() - target.parts.size();
+                int cost = player.hasInfiniteMaterials() ? 0 : Math.max(1, (missing + 3) / 4);
+                if (cost > 0 && !Wallet.change(player, -cost)) {
+                    Helm.fail(player, "payment");
+                    return false;
+                }
+                target.setHull(new ArrayList<>(saved.hull), false);
+                restoredBlocks = missing;
+            }
+            target.sailDamage(0);
+            if (target.bilge != null) {
+                Arrays.fill(target.bilge.amounts, 0);
+                target.bilge.water = 0;
+                target.bilge.holes.clear();
+                target.bilge.breach = null;
+                target.syncWater();
+            }
+            world.playSound(null, target.getX(), target.getY() + 1, target.getZ(),
+                net.minecraft.sounds.SoundEvents.ANVIL_USE, net.minecraft.sounds.SoundSource.BLOCKS, 0.8f, 1.15f);
+            player.sendSystemMessage(Component.translatable("fleet.shipRepaired", target.number(), restoredBlocks));
+            return true;
+        }
+        return false;
+    }
+
+    static boolean registerFromUi(ServerPlayer player, String rawName) {
+        ServerLevel world = player.level();
+        Ship target = findNearestOwned(player);
         if (target == null) {
             Helm.fail(player, "noShipNearby");
             return false;
