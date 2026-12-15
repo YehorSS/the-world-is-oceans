@@ -33,8 +33,18 @@ public final class Firearms {
         @Override public Type<Shoot> type() { return TYPE; }
     }
 
+    /** Client -> Server: set a specific attachment slot from the M-key customization screen.
+     *  slot=0: scope (0..3), slot=1: suppressor (0/1). */
+    public record SetMod(int slot, int value) implements CustomPacketPayload {
+        static final Type<SetMod> TYPE = new Type<>(Fleet.id("firearm_set_mod"));
+        static final StreamCodec<RegistryFriendlyByteBuf, SetMod> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, SetMod::slot, ByteBufCodecs.VAR_INT, SetMod::value, SetMod::new);
+        @Override public Type<SetMod> type() { return TYPE; }
+    }
+
     static void setup() {
         PayloadTypeRegistry.serverboundPlay().register(Shoot.TYPE, Shoot.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(SetMod.TYPE, SetMod.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Shoot.TYPE, (req, ctx) -> {
             ServerPlayer player = ctx.player();
             if (player.isSpectator()) return;
@@ -43,6 +53,56 @@ public final class Firearms {
                 gun.tryFire(player.level(), player, stack, InteractionHand.MAIN_HAND, req.aiming());
             }
         });
+        ServerPlayNetworking.registerGlobalReceiver(SetMod.TYPE, (req, ctx) -> {
+            ServerPlayer player = ctx.player();
+            if (player.isSpectator()) return;
+            ItemStack stack = player.getMainHandItem();
+            if (stack.getItem() instanceof FirearmItem) {
+                applyModFromMenu(player, stack, req.slot(), req.value());
+            }
+        });
+    }
+
+    static boolean applyModFromMenu(ServerPlayer player, ItemStack gunStack, int slot, int value) {
+        int curScope = getScope(gunStack);
+        boolean curSup = hasSuppressor(gunStack);
+        if (slot == 0) {
+            int next = Math.clamp(value, SCOPE_NONE, SCOPE_SNIPER);
+            if (next == curScope) return true;
+            if (next > SCOPE_NONE && !player.hasInfiniteMaterials()) {
+                Item needed = scopeItem(next);
+                if (needed == null || !Port.pay(player, needed, 1)) {
+                    Helm.fail(player, "needModule");
+                    return false;
+                }
+            }
+            if (curScope > SCOPE_NONE && !player.hasInfiniteMaterials()) {
+                Item prev = scopeItem(curScope);
+                if (prev != null) player.getInventory().placeItemBackInInventory(new ItemStack(prev));
+            }
+            setMods(gunStack, next, curSup);
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                next > SCOPE_NONE ? SoundEvents.IRON_TRAPDOOR_CLOSE : SoundEvents.IRON_TRAPDOOR_OPEN,
+                SoundSource.PLAYERS, 0.8f, 1.35f);
+            return true;
+        }
+        if (slot == 1) {
+            boolean nextSup = value != 0;
+            if (nextSup == curSup) return true;
+            if (nextSup && !player.hasInfiniteMaterials() && !Port.pay(player, Fleet.suppressor, 1)) {
+                Helm.fail(player, "needModule");
+                return false;
+            }
+            if (!nextSup && curSup && !player.hasInfiniteMaterials()) {
+                player.getInventory().placeItemBackInInventory(new ItemStack(Fleet.suppressor));
+            }
+            setMods(gunStack, curScope, nextSup);
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                nextSup ? SoundEvents.IRON_TRAPDOOR_CLOSE : SoundEvents.IRON_TRAPDOOR_OPEN,
+                SoundSource.PLAYERS, 0.8f, 1.2f);
+            return true;
+        }
+        return false;
     }
 
     public static int getScope(ItemStack stack) {
@@ -166,11 +226,13 @@ public final class Firearms {
         public final float adsFovScale;
         final double adsSpreadScale;
         public final float adsX, adsY, adsZ;
+        public final float muzzleZ;
         public final boolean scoped;
 
         FirearmItem(Properties props, int projectileKind, int pellets, double muzzleSpeed,
                     double spread, float damage, int cooldownTicks, double recoilPush, float soundPitch,
-                    float adsFovScale, double adsSpreadScale, float adsX, float adsY, float adsZ, boolean scoped) {
+                    float adsFovScale, double adsSpreadScale, float adsX, float adsY, float adsZ,
+                    float muzzleZ, boolean scoped) {
             super(props);
             this.projectileKind = projectileKind;
             this.pellets = pellets;
@@ -185,6 +247,7 @@ public final class Firearms {
             this.adsX = adsX;
             this.adsY = adsY;
             this.adsZ = adsZ;
+            this.muzzleZ = muzzleZ;
             this.scoped = scoped;
         }
 

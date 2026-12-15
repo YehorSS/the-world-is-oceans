@@ -375,7 +375,14 @@
   "fleet.modsRemoved": "Все модули сняты с оружия.",
   "fleet.tooltipScope": "Прицел: %s",
   "fleet.tooltipSuppressor": "Ствол: Глушитель (тихий выстрел)",
-  "fleet.tooltipGunControls": "ЛКМ — огонь · ПКМ — прицел · Shift+ПКМ (модуль в левой руке) — обвес",
+  "fleet.tooltipGunControls": "ЛКМ — огонь · ПКМ — прицел · [M] — меню обвесов",
   "block.tidal_fleet.long_cannon": "Дальнобойная кулеврина (высокая дальность)",
-  "block.tidal_fleet.heavy_mortar": "Тяжёлая бомбарда (огромная мощь и разрушение)"
+  "block.tidal_fleet.heavy_mortar": "Тяжёлая бомбарда (огромная мощь и разрушение)",
+  "key.tidal_fleet.customize": "Кастомизация оружия (обвесы)",
+  "fleet.modScreenTitle": "Кастомизация оружия [M]",
+  "fleet.modIron": "Мушка",
+  "fleet.modNoSup": "Без глушителя",
+  "fleet.modSup": "Глушитель",
+  "fleet.modStatus": "Прицел: %s  ·  Ствол: %s",
+  "fleet.needModule": "Нужен соответствующий модуль в инвентаре."
 }

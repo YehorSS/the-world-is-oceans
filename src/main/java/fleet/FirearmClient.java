@@ -16,8 +16,23 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class FirearmClient {
     private static float adsProgress = 0f;
+    private static float inspectProgress = 0f;
     private static float recoil = 0f;
     private static long lastNs = System.nanoTime();
+
+    public static ItemStack scopeRenderStack(ItemStack stack, Firearms.FirearmItem gun) {
+        int scope = effectiveScope(stack, gun);
+        return switch (scope) {
+            case Firearms.SCOPE_REFLEX   -> new ItemStack(Fleet.ironReflexSight);
+            case Firearms.SCOPE_TACTICAL -> new ItemStack(Fleet.tacticalScope);
+            case Firearms.SCOPE_SNIPER   -> new ItemStack(Fleet.sniperScope);
+            default                      -> ItemStack.EMPTY;
+        };
+    }
+
+    public static ItemStack suppressorRenderStack(ItemStack stack) {
+        return Firearms.hasSuppressor(stack) ? new ItemStack(Fleet.suppressor) : ItemStack.EMPTY;
+    }
 
     private static int effectiveScope(ItemStack stack, Firearms.FirearmItem gun) {
         int mod = Firearms.getScope(stack);
@@ -44,6 +59,11 @@ public final class FirearmClient {
         float alpha = 1.0f - (float) Math.exp(-dt * speed);
         adsProgress += (target - adsProgress) * alpha;
         if (Math.abs(target - adsProgress) < 0.001f) adsProgress = target;
+
+        // Smoothly rotate gun sideways when M-key customization screen is open (MWC style)
+        float inspTarget = mc.screen instanceof FirearmModScreen ? 1.0f : 0.0f;
+        inspectProgress += (inspTarget - inspectProgress) * (1.0f - (float) Math.exp(-dt * 10.0f));
+        if (Math.abs(inspTarget - inspectProgress) < 0.001f) inspectProgress = inspTarget;
 
         if (recoil > 0.001f) {
             recoil *= (float) Math.exp(-dt * 14.0f);
@@ -95,6 +115,12 @@ public final class FirearmClient {
             poses.translate(gun.adsX * side * s, gun.adsY * s, gun.adsZ * s);
             poses.mulPose(Axis.YP.rotationDegrees(-2.5f * side * s));
             poses.mulPose(Axis.XP.rotationDegrees(-2.0f * s));
+        }
+        float insp = smoothstep(inspectProgress);
+        if (insp > 0.001f) {
+            poses.translate(-0.24f * side * insp, 0.06f * insp, -0.08f * insp);
+            poses.mulPose(Axis.YP.rotationDegrees(46.0f * side * insp));
+            poses.mulPose(Axis.ZP.rotationDegrees(-10.0f * side * insp));
         }
         if (recoil > 0.001f) {
             float r = recoil * recoil;

@@ -375,7 +375,14 @@
   "fleet.modsRemoved": "Detached all modules.",
   "fleet.tooltipScope": "Optic: %s",
   "fleet.tooltipSuppressor": "Muzzle: Suppressor (Quiet)",
-  "fleet.tooltipGunControls": "LMB Fire · RMB Aim · Shift+RMB (module in offhand) Attach/Detach",
+  "fleet.tooltipGunControls": "LMB Fire · RMB Aim · [M] Attachments Menu",
   "block.tidal_fleet.long_cannon": "Long Culverin (Extreme Range)",
-  "block.tidal_fleet.heavy_mortar": "Heavy Bombard (Massive Destruction)"
+  "block.tidal_fleet.heavy_mortar": "Heavy Bombard (Massive Destruction)",
+  "key.tidal_fleet.customize": "Weapon Customization (Attachments)",
+  "fleet.modScreenTitle": "Weapon Customization [M]",
+  "fleet.modIron": "Iron Sights",
+  "fleet.modNoSup": "Standard Muzzle",
+  "fleet.modSup": "Suppressor",
+  "fleet.modStatus": "Optic: %s  ·  Muzzle: %s",
+  "fleet.needModule": "You need that attachment module in your inventory."
 }

@@ -158,8 +158,18 @@ public class FleetClient implements ClientModInitializer {
         var perfKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
             new net.minecraft.client.KeyMapping("key.tidal_fleet.perf", org.lwjgl.glfw.GLFW.GLFW_KEY_F8,
                 net.minecraft.client.KeyMapping.Category.GAMEPLAY));
+        var modKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
+            new net.minecraft.client.KeyMapping("key.tidal_fleet.customize", org.lwjgl.glfw.GLFW.GLFW_KEY_M,
+                net.minecraft.client.KeyMapping.Category.GAMEPLAY));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (perfKey.consumeClick()) PerfDebug.enabled = !PerfDebug.enabled;
+            while (modKey.consumeClick()) {
+                if (mc.screen == null && FirearmClient.isHoldingFirearm(mc)) {
+                    mc.setScreen(new FirearmModScreen());
+                } else if (mc.screen instanceof FirearmModScreen) {
+                    mc.setScreen(null);
+                }
+            }
         });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Fleet.id("perf_debug"), (graphics, tickCounter) -> renderPerfOverlay(graphics));
