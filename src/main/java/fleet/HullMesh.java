@@ -284,7 +284,9 @@ final class HullMesh {
         for (var group : sails) {
             poses.pushPose();
             poses.translate(group.pivot.x, group.pivot.y, group.pivot.z);
-            poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(group.foreAft ? -angle * 0.65f : -angle));
+            // Fore-and-aft booms swing much wider (up to +-88 deg) than square yardarms (+-55 deg)
+            float swing = group.foreAft ? Math.clamp(-angle * 1.45f, -88f, 88f) : Math.clamp(-angle * 0.85f, -55f, 55f);
+            poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(swing));
             group.yards.draw(poses, output, sailType, light);
             quads += group.yards.count / 4;
             Batch clothBatch = far ? group.farCloth : group.cloth;

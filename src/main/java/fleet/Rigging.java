@@ -180,9 +180,158 @@ final class Sail extends Block {
         return state.setValue(dir == Direction.UP ? TOP : BOTTOM, end(neighbor, state.getValue(FACING)));
     }
 
+    static boolean isTriangular(Block b) {
+        return b == Fleet.bermudaSail || b == Fleet.staysail || b == Fleet.jibSail || b == Fleet.lateenSail;
+    }
+
+    /**
+     * Detect an L-shaped or Г-shaped gaff_mast frame touching `start` and return all extra sail
+     * positions to auto-fill the entire 2D sail (rectangle under a Г-gaff, tapered triangle above an L-boom).
+     */
+    static java.util.List<BlockPos> fillGaffFrame(BlockPos start, BlockState state,
+            java.util.function.Function<BlockPos, BlockState> getBlock) {
+        var result = new java.util.ArrayList<BlockPos>();
+        if (!specOf(state).foreAft()) return result;
+
+        BlockPos poleRef = null;
+        Direction boomDir = null;
+        boolean lShape = false; // true = bottom boom (L), false = top gaff (Г)
+
+        BlockState upSt = getBlock.apply(start.above());
+        BlockState dnSt = getBlock.apply(start.below());
+        if (upSt != null && upSt.is(Fleet.gaffMast) && upSt.getValue(Mast.AXIS) != Direction.Axis.Y) {
+            // Clicked underneath a top horizontal gaff (Г-shape)
+            Direction.Axis ax = upSt.getValue(Mast.AXIS);
+            for (Direction d : ax == Direction.Axis.X ? new Direction[]{Direction.EAST, Direction.WEST} : new Direction[]{Direction.NORTH, Direction.SOUTH}) {
+                for (int i = 1; i <= 16; i++) {
+                    BlockPos p = start.above().relative(d, i);
+                    BlockState s = getBlock.apply(p);
+                    if (s == null || !s.is(Fleet.gaffMast)) break;
+                    if (s.getValue(Mast.AXIS) == Direction.Axis.Y) { poleRef = p; boomDir = d.getOpposite(); break; }
+                }
+                if (poleRef != null) break;
+            }
+        } else if (dnSt != null && dnSt.is(Fleet.gaffMast) && dnSt.getValue(Mast.AXIS) != Direction.Axis.Y) {
+            // Clicked above a bottom horizontal boom (L-shape)
+            lShape = true;
+            Direction.Axis ax = dnSt.getValue(Mast.AXIS);
+            for (Direction d : ax == Direction.Axis.X ? new Direction[]{Direction.EAST, Direction.WEST} : new Direction[]{Direction.NORTH, Direction.SOUTH}) {
+                for (int i = 1; i <= 16; i++) {
+                    BlockPos p = start.below().relative(d, i);
+                    BlockState s = getBlock.apply(p);
+                    if (s == null || !s.is(Fleet.gaffMast)) break;
+                    if (s.getValue(Mast.AXIS) == Direction.Axis.Y) { poleRef = p; boomDir = d.getOpposite(); break; }
+                }
+                if (poleRef != null) break;
+            }
+        } else {
+            // Clicked on the side of a vertical gaff_mast pole
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockState s = getBlock.apply(start.relative(d));
+                if (s != null && s.is(Fleet.gaffMast) && s.getValue(Mast.AXIS) == Direction.Axis.Y) {
+                    poleRef = start.relative(d);
+                    boomDir = d.getOpposite();
+                    break;
+                }
+            }
+        }
+        if (poleRef == null || boomDir == null) return result;
+
+        // Measure vertical gaff_mast pole [yBot..yTop]
+        int yTop = poleRef.getY(), yBot = poleRef.getY();
+        while (yTop - poleRef.getY() < 16) {
+            BlockState s = getBlock.apply(new BlockPos(poleRef.getX(), yTop + 1, poleRef.getZ()));
+            if (s != null && s.is(Fleet.gaffMast) && s.getValue(Mast.AXIS) == Direction.Axis.Y) yTop++;
+            else break;
+        }
+        while (poleRef.getY() - yBot < 16) {
+            BlockState s = getBlock.apply(new BlockPos(poleRef.getX(), yBot - 1, poleRef.getZ()));
+            if (s != null && s.is(Fleet.gaffMast) && s.getValue(Mast.AXIS) == Direction.Axis.Y) yBot--;
+            else break;
+        }
+
+        // Measure horizontal gaff (at yTop) or raised/bottom boom (at ANY height yBot..yTop-1) along boomDir
+        int topLen = 0, botLen = 0, boomY = yBot;
+        for (int i = 1; i <= 16; i++) {
+            BlockState s = getBlock.apply(new BlockPos(poleRef.getX(), yTop, poleRef.getZ()).relative(boomDir, i));
+            if (s != null && s.is(Fleet.gaffMast) && s.getValue(Mast.AXIS) == boomDir.getAxis()) topLen = i;
+            else break;
+        }
+        // Scan all heights below yTop to find a raised L-boom (e.g. 1-2 blocks above deck as in real yachts!)
+        for (int y = yBot; y < yTop; y++) {
+            int len = 0;
+            for (int i = 1; i <= 16; i++) {
+                BlockState s = getBlock.apply(new BlockPos(poleRef.getX(), y, poleRef.getZ()).relative(boomDir, i));
+                if (s != null && s.is(Fleet.gaffMast) && s.getValue(Mast.AXIS) == boomDir.getAxis()) len = i;
+                else break;
+            }
+            if (len > botLen) { botLen = len; boomY = y; }
+        }
+
+        if (topLen > 0 && (!lShape || botLen == 0)) {
+            // Г-shape (or closed [ ] frame): full 2D sail under top gaff, or hanging triangle for triangular sails
+            int fillMinY = botLen > 0 ? boomY + 1 : yBot;
+            int fillMaxY = yTop - 1;
+            int h = Math.max(1, fillMaxY - fillMinY + 1);
+            boolean tri = botLen == 0 && isTriangular(state.getBlock());
+            for (int y = fillMaxY; y >= fillMinY; y--) {
+                int rowLen = tri ? Math.max(1, (int) Math.round(topLen * (double) (y - fillMinY + 1) / h)) : topLen;
+                for (int i = 1; i <= rowLen; i++) {
+                    BlockPos p = new BlockPos(poleRef.getX(), y, poleRef.getZ()).relative(boomDir, i);
+                    if (!p.equals(start)) result.add(p);
+                }
+            }
+        } else if (botLen > 0) {
+            // L-shape / raised boom (e.g. 5x5 vertical pole + boom 1-2 blocks above deck): auto-fill crisp 5-4-3-2-1 triangle!
+            int fillMinY = boomY + 1;
+            int fillMaxY = yTop;
+            int h = Math.max(1, fillMaxY - fillMinY + 1);
+            for (int y = fillMinY; y <= fillMaxY; y++) {
+                int rowLen = Math.max(1, (int) Math.round(botLen * (double) (fillMaxY - y + 1) / h));
+                for (int i = 1; i <= rowLen; i++) {
+                    BlockPos p = new BlockPos(poleRef.getX(), y, poleRef.getZ()).relative(boomDir, i);
+                    if (!p.equals(start)) result.add(p);
+                }
+            }
+        } else {
+            // Plain vertical gaff_mast without boom/gaff: fill vertical strip along the pole
+            for (int y = yTop; y >= yBot; y--) {
+                BlockPos p = new BlockPos(poleRef.getX(), y, poleRef.getZ()).relative(boomDir, 1);
+                if (!p.equals(start)) result.add(p);
+            }
+        }
+        return result;
+    }
+
     @Override public void setPlacedBy(Level level, BlockPos pos, BlockState state,
             net.minecraft.world.entity.LivingEntity placer, net.minecraft.world.item.ItemStack stack) {
         if (level.isClientSide() || !(placer instanceof net.minecraft.world.entity.player.Player player) || player.isShiftKeyDown()) return;
+        // 1. L-shaped or Г-shaped gaff_mast frame -> 1-click full 2D fore-and-aft sail fill!
+        var gaffCells = fillGaffFrame(pos, state, level::getBlockState);
+        if (!gaffCells.isEmpty()) {
+            for (BlockPos target : gaffCells) {
+                if (!level.getBlockState(target).canBeReplaced()) continue;
+                if (!consumeSail(player, stack)) break;
+                BlockState placed = state
+                    .setValue(TOP, end(level.getBlockState(target.above()), state.getValue(FACING)))
+                    .setValue(BOTTOM, end(level.getBlockState(target.below()), state.getValue(FACING)));
+                level.setBlock(target, placed, 3);
+            }
+            // Refresh TOP/BOTTOM seams across the filled sail
+            var all = new java.util.ArrayList<BlockPos>(gaffCells.size() + 1);
+            all.add(pos); all.addAll(gaffCells);
+            for (BlockPos target : all) {
+                BlockState cur = level.getBlockState(target);
+                if (isSail(cur)) {
+                    BlockState fixed = cur
+                        .setValue(TOP, end(level.getBlockState(target.above()), cur.getValue(FACING)))
+                        .setValue(BOTTOM, end(level.getBlockState(target.below()), cur.getValue(FACING)));
+                    if (fixed != cur) level.setBlock(target, fixed, 3);
+                }
+            }
+            return;
+        }
+        // 2. Classic horizontal yardarm fill
         var above = level.getBlockState(pos.above());
         boolean underYard = Mast.isMast(above) && above.getValue(Mast.AXIS) != Direction.Axis.Y;
         Direction.Axis spanAxis = underYard ? above.getValue(Mast.AXIS)
@@ -201,27 +350,6 @@ final class Sail extends Block {
                     if (!consumeSail(player, stack)) return;
                     BlockState placed = state
                         .setValue(TOP, end(up, state.getValue(FACING)))
-                        .setValue(BOTTOM, end(level.getBlockState(target.below()), state.getValue(FACING)));
-                    level.setBlock(target, placed, 3);
-                }
-            }
-            return;
-        }
-        // Fore-and-aft sail placed on the side of a vertical gaff_mast -> auto-fill downward along the pole!
-        if (spec.foreAft()) {
-            Direction poleDir = null;
-            for (var d : Direction.Plane.HORIZONTAL) {
-                var nb = level.getBlockState(pos.relative(d));
-                if (nb.is(Fleet.gaffMast) && nb.getValue(Mast.AXIS) == Direction.Axis.Y) { poleDir = d; break; }
-            }
-            if (poleDir != null) {
-                for (int dy = 1; dy <= 12; dy++) {
-                    BlockPos target = pos.below(dy);
-                    if (!level.getBlockState(target.relative(poleDir)).is(Fleet.gaffMast)) break;
-                    if (!level.getBlockState(target).canBeReplaced()) break;
-                    if (!consumeSail(player, stack)) return;
-                    BlockState placed = state
-                        .setValue(TOP, end(level.getBlockState(target.above()), state.getValue(FACING)))
                         .setValue(BOTTOM, end(level.getBlockState(target.below()), state.getValue(FACING)));
                     level.setBlock(target, placed, 3);
                 }

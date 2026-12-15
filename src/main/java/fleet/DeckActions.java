@@ -129,37 +129,36 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         added.add(new Part(p,state));
         if(state.is(BlockTags.BEDS)) added.add(new Part(p.relative(front),state.setValue(BED_PART,BedPart.HEAD)));
         if(Sail.isSail(state)) {
-            var abovePart = ship.layout.at.get(p.above());
-            boolean underYard = abovePart != null && Mast.isMast(abovePart.state()) && abovePart.state().getValue(Mast.AXIS) != Direction.Axis.Y;
-            Direction.Axis spanAxis = underYard ? abovePart.state().getValue(Mast.AXIS)
-                : abovePart != null && Sail.isSail(abovePart.state()) ? state.getValue(Sail.FACING).getClockWise().getAxis() : null;
-            if (spanAxis != null) {
-                Direction[] dirs = spanAxis == Direction.Axis.X
-                    ? new Direction[]{Direction.EAST, Direction.WEST}
-                    : new Direction[]{Direction.NORTH, Direction.SOUTH};
-                for (Direction dir : dirs) {
-                    for (int i = 1; i <= 16; i++) {
-                        BlockPos target = p.relative(dir, i);
-                        var up = ship.layout.at.get(target.above());
-                        boolean match = up != null && (underYard
-                            ? (Mast.isMast(up.state()) && up.state().getValue(Mast.AXIS) == spanAxis)
-                            : Sail.isSail(up.state()));
-                        if (!match) break;
-                        if (ship.layout.at.containsKey(target) || !HullData.fits(target) || !canEdit(ship, player, target) || !clear(ship, target)) continue;
-                        if (ship.parts.size() + added.size() >= HullData.LIMIT) break;
-                        added.add(new Part(target, state));
-                    }
-                }
-            } else if (Sail.specOf(state).foreAft() && hit.part().state().is(Fleet.gaffMast)
-                    && hit.part().state().getValue(Mast.AXIS) == Direction.Axis.Y && face.getAxis().isHorizontal()) {
-                Direction poleDir = face.getOpposite();
-                for (int dy = 1; dy <= 12; dy++) {
-                    BlockPos target = p.below(dy);
-                    var pole = ship.layout.at.get(target.relative(poleDir));
-                    if (pole == null || !pole.state().is(Fleet.gaffMast)) break;
-                    if (ship.layout.at.containsKey(target) || !HullData.fits(target) || !canEdit(ship, player, target) || !clear(ship, target)) break;
+            var gaffCells = player.isShiftKeyDown() ? List.<BlockPos>of()
+                : Sail.fillGaffFrame(p, state, pos -> { var pt = ship.layout.at.get(pos); return pt == null ? null : pt.state(); });
+            if (!gaffCells.isEmpty()) {
+                for (BlockPos target : gaffCells) {
+                    if (ship.layout.at.containsKey(target) || !HullData.fits(target) || !canEdit(ship, player, target) || !clear(ship, target)) continue;
                     if (ship.parts.size() + added.size() >= HullData.LIMIT) break;
                     added.add(new Part(target, state));
+                }
+            } else {
+                var abovePart = ship.layout.at.get(p.above());
+                boolean underYard = abovePart != null && Mast.isMast(abovePart.state()) && abovePart.state().getValue(Mast.AXIS) != Direction.Axis.Y;
+                Direction.Axis spanAxis = underYard ? abovePart.state().getValue(Mast.AXIS)
+                    : abovePart != null && Sail.isSail(abovePart.state()) ? state.getValue(Sail.FACING).getClockWise().getAxis() : null;
+                if (spanAxis != null) {
+                    Direction[] dirs = spanAxis == Direction.Axis.X
+                        ? new Direction[]{Direction.EAST, Direction.WEST}
+                        : new Direction[]{Direction.NORTH, Direction.SOUTH};
+                    for (Direction dir : dirs) {
+                        for (int i = 1; i <= 16; i++) {
+                            BlockPos target = p.relative(dir, i);
+                            var up = ship.layout.at.get(target.above());
+                            boolean match = up != null && (underYard
+                                ? (Mast.isMast(up.state()) && up.state().getValue(Mast.AXIS) == spanAxis)
+                                : Sail.isSail(up.state()));
+                            if (!match) break;
+                            if (ship.layout.at.containsKey(target) || !HullData.fits(target) || !canEdit(ship, player, target) || !clear(ship, target)) continue;
+                            if (ship.parts.size() + added.size() >= HullData.LIMIT) break;
+                            added.add(new Part(target, state));
+                        }
+                    }
                 }
             }
         }

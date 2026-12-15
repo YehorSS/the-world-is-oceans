@@ -903,6 +903,15 @@ public class FleetTests {
                 || Sail.specOf(Fleet.spinnakerSail.defaultBlockState()).downwind() < 1.35
                 || Sail.specOf(Fleet.stormSail.defaultBlockState()).stormResist() < 0.85)
             throw new AssertionError("new sail specs invalid");
+        // Verify 5x5 L-shaped gaff_mast (with raised boom 2 blocks above deck!) auto-fills 5+4+3+2+1 = 15-block triangle
+        var gaffMap = new java.util.HashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+        var gv = Fleet.gaffMast.defaultBlockState().setValue(Mast.AXIS, net.minecraft.core.Direction.Axis.Y);
+        var gh = Fleet.gaffMast.defaultBlockState().setValue(Mast.AXIS, net.minecraft.core.Direction.Axis.Z);
+        for (int y = 0; y <= 7; y++) gaffMap.put(new BlockPos(0, y, 0), gv);
+        for (int z = 1; z <= 5; z++) gaffMap.put(new BlockPos(0, 2, z), gh);
+        var triCells = Sail.fillGaffFrame(new BlockPos(0, 3, 1), Fleet.bermudaSail.defaultBlockState(), gaffMap::get);
+        if (triCells.size() != 14) // 15 total minus the 1 starting block
+            throw new AssertionError("5x5 raised L-shaped gaff_mast should fill 15-block triangle (14 extra), got " + triCells.size());
 
         // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
         Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);
