@@ -154,6 +154,36 @@ final class HullMesh {
             var pos = part.pos();
             float ox = pos.getX() - 0.5f, oy = pos.getY(), oz = pos.getZ() - 0.5f;
             var pivot = ship.pivots.get(pos);
+            // Move horizontal mast_joint stubs on a vertical mast pole into the adjacent yardarm's rotating SailGroup
+            if (pivot == null && state.is(Fleet.mast) && state.getValue(Mast.AXIS) == Direction.Axis.Y) {
+                var bare = state.setValue(Mast.NORTH, false).setValue(Mast.SOUTH, false)
+                    .setValue(Mast.EAST, false).setValue(Mast.WEST, false).setValue(Mast.DOWN, false);
+                var bareParts = new ArrayList<BlockStateModelPart>(4);
+                rand.setSeed(pos.asLong());
+                models.get(bare).collectParts(rand, bareParts);
+                int bareCount = bareParts.size();
+                var jointDirs = new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
+                var jointProps = new net.minecraft.world.level.block.state.properties.BooleanProperty[]{
+                    Mast.NORTH, Mast.SOUTH, Mast.EAST, Mast.WEST
+                };
+                for (int j = 0; j < 4; j++) {
+                    if (!state.getValue(jointProps[j])) continue;
+                    Vec3 adjPivot = ship.pivots.get(pos.relative(jointDirs[j]));
+                    if (adjPivot == null) continue;
+                    state = state.setValue(jointProps[j], false);
+                    SailGroup adjGroup = sailMap.computeIfAbsent(adjPivot, SailGroup::new);
+                    var dirParts = new ArrayList<BlockStateModelPart>(4);
+                    rand.setSeed(pos.asLong());
+                    models.get(bare.setValue(jointProps[j], true)).collectParts(rand, dirParts);
+                    float jx = ox - (float) adjPivot.x, jy = oy - (float) adjPivot.y, jz = oz - (float) adjPivot.z;
+                    for (int k = bareCount; k < dirParts.size(); k++) {
+                        for (var dir : DIRS) {
+                            var quads = dirParts.get(k).getQuads(dir);
+                            for (int qi = 0; qi < quads.size(); qi++) adjGroup.yards.add(quads.get(qi), jx, jy, jz);
+                        }
+                    }
+                }
+            }
             Batch targetCutout = solid;
             Batch targetTrans = translucent;
             SailGroup sailGroup = null;

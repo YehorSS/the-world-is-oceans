@@ -910,6 +910,35 @@ public class FleetTests {
             throw new AssertionError("exiting edit mode should furl sails, got drop=" + ship.drop());
         ShipRegistry.remove(world, ship);
 
+        // Verify mast/yardarm rigging pivots stay anchored to the vertical mast axis (never detach on turn)
+        var rigTestShip = new Ship(Fleet.ship, world);
+        var rigParts = new java.util.ArrayList<Part>();
+        var vMast = Fleet.mast.defaultBlockState().setValue(Mast.AXIS, net.minecraft.core.Direction.Axis.Y);
+        var xYard = Fleet.mast.defaultBlockState().setValue(Mast.AXIS, net.minecraft.core.Direction.Axis.X);
+        var zYard = Fleet.mast.defaultBlockState().setValue(Mast.AXIS, net.minecraft.core.Direction.Axis.Z);
+        var fSail = Fleet.sail.defaultBlockState().setValue(Sail.FACING, net.minecraft.core.Direction.EAST);
+        rigParts.add(new Part(new BlockPos(0, 0, 0), Fleet.wheel.defaultBlockState()));
+        for (int my = 1; my <= 5; my++) rigParts.add(new Part(new BlockPos(0, my, 0), vMast));
+        // Square yardarm split across vertical mast (no sails yet)
+        rigParts.add(new Part(new BlockPos(-2, 5, 0), xYard));
+        rigParts.add(new Part(new BlockPos(-1, 5, 0), xYard));
+        rigParts.add(new Part(new BlockPos(1, 5, 0), xYard));
+        rigParts.add(new Part(new BlockPos(2, 5, 0), xYard));
+        // Fore-and-aft gaff + sail extending behind mast along +Z
+        for (int rz = 1; rz <= 3; rz++) {
+            rigParts.add(new Part(new BlockPos(0, 3, rz), zYard));
+            rigParts.add(new Part(new BlockPos(0, 2, rz), fSail));
+        }
+        rigTestShip.parts = rigParts;
+        rigTestShip.findRigging();
+        Vec3 leftPivot = rigTestShip.pivots.get(new BlockPos(-2, 5, 0));
+        Vec3 rightPivot = rigTestShip.pivots.get(new BlockPos(2, 5, 0));
+        Vec3 gaffPivot = rigTestShip.pivots.get(new BlockPos(0, 3, 3));
+        if (leftPivot == null || !leftPivot.equals(rightPivot) || leftPivot.x != 0 || leftPivot.z != 0)
+            throw new AssertionError("square yardarm split or detached from mast! left=" + leftPivot + " right=" + rightPivot);
+        if (gaffPivot == null || gaffPivot.x != 0 || gaffPivot.z != 0)
+            throw new AssertionError("fore-and-aft rig detached from mast! pivot=" + gaffPivot);
+
         // Verify firearm attachment system (scope + suppressor attach & detach)
         player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new net.minecraft.world.item.ItemStack(Fleet.sniperScope, 1));
         if (!Firearms.toggleModule(player, musket) || Firearms.getScope(musket) != Firearms.SCOPE_SNIPER)

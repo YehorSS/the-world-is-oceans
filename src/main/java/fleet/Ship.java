@@ -57,7 +57,7 @@ public final class Ship extends Entity {
     private static final EntityDataAccessor<Integer> DROP=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ANGLE=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     final Map<BlockPos,Vec3> pivots=new HashMap<>();
-    float visualAngle, visualDrop=.08f, visualRudder, visualBillow;
+    float visualAngle, prevVisualAngle, visualDrop=.08f, prevVisualDrop=.08f, visualRudder, prevVisualRudder, visualBillow, prevVisualBillow;
     boolean hasWinch(){ return parts.stream().anyMatch(p->p.state().is(Fleet.winch)); }
     int drop(){ return entityData.get(DROP); }
     int angle(){ return entityData.get(ANGLE); }
@@ -85,25 +85,82 @@ public final class Ship extends Entity {
         turnRate=0;
     }
 
-    private void findRigging() {
+    void findRigging() {
         pivots.clear();
-        Set<BlockPos> remaining=new HashSet<>();
-        for(Part p:parts) if(p.state().is(Fleet.sail) || p.state().is(Fleet.mast)
-                && p.state().getValue(Mast.AXIS)!=net.minecraft.core.Direction.Axis.Y) remaining.add(p.pos());
-        for(Part p:parts) {
-            if(!p.state().is(Fleet.sail) || !remaining.remove(p.pos())) continue;
-            List<BlockPos> group=new ArrayList<>();
-            group.add(p.pos());
-            for(int i=0;i<group.size();i++) for(var dir:net.minecraft.core.Direction.values()) {
-                var next=group.get(i).relative(dir);
-                if(remaining.remove(next)) group.add(next);
+        Set<BlockPos> remaining = new HashSet<>();
+        Set<BlockPos> verticalMasts = new HashSet<>();
+        Map<BlockPos, Part> byPos = new HashMap<>(parts.size() * 2);
+        for (Part p : parts) {
+            byPos.put(p.pos(), p);
+            if (p.state().is(Fleet.sail)) {
+                remaining.add(p.pos());
+            } else if (p.state().is(Fleet.mast)) {
+                if (p.state().getValue(Mast.AXIS) == net.minecraft.core.Direction.Axis.Y) verticalMasts.add(p.pos());
+                else remaining.add(p.pos());
             }
-            double x=group.stream().mapToInt(BlockPos::getX).average().orElse(0);
-            double z=group.stream().mapToInt(BlockPos::getZ).average().orElse(0);
-            double y=group.stream().mapToInt(BlockPos::getY).max().orElse(0);
-            if(parts.stream().anyMatch(a->a.pos().getY()==y && a.state().is(Fleet.sail) && group.contains(a.pos()))) {
-                for(var pos:group) pivots.put(pos,new Vec3(x,y+1,z));
-            } else for(var pos:group) pivots.put(pos,new Vec3(x,y,z));
+        }
+        var horizontals = new net.minecraft.core.Direction[]{
+            net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.SOUTH,
+            net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.WEST
+        };
+        for (Part p : parts) {
+            if (!remaining.remove(p.pos())) continue;
+            List<BlockPos> group = new ArrayList<>();
+            group.add(p.pos());
+            for (int i = 0; i < group.size(); i++) {
+                BlockPos cur = group.get(i);
+                for (var dir : net.minecraft.core.Direction.values()) {
+                    var next = cur.relative(dir);
+                    if (remaining.remove(next)) group.add(next);
+                }
+                // Bridge left/right (or fore/aft) halves of a yardarm across the vertical mast pole
+                Part curPart = byPos.get(cur);
+                if (curPart != null && curPart.state().is(Fleet.mast)) {
+                    var axis = curPart.state().getValue(Mast.AXIS);
+                    for (var dir : horizontals) {
+                        if (dir.getAxis() != axis) continue;
+                        BlockPos mastPos = cur.relative(dir);
+                        if (verticalMasts.contains(mastPos)) {
+                            BlockPos across = mastPos.relative(dir);
+                            if (remaining.remove(across)) group.add(across);
+                        }
+                    }
+                }
+            }
+            // Anchor pivot XZ to the vertical mast column that supports this rig (never detach on rotation)
+            Map<Long, Integer> mastHits = new HashMap<>();
+            for (BlockPos pos : group) {
+                for (var dir : horizontals) {
+                    BlockPos n = pos.relative(dir);
+                    if (verticalMasts.contains(n)) {
+                        long col = (((long) n.getX()) << 32) | (n.getZ() & 0xFFFFFFFFL);
+                        mastHits.merge(col, 1, Integer::sum);
+                    }
+                }
+                BlockPos below = pos.below();
+                if (verticalMasts.contains(below)) {
+                    long col = (((long) below.getX()) << 32) | (below.getZ() & 0xFFFFFFFFL);
+                    mastHits.merge(col, 2, Integer::sum);
+                }
+            }
+            double x, z;
+            if (!mastHits.isEmpty()) {
+                long bestCol = mastHits.entrySet().stream()
+                    .max(Map.Entry.comparingByValue()).get().getKey();
+                x = (int) (bestCol >> 32);
+                z = (int) bestCol;
+            } else {
+                x = group.stream().mapToInt(BlockPos::getX).average().orElse(0);
+                z = group.stream().mapToInt(BlockPos::getZ).average().orElse(0);
+            }
+            double y = group.stream().mapToInt(BlockPos::getY).max().orElse(0);
+            boolean topIsSail = false;
+            for (BlockPos pos : group) {
+                Part gp = byPos.get(pos);
+                if (pos.getY() == (int) y && gp != null && gp.state().is(Fleet.sail)) { topIsSail = true; break; }
+            }
+            Vec3 pivot = new Vec3(x, topIsSail ? y + 1 : y, z);
+            for (var pos : group) pivots.put(pos, pivot);
         }
     }
     private static final EntityDataAccessor<Float> ROLL = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
@@ -779,6 +836,10 @@ public final class Ship extends Entity {
             else footing.remove(e);
         }
         if (level().isClientSide()) {
+            prevVisualAngle = visualAngle;
+            prevVisualDrop = visualDrop;
+            prevVisualRudder = visualRudder;
+            prevVisualBillow = visualBillow;
             visualAngle+=(angle()-visualAngle)*0.2f;
             visualDrop+=(Math.max(0.08f,drop()/4f)-visualDrop)*0.2f;
             interpolation.interpolate();

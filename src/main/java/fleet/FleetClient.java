@@ -293,10 +293,10 @@ public class FleetClient implements ClientModInitializer {
             // The pennant in the block model points along local +X.
             double flutter=Math.sin((ship.tickCount+delta)*(.14+.02*wind.speed()))*2.5;
             state.pennant=(float)(-90-wind.relative(state.yaw+180)+flutter);
-            state.angle=ship.visualAngle;
-            state.drop=ship.visualDrop;
-            state.rudderAngle=ship.visualRudder;
-            state.billow=ship.visualBillow;
+            state.angle=net.minecraft.util.Mth.lerp(delta,ship.prevVisualAngle,ship.visualAngle);
+            state.drop=net.minecraft.util.Mth.lerp(delta,ship.prevVisualDrop,ship.visualDrop);
+            state.rudderAngle=net.minecraft.util.Mth.lerp(delta,ship.prevVisualRudder,ship.visualRudder);
+            state.billow=net.minecraft.util.Mth.lerp(delta,ship.prevVisualBillow,ship.visualBillow);
             state.spires.clear();
             state.cannons.clear();
             state.rudders.clear();
