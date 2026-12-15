@@ -72,7 +72,7 @@ public class Fleet implements ModInitializer {
         var ballKey = ResourceKey.create(Registries.ENTITY_TYPE, id("cannonball"));
         cannonballEntity = Registry.register(BuiltInRegistries.ENTITY_TYPE, ballKey,
             EntityType.Builder.<Cannonball>of(Cannonball::new, MobCategory.MISC)
-                .sized(0.42f, 0.42f).clientTrackingRange(8).updateInterval(2).noLootTable().build(ballKey));
+                .sized(0.42f, 0.42f).clientTrackingRange(16).updateInterval(2).noLootTable().build(ballKey));
         wheel = block("helm", Helm::new);
         winch=block("winch",Furniture::new);
         rail=block("rail",Rail::new);
@@ -84,8 +84,8 @@ public class Fleet implements ModInitializer {
         anchor=block("anchor",Furniture::new);
         rudder=block("rudder",Rudder::new);
         cannon=block("cannon",props -> new Cannon(props.strength(3.0f).sound(SoundType.METAL)));
-        longCannon=block("long_cannon",props -> new Cannon(props.strength(3.5f).sound(SoundType.METAL), 3.20, 0.004, 1.15, 1.15, 28));
-        heavyMortar=block("heavy_mortar",props -> new Cannon(props.strength(4.0f).sound(SoundType.METAL), 1.75, 0.016, 1.75, 1.70, 44));
+        longCannon=block("long_cannon",props -> new Cannon(props.strength(3.5f).sound(SoundType.METAL), 4.55, 0.004, 1.15, 1.15, 28));
+        heavyMortar=block("heavy_mortar",props -> new Cannon(props.strength(4.0f).sound(SoundType.METAL), 2.50, 0.016, 1.75, 1.70, 44));
         cannonball = item("cannonball", props -> new Item(props.stacksTo(16)));
         chainShot = item("chain_shot", props -> new Item(props.stacksTo(16)));
         heavyShell = item("heavy_shell", props -> new Item(props.stacksTo(16)));

@@ -94,7 +94,7 @@ final class Cannon extends Furniture {
     final int cooldownTicks;
 
     Cannon(Properties properties) {
-        this(properties, 2.05, 0.012, 1.0, 1.0, 24);
+        this(properties, 2.95, 0.012, 1.0, 1.0, 24);
     }
 
     Cannon(Properties properties, double muzzleSpeed, double spread, double powerMult, double recoilMult, int cooldownTicks) {
