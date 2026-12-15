@@ -233,6 +233,26 @@ public class FleetTests {
                 if(p.getY()>0 && Math.abs(p.getX())<2 && p.getZ()>2) throw new AssertionError("blocked channel");
             }
         }
+        // Verify all 4 architectural styles + 2x Grand Shipyard & 5x Imperial Megadock scale
+        var styleSignatures = new java.util.HashSet<Long>();
+        for (int s = 0; s < 4; s++) {
+            var sp = HarborPlan.port(3, s).blocks;
+            long sig = sp.values().stream().map(st -> st.getBlock().hashCode()).mapToLong(Integer::longValue).sum();
+            styleSignatures.add(sig);
+            for (var p : sp.keySet()) {
+                if (Math.abs(p.getX()) > 23 || Math.abs(p.getZ()) > 23) throw new AssertionError("style " + s + " radius " + p);
+            }
+        }
+        if (styleSignatures.size() < 4) throw new AssertionError("shipyard styles are not distinct: " + styleSignatures.size());
+        int coreBlocks = HarborPlan.port(3, 0).blocks.size();
+        int grandBlocks = coreBlocks;
+        for (int i = 0; i < 3; i++) grandBlocks += HarborPlan.wing(i, 1).blocks.size();
+        int megaBlocks = grandBlocks;
+        for (int i = 3; i < HarborPlan.WING_OFFSETS.length; i++) megaBlocks += HarborPlan.wing(i, 2).blocks.size();
+        System.out.printf("Shipyard scales: 1x=%d blocks, 2x Grand=%d blocks (%.1fx), 5x Imperial=%d blocks (%.1fx)%n",
+            coreBlocks, grandBlocks, grandBlocks / (double) coreBlocks, megaBlocks, megaBlocks / (double) coreBlocks);
+        if (grandBlocks < coreBlocks * 2 || megaBlocks < coreBlocks * 5)
+            throw new AssertionError("shipyard scale too small: 1x=" + coreBlocks + " 2x=" + grandBlocks + " 5x=" + megaBlocks);
         test.succeed();
     }
     @GameTest

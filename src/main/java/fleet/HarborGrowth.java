@@ -45,6 +45,43 @@ final class HarborGrowth {
         return before!=city.crewMask;
     }
 
+    /** Expand 2x Grand Shipyards (3 wings) and 5x Imperial Megadocks (8 wings) smoothly across loaded chunks. */
+    static boolean expandScale(ServerLevel world, BlockPos desk, Economy.City city) {
+        BlockPos origin = desk.offset(0, -1, 2);
+        int scale = HarborFeature.scaleFor(world.getSeed(), origin);
+        if (scale <= 1) return false;
+        return expandScale(world, desk, city, scale, HarborFeature.styleFor(origin));
+    }
+
+    static boolean expandScale(ServerLevel world, BlockPos desk, Economy.City city, int scale, int styleId) {
+        int wingCount = scale >= 5 ? HarborPlan.WING_OFFSETS.length : (scale >= 2 ? 3 : 0);
+        if (wingCount == 0) return false;
+        int fullMask = (1 << wingCount) - 1;
+        if ((city.wingMask & fullMask) == fullMask) return false;
+        BlockPos origin = desk.offset(0, -1, 2);
+        for (int i = 0; i < wingCount; i++) {
+            int bit = 1 << i;
+            if ((city.wingMask & bit) != 0) continue;
+            int[] off = HarborPlan.WING_OFFSETS[i];
+            BlockPos wingOrigin = origin.offset(off[0], 0, off[1]);
+            // Skip until chunks around the wing are loaded; if land permanently blocks it, mark attempted once loaded
+            if (!world.isLoaded(wingOrigin)) continue;
+            boolean placed = HarborPlan.wing(i, styleId).placeWing(world, wingOrigin);
+            if (placed) {
+                city.wingMask |= bit;
+                if (i == 2 && city.north < 48) city.north = 48;
+                if (i == 7 && city.north < 80) city.north = 80;
+                return true;
+            }
+            // If all wing chunks are loaded and terrain blocked placement, mark skipped so we don't retry forever
+            if (world.isLoaded(wingOrigin.offset(-14, 0, -14)) && world.isLoaded(wingOrigin.offset(14, 0, 14))) {
+                city.wingMask |= bit;
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean extend(ServerLevel world, BlockPos desk, Economy.City city) {
         var edge=desk.offset(0,-1,2-city.north);
         int stage=city.stage+1;

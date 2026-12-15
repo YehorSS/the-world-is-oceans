@@ -58,12 +58,24 @@ public final class HarborFeature extends Feature<NoneFeatureConfiguration> {
         return false;
     }
 
+    /** Deterministic shipyard scale: 1 = standard (~45%), 2 = 2x Grand Shipyard (~35%), 5 = 5x Imperial Megadock (~20%). */
+    static int scaleFor(long seed, BlockPos pos) {
+        long h = seed ^ (pos.getX() * 341873128712L) ^ (pos.getZ() * 132897987541L);
+        int roll = Math.floorMod((int) (h ^ (h >>> 32)), 100);
+        return roll < 45 ? 1 : roll < 80 ? 2 : 5;
+    }
+
+    /** Architectural style 0..3 (Nordic, Azure, Sun, Corsair) combining kingdom culture with harbor variation. */
+    static int styleFor(BlockPos pos) {
+        return Math.floorMod(Kingdoms.cultureAt(pos) + Math.floorDiv(pos.getX(), 192) + Math.floorDiv(pos.getZ(), 192), 4);
+    }
+
     static boolean build(LevelAccessor level, BlockPos center, int tier) {
-        int culture = Kingdoms.cultureAt(center);
+        int culture = styleFor(center);
         boolean ok = HarborPlan.port(tier, culture).place(level, center, false);
         if (ok && !(level instanceof net.minecraft.server.level.ServerLevel)
                 && level.getBlockState(center.offset(0, 0, -24)).isSolidRender()) {
-            Kingdoms.buildCoastalRoad(level, center, culture);
+            Kingdoms.buildCoastalRoad(level, center, Kingdoms.cultureAt(center));
         }
         return ok;
     }

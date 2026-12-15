@@ -28,9 +28,46 @@ final class HarborPlan {
     private static final Block[] PLASTER = {WHITE_TERRACOTTA, YELLOW_TERRACOTTA, CALCITE, TERRACOTTA, SMOOTH_SANDSTONE};
     private static final Block[] BENCH = {CRAFTING_TABLE, CARTOGRAPHY_TABLE, FLETCHING_TABLE, SMITHING_TABLE, LOOM};
     private static final Block[] BLOOMS = {POTTED_POPPY, POTTED_DANDELION, POTTED_AZURE_BLUET, POTTED_RED_TULIP};
-    private final int palette;
+    record Style(
+        int id,
+        Block stone, Block stoneAlt, Block stoneTrim, Block stoneStairs, Block stoneWall,
+        Block wood, Block woodAlt, Block log, Block strippedLog, Block woodStairs, Block woodSlab, Block fence,
+        Block roofStairs, Block roofBlock, Block plaster,
+        Block bannerA, Block bannerB, Block glass
+    ) {}
 
-    private HarborPlan(int palette) { this.palette=palette; }
+    private static final Style[] STYLES = {
+        // 0: Nordic Timber & Deepslate Shipyard
+        new Style(0, STONE_BRICKS, COBBLED_DEEPSLATE, POLISHED_DEEPSLATE, DEEPSLATE_TILE_STAIRS, DEEPSLATE_TILE_WALL,
+            SPRUCE_PLANKS, DARK_OAK_PLANKS, DARK_OAK_LOG, STRIPPED_SPRUCE_LOG, SPRUCE_STAIRS, SPRUCE_SLAB, DARK_OAK_FENCE,
+            DEEPSLATE_TILE_STAIRS, DEEPSLATE_TILES, WHITE_TERRACOTTA, BLUE_WOOL, CYAN_WOOL, LIGHT_BLUE_STAINED_GLASS),
+        // 1: Azure Maritime Republic Arsenal
+        new Style(1, CALCITE, POLISHED_ANDESITE, QUARTZ_BRICKS, QUARTZ_STAIRS, ANDESITE_WALL,
+            OAK_PLANKS, BIRCH_PLANKS, OAK_LOG, STRIPPED_BIRCH_LOG, OAK_STAIRS, OAK_SLAB, OAK_FENCE,
+            WAXED_OXIDIZED_CUT_COPPER_STAIRS, WAXED_OXIDIZED_CUT_COPPER, CALCITE, CYAN_WOOL, YELLOW_WOOL, CYAN_STAINED_GLASS),
+        // 2: Sun Empire Sandstone Drydock
+        new Style(2, SMOOTH_SANDSTONE, CUT_SANDSTONE, CHISELED_SANDSTONE, RED_SANDSTONE_STAIRS, SANDSTONE_WALL,
+            ACACIA_PLANKS, JUNGLE_PLANKS, ACACIA_LOG, STRIPPED_ACACIA_LOG, ACACIA_STAIRS, ACACIA_SLAB, ACACIA_FENCE,
+            BRICK_STAIRS, TERRACOTTA, YELLOW_TERRACOTTA, RED_WOOL, ORANGE_WOOL, ORANGE_STAINED_GLASS),
+        // 3: Free Corsair Fortified Cove
+        new Style(3, STONE_BRICKS, CRACKED_STONE_BRICKS, MOSSY_STONE_BRICKS, STONE_BRICK_STAIRS, STONE_BRICK_WALL,
+            DARK_OAK_PLANKS, MANGROVE_PLANKS, MANGROVE_LOG, STRIPPED_DARK_OAK_LOG, DARK_OAK_STAIRS, DARK_OAK_SLAB, DARK_OAK_FENCE,
+            MUD_BRICK_STAIRS, MUD_BRICKS, TERRACOTTA, RED_WOOL, BLACK_WOOL, YELLOW_STAINED_GLASS)
+    };
+
+    static final int[][] WING_OFFSETS = {
+        {-34, 0}, {34, 0}, {0, -34},          // 2x Grand Shipyard wings (0..2)
+        {-64, 2}, {64, 2}, {-44, 32}, {44, 32}, {0, -64} // 5x Imperial Megadock outer wings (3..7)
+    };
+
+    private final int palette;
+    private final Style style;
+
+    private HarborPlan(int palette) { this(palette, 0); }
+    private HarborPlan(int palette, int styleId) {
+        this.palette = palette;
+        this.style = STYLES[Math.floorMod(styleId, STYLES.length)];
+    }
 
     private void put(int x,int y,int z,BlockState state) { blocks.put(new BlockPos(x,y,z),state); }
     private void put(int x,int y,int z,Block block) { put(x,y,z,block.defaultBlockState()); }
@@ -50,8 +87,8 @@ final class HarborPlan {
     }
     private void lantern(int x,int y,int z) { put(x,y,z,LANTERN.defaultBlockState().setValue(HANGING,true)); }
     private void lamp(int x,int z) {
-        put(x,1,z,STONE_BRICK_WALL);
-        column(x,2,3,z,DARK_OAK_FENCE);
+        put(x,1,z,style.stoneWall());
+        column(x,2,3,z,style.fence());
         put(x,4,z,LANTERN);
     }
     private void cargo(int x,int z) {
@@ -75,13 +112,13 @@ final class HarborPlan {
             boolean edge=x==x1 || x==x2 || z==z1 || z==z2;
             boolean post=(x==x1 || x==x2 || x%5==0) && (z==z1 || z==z2 || z%5==0);
             int stain=Math.floorMod(x*31+z*13+x*z,19);
-            if(post) column(x,-5,0,z,stone?STONE_BRICKS:DARK_OAK_LOG);
-            if(edge) put(x,-1,z,stone?MOSSY_STONE_BRICKS:DARK_OAK_PLANKS);
-            if(stone) put(x,0,z,edge?POLISHED_ANDESITE:stain<2?ANDESITE:stain==4?CRACKED_STONE_BRICKS:STONE_BRICKS);
-            else if(post) put(x,0,z,DARK_OAK_LOG);
-            else if(edge || z%5==0) put(x,0,z,STRIPPED_SPRUCE_LOG.defaultBlockState()
+            if(post) column(x,-5,0,z,stone?style.stone():style.log());
+            if(edge) put(x,-1,z,stone?style.stoneTrim():style.woodAlt());
+            if(stone) put(x,0,z,edge?style.stoneTrim():stain<2?style.stoneAlt():stain==4?CRACKED_STONE_BRICKS:style.stone());
+            else if(post) put(x,0,z,style.log());
+            else if(edge || z%5==0) put(x,0,z,style.strippedLog().defaultBlockState()
                     .setValue(AXIS,x==x1 || x==x2?Direction.Axis.Z:Direction.Axis.X));
-            else put(x,0,z,stain<3?OAK_PLANKS:SPRUCE_PLANKS);
+            else put(x,0,z,stain<3?style.woodAlt():style.wood());
         }
     }
 
@@ -631,19 +668,51 @@ final class HarborPlan {
 
     static HarborPlan port(int tier) { return port(tier,0); }
 
+    private void styleFlourish(int x, int z, Direction facing) {
+        switch (style.id()) {
+            case 0 -> { // Nordic stone brazier with iron frame
+                put(x, 1, z, style.stoneTrim());
+                put(x, 2, z, CAMPFIRE);
+                for (var d : new Direction[]{NORTH, SOUTH, EAST, WEST}) {
+                    if (d != facing) put(x + d.getStepX(), 2, z + d.getStepZ(), IRON_BARS);
+                }
+            }
+            case 1 -> { // Azure classical quartz & copper arch pillar
+                column(x, 1, 4, z, QUARTZ_PILLAR);
+                put(x, 5, z, WAXED_OXIDIZED_CUT_COPPER);
+                put(x, 6, z, LANTERN);
+            }
+            case 2 -> { // Sun Empire sandstone arch & desert oasis palm
+                put(x, 1, z, CHISELED_SANDSTONE);
+                column(x, 2, 4, z, JUNGLE_LOG);
+                put(x, 5, z, JUNGLE_LEAVES.defaultBlockState().setValue(PERSISTENT, true));
+                for (var d : new Direction[]{NORTH, SOUTH, EAST, WEST}) {
+                    put(x + d.getStepX(), 4, z + d.getStepZ(), JUNGLE_LEAVES.defaultBlockState().setValue(PERSISTENT, true));
+                }
+            }
+            default -> { // Corsair fortified embrasure with naval cannon
+                put(x, 1, z, style.stone());
+                put(x, 2, z, facing(Fleet.cannon, facing));
+                put(x - facing.getStepZ(), 1, z + facing.getStepX(), style.stoneWall());
+                put(x + facing.getStepZ(), 1, z - facing.getStepX(), style.stoneWall());
+            }
+        }
+    }
+
     static HarborPlan port(int tier,long location) {
-        var a=new HarborPlan(Math.floorMod(Long.hashCode(location),ROOF.length));
+        int styleId = Math.floorMod(Long.hashCode(location), STYLES.length);
+        var a=new HarborPlan(Math.floorMod(Long.hashCode(location),ROOF.length), styleId);
         int w=switch(tier) { case 1->12; case 2->13; case 3->19; default->22; };
         int dock=10+tier*2;
-        a.quay(-w,w,-back(tier),1,tier>=3);
-        a.quay(-7,-5,2,dock,false);
-        a.quay(5,7,2,dock,false);
+        a.quay(-w,w,-back(tier),1,tier>=3 || styleId==1 || styleId==2);
+        a.quay(-7,-5,2,dock,styleId==1);
+        a.quay(5,7,2,dock,styleId==1);
         a.slipway(dock);
         a.office(tier);
         a.house(-7,-5,1,tier==1?2:1);
         a.house(7,-5,tier==1?4:0,tier==1?1:2);
-        a.market(10,4,RED_WOOL);
-        a.quay(8,12,2,7,false);
+        a.market(10,4,a.style.bannerA());
+        a.quay(8,12,2,7,styleId==1 || styleId==2);
         a.cargo(6,8);
         if(tier<=2) {
             a.timberWalk(w,back(tier)-5);
@@ -657,30 +726,32 @@ final class HarborPlan {
             a.lamp(11*side,-1);
             for(int z=3;z<dock-1;z+=4) {
                 a.put(5*side,1,z,a.facing(Fleet.bollard,side<0?EAST:WEST));
-                a.put(5*side,0,z,STRIPPED_DARK_OAK_LOG);
+                a.put(5*side,0,z,a.style.strippedLog());
                 a.put(4*side,0,z,a.facing(LADDER,side<0?EAST:WEST));
             }
             a.cargo(side==-1?-10:8,0);
         }
         if(tier>=2) {
             a.crane(6,dock-3,1);
-            a.quay(8,12,dock-4,dock-2,false);
+            a.quay(8,12,dock-4,dock-2,styleId==1);
             a.cargo(8,dock-2);
-            a.flag(-6,9,dock-4,1,CYAN_WOOL);
+            a.flag(-6,9,dock-4,1,a.style.bannerA());
+            a.styleFlourish(-6, dock - 1, SOUTH);
+            a.styleFlourish(6, dock - 1, SOUTH);
             if(tier<=3) {
                 a.house(-7,-14,2,2);
                 a.house(7,-14,4,1);
-                a.market(0,-12,RED_WOOL);
+                a.market(0,-12,a.style.bannerA());
                 a.lamp(-3,-10);
                 a.lamp(3,-10);
                 a.garden(0,-16);
             }
         }
         if(tier>=3) {
-            a.quay(8,w,6,dock-1,false);
+            a.quay(8,w,6,dock-1,styleId==1 || styleId==2);
             a.lighthouse(w-3,dock-5);
-            a.quay(-w,-13,2,dock-3,false);
-            a.market(-15,5,RED_WOOL);
+            a.quay(-w,-13,2,dock-3,styleId==1 || styleId==2);
+            a.market(-15,5,a.style.bannerB());
             a.house(-16,-4,0,2);
             a.house(16,-4,2,1);
             if(tier==3) a.cargo(-16,10);
@@ -689,7 +760,7 @@ final class HarborPlan {
             for(int s:new int[]{-1,1}) {
                 for(int z=-back(tier)+1;z<=-1;z++) {
                     if(z%5==0) {
-                        a.put(w*s,1,z,CHISELED_STONE_BRICKS);
+                        a.put(w*s,1,z,a.style.stoneTrim());
                         a.put(w*s,2,z,LANTERN);
                     } else a.put(w*s,1,z,a.facing(Fleet.rail,s<0?WEST:EAST));
                 }
@@ -704,23 +775,292 @@ final class HarborPlan {
             for(int side:new int[]{-1,1}) {
                 a.house(14*side,-14,side<0?4:1,2);
                 a.garden(21*side,-5);
-                a.market(20*side,-11,side<0?CYAN_WOOL:RED_WOOL);
+                a.market(20*side,-11,side<0?a.style.bannerB():a.style.bannerA());
                 a.lamp(3*side,-10);
                 a.lamp(11*side,-10);
                 a.lamp(21*side,0);
                 if(tier==5) {
                     a.tower(side*20,-20,10,false,side);
                     for(int i=10;i<=18;i++) {
-                        a.column(side*i,1,5,-22,STONE_BRICKS);
-                        if(i%2==0) a.put(side*i,6,-22,CHISELED_STONE_BRICKS);
+                        a.column(side*i,1,5,-22,a.style.stone());
+                        if(i%2==0) a.put(side*i,6,-22,a.style.stoneTrim());
                     }
                 }
             }
             a.house(-17,12,3,1);
             a.cargo(-21,2);
-            a.market(12,10,CYAN_WOOL);
+            a.market(12,10,a.style.bannerB());
         }
         return a;
+    }
+
+    /** Giant covered boat-building drydock hall with a framed warship keel & ribs inside. */
+    private void coveredDrydock(int cx, int cz, int halfLen) {
+        for (int z = cz - halfLen; z <= cz + halfLen; z++) {
+            // Keel & curved ship ribs under construction
+            put(cx, 1, z, style.strippedLog().defaultBlockState().setValue(AXIS, Direction.Axis.Z));
+            if (Math.abs(z - cz) < halfLen - 1 && z % 2 == 0) {
+                for (int s : new int[]{-1, 1}) {
+                    put(cx + s, 1, z, facing(style.woodStairs(), s > 0 ? EAST : WEST));
+                    put(cx + 2 * s, 2, z, facing(style.woodStairs(), s > 0 ? EAST : WEST));
+                    put(cx + 3 * s, 3, z, style.log());
+                    put(cx + 3 * s, 4, z, style.wood());
+                }
+            }
+            // High arched timber/masonry shed pillars & pitched roof
+            boolean bay = (z - cz) % 4 == 0;
+            if (bay) {
+                for (int s : new int[]{-1, 1}) {
+                    column(cx + s * 5, 1, 8, z, style.log());
+                    put(cx + s * 5, 1, z, style.stoneTrim());
+                    put(cx + s * 4, 8, z, facing(style.woodStairs(), s < 0 ? WEST : EAST).setValue(HALF, Half.TOP));
+                    lantern(cx + s * 4, 7, z);
+                }
+                beam(cx - 5, 9, z, 11, true);
+                column(cx, 6, 8, z, IRON_CHAIN);
+            }
+            for (int dx = -6; dx <= 6; dx++) {
+                int rise = 6 - Math.abs(dx);
+                int ry = 9 + (rise + 1) / 2;
+                if (dx == 0) {
+                    put(cx, ry + 1, z, bay ? LANTERN.defaultBlockState() : style.roofBlock().defaultBlockState());
+                } else {
+                    put(cx + dx, ry, z, facing(style.roofStairs(), dx < 0 ? EAST : WEST));
+                }
+            }
+        }
+        // Shipwright's forge & timber stacks beside the drydock
+        put(cx - 6, 1, cz - 2, ANVIL);
+        put(cx - 6, 1, cz - 1, facing(BLAST_FURNACE, EAST));
+        put(cx - 6, 1, cz, SMITHING_TABLE);
+        put(cx - 6, 1, cz + 1, LAVA_CAULDRON);
+        for (int z = cz - 2; z <= cz + 2; z++) {
+            put(cx + 6, 1, z, style.log().defaultBlockState().setValue(AXIS, Direction.Axis.Z));
+            if (z % 2 == 0) put(cx + 6, 2, z, style.strippedLog().defaultBlockState().setValue(AXIS, Direction.Axis.Z));
+        }
+    }
+
+    /** Towering overhead truss bridge gantry crane spanning across dual warship drydocks. */
+    private void bridgeGantry(int x1, int x2, int z, int height) {
+        for (int x : new int[]{x1, x2}) {
+            for (int dz : new int[]{-1, 1}) {
+                column(x, 1, height, z + dz, style.log());
+                put(x, 1, z + dz, style.stoneTrim());
+                put(x, height / 2, z + dz, IRON_BLOCK);
+            }
+            put(x, height + 1, z, LANTERN);
+        }
+        beam(x1, height, z - 1, x2 - x1 + 1, true);
+        beam(x1, height, z + 1, x2 - x1 + 1, true);
+        for (int x = x1 + 1; x < x2; x++) {
+            put(x, height + 1, z, style.woodSlab());
+            if ((x - x1) % 3 == 0) {
+                put(x, height, z, IRON_BLOCK);
+                column(x, height - 4, height - 1, z, IRON_CHAIN);
+                put(x, height - 5, z, style.strippedLog().defaultBlockState().setValue(AXIS, Direction.Axis.Z));
+            }
+        }
+    }
+
+    /** Multi-story Maritime Arsenal & Sail-Loft warehouse. */
+    private void navalArsenal(int cx, int cz, int floors) {
+        int h = floors * 4;
+        for (int dx = -6; dx <= 6; dx++) for (int dz = -4; dz <= 4; dz++) {
+            boolean wall = Math.abs(dx) == 6 || Math.abs(dz) == 4;
+            for (int y = 1; y <= h; y++) {
+                if (y % 4 == 0) {
+                    put(cx + dx, y, cz + dz, wall ? style.stoneTrim() : style.wood());
+                    continue;
+                }
+                if (!wall) continue;
+                if (dz == 4 && Math.abs(dx) <= 1 && y <= 3) continue; // wide cargo entrance
+                boolean pillar = Math.abs(dx) == 6 && Math.abs(dz) == 4 || Math.abs(dx) % 3 == 0 || Math.abs(dz) % 2 == 0;
+                boolean win = (y % 4 == 2) && !pillar;
+                Block mat = pillar ? style.stoneTrim() : win ? style.glass() : (y < 4 ? style.stone() : style.plaster());
+                put(cx + dx, y, cz + dz, mat);
+            }
+        }
+        for (int dx = -7; dx <= 7; dx++) {
+            int rise = Math.max(0, 5 - Math.abs(dx));
+            for (int dz = -5; dz <= 5; dz++) {
+                put(cx + dx, h + 1 + rise, cz + dz, dx == 0
+                    ? style.roofBlock().defaultBlockState()
+                    : facing(style.roofStairs(), dx < 0 ? EAST : WEST));
+            }
+        }
+        for (int s : new int[]{-1, 1}) {
+            put(cx + s * 4, 1, cz - 2, facing(BARREL, SOUTH));
+            put(cx + s * 4, 2, cz - 2, facing(BARREL, UP));
+            put(cx + s * 3, 1, cz - 2, LOOM);
+            put(cx + s * 2, 1, cz + 5, style.stoneTrim());
+            put(cx + s * 2, 2, cz + 5, LANTERN);
+            flag(cx + s * 6, h + 2, cz + 4, s, style.bannerA());
+        }
+        put(cx, h + 6, cz, Fleet.spire);
+    }
+
+    /** Monumental Sea-Gate Fortress guarding the mouth of a 5x Imperial Megadock. */
+    private void seaGateFortress(int sign) {
+        quay(-12, 12, -10, 10, true);
+        // Crenellated curtain wall facing the ocean (south) and outer flank
+        for (int x = -12; x <= 12; x++) {
+            column(x, 1, 5, 10, style.stone());
+            put(x, 6, 10, Math.abs(x) % 2 == 0 ? style.stoneTrim() : style.stoneWall());
+            if (Math.abs(x) % 5 == 0 && Math.abs(x) <= 10) {
+                put(x, 6, 9, facing(Fleet.cannon, SOUTH));
+            }
+        }
+        int flank = sign * 12;
+        for (int z = -10; z <= 10; z++) {
+            column(flank, 1, 5, z, style.stone());
+            put(flank, 6, z, Math.abs(z) % 2 == 0 ? style.stoneTrim() : style.stoneWall());
+        }
+        // Colossal lighthouse-bastion on the channel-facing corner
+        lighthouse(-sign * 5, 2);
+        tower(sign * 7, -4, 13, true, sign);
+        flag(-sign * 10, 6, 8, -sign, style.bannerA());
+        for (int z = -8; z <= 8; z += 4) {
+            put(-sign * 12, 1, z, facing(Fleet.bollard, sign > 0 ? WEST : EAST));
+            lamp(-sign * 10, z);
+        }
+        cargo(0, -6);
+        styleFlourish(sign * 2, -6, NORTH);
+    }
+
+    /**
+     * Build one modular architectural wing for 2x Grand Shipyards (wings 0..2)
+     * and 5x Imperial Megadocks (wings 0..7).
+     */
+    static HarborPlan wing(int index, int styleId) {
+        var a = new HarborPlan(Math.floorMod(styleId + index, ROOF.length), styleId);
+        switch (index) {
+            case 0 -> { // 2x West Covered Drydock Hall
+                a.quay(-12, 12, -14, 14, true);
+                a.coveredDrydock(0, 0, 8);
+                a.crane(9, 10, -1);
+                a.tower(-9, -11, 10, false, -1);
+                a.cargo(-9, 8);
+                a.styleFlourish(10, -10, EAST);
+                a.styleFlourish(-10, 12, SOUTH);
+                for (int z = -12; z <= 12; z += 6) a.lamp(11, z);
+            }
+            case 1 -> { // 2x East Commercial Arsenal & Cargo Pier
+                a.quay(-12, 12, -14, 14, true);
+                a.navalArsenal(1, -4, 2);
+                a.crane(-8, 9, 1);
+                a.crane(8, 9, -1);
+                a.market(-7, -10, a.style.bannerA());
+                a.market(7, 8, a.style.bannerB());
+                a.cargo(-4, 11);
+                a.cargo(4, 11);
+                a.tower(9, -11, 11, false, 1);
+                a.styleFlourish(-10, 12, SOUTH);
+                for (int x = -10; x <= 10; x += 5) {
+                    a.put(x, 1, 14, a.facing(Fleet.bollard, SOUTH));
+                    a.lamp(x, 12);
+                }
+            }
+            case 2 -> { // 2x North Shipwright Guild Quarter
+                a.quay(-18, 18, -12, 12, true);
+                a.guildhall(-3, false);
+                a.house(-13, 3, 1, 2);
+                a.house(13, 3, 3, 2);
+                a.garden(-13, -7);
+                a.garden(13, -7);
+                a.market(-5, 8, a.style.bannerA());
+                a.market(5, 8, a.style.bannerB());
+                a.styleFlourish(-16, 10, SOUTH);
+                a.styleFlourish(16, 10, SOUTH);
+                for (int x = -16; x <= 16; x += 8) a.lamp(x, 11);
+            }
+            case 3 -> { // 5x Far-West Dual Warship Slipway Basin
+                a.quay(-14, 14, -14, 14, true);
+                a.coveredDrydock(-6, 0, 9);
+                a.coveredDrydock(7, 0, 9);
+                a.bridgeGantry(-12, 12, 11, 13);
+                a.tower(-11, -11, 14, true, -1);
+                a.styleFlourish(-12, 13, SOUTH);
+                a.styleFlourish(12, 13, SOUTH);
+            }
+            case 4 -> { // 5x Far-East Imperial Fleet Outfitting Basin
+                a.quay(-14, 14, -14, 14, true);
+                a.navalArsenal(0, -5, 3);
+                a.crane(-10, 10, 1);
+                a.crane(10, 10, -1);
+                a.tower(11, -11, 14, true, 1);
+                a.market(-9, 5, a.style.bannerA());
+                a.market(9, 5, a.style.bannerB());
+                a.garden(0, 9);
+                a.styleFlourish(-12, 13, SOUTH);
+                a.styleFlourish(12, 13, SOUTH);
+            }
+            case 5 -> a.seaGateFortress(-1); // 5x South-West Sea-Gate Fortress
+            case 6 -> a.seaGateFortress(1);  // 5x South-East Sea-Gate Fortress
+            default -> { // 5x Far-North Imperial Admiralty Citadel
+                a.quay(-20, 20, -14, 14, true);
+                a.guildhall(-4, true);
+                a.house(-15, 4, 0, 2);
+                a.house(15, 4, 2, 2);
+                a.garden(-15, -7);
+                a.garden(15, -7);
+                a.tower(-17, -11, 15, true, -1);
+                a.tower(17, -11, 15, true, 1);
+                for (int x = -16; x <= 16; x++) {
+                    a.column(x, 1, 5, -14, a.style.stone());
+                    if (Math.abs(x) % 2 == 0) a.put(x, 6, -14, a.style.stoneTrim());
+                }
+                a.styleFlourish(-8, 12, SOUTH);
+                a.styleFlourish(8, 12, SOUTH);
+            }
+        }
+        return a;
+    }
+
+    /** Place a multi-chunk wing over open water on a live ServerLevel (rejects if chunks unloaded or land blocks deck). */
+    boolean placeWing(LevelAccessor level, BlockPos origin) {
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        for (var rel : blocks.keySet()) {
+            if (rel.getX() < minX) minX = rel.getX();
+            if (rel.getX() > maxX) maxX = rel.getX();
+            if (rel.getZ() < minZ) minZ = rel.getZ();
+            if (rel.getZ() > maxZ) maxZ = rel.getZ();
+        }
+        // Ensure all spanned chunks are loaded before placing
+        for (int cx = (origin.getX() + minX) >> 4; cx <= (origin.getX() + maxX) >> 4; cx++) {
+            for (int cz = (origin.getZ() + minZ) >> 4; cz <= (origin.getZ() + maxZ) >> 4; cz++) {
+                if (!level.hasChunk(cx, cz)) return false;
+            }
+        }
+        // Reject only if solid terrain/build obstructs the quay deck (y == 0)
+        int blocked = 0, deckCells = 0;
+        for (var rel : blocks.keySet()) {
+            if (rel.getY() != 0) continue;
+            deckCells++;
+            var p = origin.offset(rel);
+            if (!level.getWorldBorder().isWithinBounds(p)) return false;
+            var cur = level.getBlockState(p);
+            if (!cur.isAir() && !cur.is(WATER)) blocked++;
+        }
+        if (deckCells > 0 && blocked > deckCells / 6) return false;
+
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        for (var entry : blocks.entrySet()) {
+            var p = origin.offset(entry.getKey());
+            if (p.getY() >= origin.getY() || level.getBlockState(p).is(WATER)) {
+                level.setBlock(p, entry.getValue(), flags);
+            }
+        }
+        for (var entry : blocks.entrySet()) {
+            var state = entry.getValue();
+            if (state.is(IRON_BARS) || state.is(DARK_OAK_FENCE) || state.is(OAK_FENCE) || state.is(ACACIA_FENCE)
+                    || state.is(STONE_BRICK_WALL) || state.is(DEEPSLATE_TILE_WALL) || state.is(ANDESITE_WALL)
+                    || state.is(SANDSTONE_WALL) || state.is(Fleet.rail) || state.is(Fleet.mast)) {
+                var p = origin.offset(entry.getKey());
+                var connected = Block.updateFromNeighbourShapes(state, level, p);
+                if (connected != state) level.setBlock(p, connected, flags);
+            }
+        }
+        return true;
     }
 
     static HarborPlan district(int stage) {

@@ -3,10 +3,10 @@
   "argument": {
     "type": "minecraft:clamp",
     "min": -0.94,
-    "max": 0.76,
+    "max": 0.85,
     "input": {
       "type": "minecraft:add",
-      "argument1": -0.385,
+      "argument1": -0.615,
       "argument2": {
         "type": "minecraft:mul",
         "argument1": 1.19,

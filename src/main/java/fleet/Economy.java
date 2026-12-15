@@ -119,6 +119,7 @@ final class Economy extends SavedData {
         String governor = "";
         int stage, trade, expansion, cycles, treasury, north;
         int crewMask;
+        int wingMask;
         int warehouse;
         int taxRate = 5;
         int exportGood = -1, importGood = -1;
@@ -460,7 +461,22 @@ final class Economy extends SavedData {
             }
         });
         ServerTickEvents.END_LEVEL_TICK.register(world -> {
-            if (world.dimension() != Level.OVERWORLD || world.players().isEmpty() || world.getGameTime() % 200 != 0) return;
+            if (world.dimension() != Level.OVERWORLD || world.players().isEmpty()) return;
+            if (world.getGameTime() % 20 == 0) {
+                var eco = get(world);
+                boolean expanded = false;
+                for (var entry : new ArrayList<>(eco.towns.entrySet())) {
+                    BlockPos pos = BlockPos.of(entry.getKey());
+                    City city = entry.getValue();
+                    if (!world.isLoaded(pos) || !world.getBlockState(pos).is(Fleet.port)) continue;
+                    if (HarborGrowth.expandScale(world, pos, city)) {
+                        expanded = true;
+                        break; // Place at most 1 megadock wing per second to keep ticks smooth
+                    }
+                }
+                if (expanded) eco.setDirty();
+            }
+            if (world.getGameTime() % 200 != 0) return;
             var economy = get(world);
             economy.ensureRivals();
             int rivals = (int) economy.companies.values().stream().filter(c -> c.rival && !c.bankrupt).count();
