@@ -546,12 +546,14 @@ public final class Ship extends Entity {
         }
 
         boolean tied=mooring.active();
+        boolean piloted = !tied && !input.jump() && getFirstPassenger() instanceof ServerPlayer;
         int rudder = tied?0:(input.right()?1:0) - (input.left()?1:0);
         if(input.jump() || tied) stop();
         else if(hasSails()) {
             if(input.backward()) trim(0,angle());
-            else if(input.forward()) trim(4,angle());
+            else if(input.forward() && !input.sprint()) trim(4,angle());
         }
+        boolean oarTurn = piloted && (drop() == 0 || input.sprint());
         double wet = Math.min(1, lift/mass*2);
         int submergedRudders = 0;
         for (Part part : parts) {
@@ -560,8 +562,9 @@ public final class Ship extends Entity {
         }
         double effectiveMass = mass + bilge.water * 1.5;
         double hSpeed = getDeltaMovement().horizontalDistance();
-        // Rudder bite scales with water flow past the hull (real ships cannot spin in place like drones).
+        // Rudder bite scales with water flow past the hull, while oars allow turning in place near docks.
         double flowAuthority = 0.24 + 0.76 * Math.min(1.0, hSpeed / 0.22);
+        if (oarTurn && rudder != 0) flowAuthority = Math.max(flowAuthority, 0.65);
         double rudderPower = submergedRudders > 0 ? (1.0 + Math.min(1.5, submergedRudders * 0.45)) : 0.72;
         double heavyFactor = 1.0 + Math.sqrt(inertia / 95.0) + Math.pow(effectiveMass / 90.0, 1.15);
         double acceleration = wet * flowAuthority * rudderPower * 0.92 / heavyFactor;
@@ -592,9 +595,32 @@ public final class Ship extends Entity {
         double faRatio = hydro != null && hydro.canvas > 0 ? (double) hydro.foreAftCanvas / hydro.canvas : 0.0;
         double speed = wind().speedPerTick(getYRot() + 180d, angle(),
             totalSailArea * (1.0 - faRatio), totalSailArea * faRatio, mass);
-        // Only a craft without sails can be paddled, and only while its pilot is rowing.
-        if(!hasSails() && !tied && !input.jump() && getFirstPassenger() instanceof ServerPlayer)
-            speed=((input.forward()?1:0)-(input.backward()?.6:0))*.24/(1+mass/26);
+        // Rowing / oar maneuvering: works for oar boats AND for sailing ships when sails are furled (drop==0),
+        // when holding Ctrl+W, or when stalled in a headwind so ships can always back out & turn in tight spaces.
+        boolean rowing = false;
+        if (piloted) {
+            if (!hasSails()) {
+                speed = ((input.forward() ? 1 : 0) - (input.backward() ? .65 : 0)) * .24 / (1 + mass / 26);
+                rowing = input.forward() || input.backward() || rudder != 0;
+            } else if (drop() == 0 && input.backward()) {
+                speed = -0.15 / (1 + mass / 55);
+                rowing = true;
+            } else if ((drop() == 0 && input.forward() && input.sprint()) || (input.forward() && speed < 0.02)) {
+                speed = 0.16 / (1 + mass / 55);
+                rowing = true;
+            } else if (drop() == 0 && rudder != 0) {
+                rowing = true;
+            }
+        }
+        if (rowing && wet > 0.15 && tickCount % 14 == 0 && level() instanceof ServerLevel srv) {
+            srv.playSound(null, getX(), getY(), getZ(), net.minecraft.sounds.SoundEvents.BOAT_PADDLE_WATER,
+                net.minecraft.sounds.SoundSource.NEUTRAL, 0.7f, 0.9f + srv.getRandom().nextFloat() * 0.2f);
+            for (int side : new int[]{-1, 1}) {
+                var oar = body.world(side * (layout.beam + 0.7), 0, 0);
+                srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                    oar.x, getY() + 0.2, oar.z, 5, 0.2, 0.08, 0.2, 0.04);
+            }
+        }
         double response=Sailing.response(mass,sailors);
         Vec3 v = getDeltaMovement();
         double vy=Math.clamp(v.y*.82+.046*(lift/mass-1),-.35,.20);
@@ -727,6 +753,8 @@ public final class Ship extends Entity {
                     .translatable("fleet.tackNow").withColor(0xFFBA60));
                 if(wind.hurricane()) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.hurricaneAlert").withColor(0xFF6B53));
+                if(drop()==0) panel.append(net.minecraft.network.chat.Component
+                    .translatable("fleet.oarsHud").withColor(0xA6E3E9));
                 if(sailDamage()>0) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.sailWearHud",sailDamage()).withColor(0xFFE082));
             }

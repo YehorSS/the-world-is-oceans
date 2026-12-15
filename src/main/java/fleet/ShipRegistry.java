@@ -56,7 +56,7 @@ final class ShipRegistry extends SavedData {
     record Entry(String code, int blocks, boolean lost, boolean insured, int restoreCost,
                  int lastX, int lastZ, List<String> crew) {
         static final StreamCodec<RegistryFriendlyByteBuf, Entry> CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(16), Entry::code,
+            ByteBufCodecs.stringUtf8(32), Entry::code,
             ByteBufCodecs.VAR_INT, Entry::blocks,
             ByteBufCodecs.BOOL, Entry::lost,
             ByteBufCodecs.BOOL, Entry::insured,
@@ -81,14 +81,22 @@ final class ShipRegistry extends SavedData {
     record Restore(String code) implements CustomPacketPayload {
         static final Type<Restore> TYPE = new Type<>(Fleet.id("fleet_restore"));
         static final StreamCodec<RegistryFriendlyByteBuf, Restore> CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(16), Restore::code, Restore::new);
+            ByteBufCodecs.stringUtf8(32), Restore::code, Restore::new);
         @Override public Type<Restore> type() { return TYPE; }
+    }
+
+    /** Client -> Server: register or rename the nearest player-owned ship right from inventory UI (ignores obstacles). */
+    public record RegisterShip(String customName) implements CustomPacketPayload {
+        static final Type<RegisterShip> TYPE = new Type<>(Fleet.id("fleet_register_ui"));
+        static final StreamCodec<RegistryFriendlyByteBuf, RegisterShip> CODEC = StreamCodec.composite(
+            ByteBufCodecs.stringUtf8(32), RegisterShip::customName, RegisterShip::new);
+        @Override public Type<RegisterShip> type() { return TYPE; }
     }
 
     record Beacon(String code, int x, int y, int z) implements CustomPacketPayload {
         static final Type<Beacon> TYPE = new Type<>(Fleet.id("ship_beacon"));
         static final StreamCodec<RegistryFriendlyByteBuf, Beacon> CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(16), Beacon::code,
+            ByteBufCodecs.stringUtf8(32), Beacon::code,
             ByteBufCodecs.VAR_INT, Beacon::x,
             ByteBufCodecs.VAR_INT, Beacon::y,
             ByteBufCodecs.VAR_INT, Beacon::z,
@@ -124,11 +132,16 @@ final class ShipRegistry extends SavedData {
         PayloadTypeRegistry.clientboundPlay().register(Summary.TYPE, Summary.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Beacon.TYPE, Beacon.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Restore.TYPE, Restore.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(RegisterShip.TYPE, RegisterShip.CODEC);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
             sync(handler.player));
         ServerPlayNetworking.registerGlobalReceiver(Restore.TYPE, (req, ctx) -> {
             var player = ctx.player();
             if (!player.isSpectator()) restore(player, req.code());
+        });
+        ServerPlayNetworking.registerGlobalReceiver(RegisterShip.TYPE, (req, ctx) -> {
+            var player = ctx.player();
+            if (!player.isSpectator()) registerFromUi(player, req.customName());
         });
     }
 
@@ -175,6 +188,36 @@ final class ShipRegistry extends SavedData {
         else reg.records.add(updated);
         reg.setDirty();
         syncByUuid(world, ship.owner);
+    }
+
+    static boolean registerFromUi(ServerPlayer player, String rawName) {
+        ServerLevel world = player.level();
+        Ship target = player.getVehicle() instanceof Ship v && v.ownedBy(player) ? v : Course.aboard(player);
+        if (target != null && !target.ownedBy(player)) target = null;
+        if (target == null) {
+            target = world.getEntitiesOfClass(Ship.class, player.getBoundingBox().inflate(24),
+                    s -> s.isAlive() && !s.parts.isEmpty() && s.ownedBy(player))
+                .stream().min(Comparator.comparingDouble(s -> s.distanceToSqr(player))).orElse(null);
+        }
+        if (target == null) {
+            Helm.fail(player, "noShipNearby");
+            return false;
+        }
+        String clean = rawName == null ? "" : rawName.trim();
+        if (clean.length() > 24) clean = clean.substring(0, 24);
+        String oldCode = target.registryCode.isEmpty() ? target.number() : target.registryCode;
+        target.registered = true;
+        if (!clean.isEmpty()) {
+            // Update registry key if renamed from an earlier code/name
+            var reg = get(world);
+            String ownerId = target.owner;
+            String targetId = target.getStringUUID();
+            reg.records.removeIf(r -> r.owner.equals(ownerId) && (r.code.equals(oldCode) || r.id.equals(targetId)));
+            target.registryCode = clean;
+        }
+        registerOrUpdate(world, target);
+        player.sendSystemMessage(Component.translatable("fleet.registered", target.number()));
+        return true;
     }
 
     static void markLost(ServerLevel world, Ship ship) {

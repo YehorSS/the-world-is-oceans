@@ -3,12 +3,14 @@ package fleet;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 final class FleetLedgerScreen extends LetterScreen {
     private final Screen parent;
     private int index;
+    private EditBox nameInput;
 
     FleetLedgerScreen(Screen parent) {
         super(Component.translatable("fleet.ledgerTitle"));
@@ -36,12 +38,21 @@ final class FleetLedgerScreen extends LetterScreen {
                     ? Component.translatable("fleet.restoreFree")
                     : Component.translatable("fleet.restorePaid", ship.restoreCost()))
                 : Component.translatable("fleet.restoreOrFind");
-            addRenderableWidget(new InkButton(x, y + 114, 296, restoreLabel, ship.lost(), b -> {
+            addRenderableWidget(new InkButton(x, y + 108, 296, restoreLabel, ship.lost(), b -> {
                 ClientPlayNetworking.send(new ShipRegistry.Restore(ship.code()));
                 onClose();
             }));
         }
-        addRenderableWidget(new InkButton(x, y + 140, 296, Component.translatable("gui.back"), false,
+        // Quick register & rename for the nearest ship (works anywhere, even near obstacles)
+        nameInput = new EditBox(font, x, y + 132, 168, 18, Component.translatable("fleet.shipNameHint"));
+        nameInput.setMaxLength(24);
+        nameInput.setHint(Component.translatable("fleet.shipNameHint"));
+        addRenderableWidget(nameInput);
+        addRenderableWidget(new InkButton(x + 172, y + 131, 124, Component.translatable("fleet.registerHere"), true, b -> {
+            ClientPlayNetworking.send(new ShipRegistry.RegisterShip(nameInput.getValue()));
+            onClose();
+        }));
+        addRenderableWidget(new InkButton(x, y + 155, 296, Component.translatable("gui.back"), false,
             b -> minecraft.setScreen(parent)));
     }
 

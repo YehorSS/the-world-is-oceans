@@ -124,14 +124,15 @@ public final class Cannonball extends ThrowableItemProjectile {
         super.tick();
         if (isRemoved()) return;
 
-        // 4. Client trail particles
+        // 4. Client trail particles (clear bullet tracer after 2 ticks so sightline stays unobstructed)
         if (level().isClientSide()) {
             if (submerged) {
                 level().addParticle(ParticleTypes.BUBBLE, getX(), getY(), getZ(), 0, 0.02, 0);
-            } else if (k == Ballistics.CANNONBALL) {
+            } else if (Ballistics.isCannonAmmo(k)) {
                 level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY(), getZ(), 0, 0.01, 0);
-            } else if (k == Ballistics.LEAD_SHOT && age % 2 == 0) {
-                level().addParticle(ParticleTypes.SMOKE, getX(), getY(), getZ(), 0, 0.005, 0);
+            } else if (age >= 2) {
+                level().addParticle(k == Ballistics.SWIFT_SHOT ? ParticleTypes.END_ROD : ParticleTypes.SMOKE,
+                    getX(), getY(), getZ(), 0, 0.0, 0);
             }
         }
     }

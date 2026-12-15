@@ -359,5 +359,9 @@
   "item.tidal_fleet.swift_shot": "Скоростная пуля (быстрая, меньше урона)",
   "item.tidal_fleet.heavy_slug": "Тяжёлая пуля (медленная, высокий урон)",
   "item.tidal_fleet.chain_shot": "Книппель (быстрый, рвёт паруса)",
-  "item.tidal_fleet.heavy_shell": "Тяжёлое бомбическое ядро (медленное, огромный урон)"
+  "item.tidal_fleet.heavy_shell": "Тяжёлое бомбическое ядро (медленное, огромный урон)",
+  "fleet.oarsHud": "  ·  Вёсла: S назад · A/D поворот · Ctrl+W вперёд",
+  "fleet.shipNameHint": "Имя корабля...",
+  "fleet.registerHere": "Зарегать / Назвать",
+  "fleet.noShipNearby": "Рядом нет вашего корабля (подойдите ближе 24 блоков)."
 }

@@ -129,9 +129,8 @@ public final class Firearms {
                     aim, muzzleSpeed * speedMult, carrierVel, effSpread, srv.getRandom()));
                 srv.addFreshEntity(shot);
             }
-            // Muzzle flash, black-powder smoke, sound, and shooter recoil
-            srv.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, pellets > 1 ? 7 : 3, 0.08, 0.08, 0.08, 0.04);
-            srv.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, muzzle.x, muzzle.y, muzzle.z, pellets > 1 ? 8 : 4, 0.14, 0.14, 0.14, 0.03);
+            // Clean low smoke puff (no blinding muzzle fire) so the bullet trajectory stays clearly visible
+            srv.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y - 0.25, muzzle.z, pellets > 1 ? 4 : 2, 0.06, 0.04, 0.06, 0.01);
             srv.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.PLAYERS, pellets > 1 ? 1.15f : 0.85f, soundPitch + srv.getRandom().nextFloat() * 0.12f);
 

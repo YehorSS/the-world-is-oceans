@@ -14,9 +14,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemInHandRenderer.class)
 abstract class FirearmRenderMixin {
-    @Inject(method = "renderItem", at = @At("HEAD"))
+    @Inject(method = "renderItem", at = @At("HEAD"), cancellable = true)
     private void fleetFirearmAds(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx,
                                  PoseStack poses, SubmitNodeCollector collector, int light, CallbackInfo ci) {
+        if (FirearmClient.hideModelInScope(stack, ctx)) {
+            ci.cancel();
+            return;
+        }
         FirearmClient.applyFirstPersonTransform(stack, ctx, poses);
     }
 }

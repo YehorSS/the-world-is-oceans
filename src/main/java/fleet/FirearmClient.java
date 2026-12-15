@@ -62,6 +62,13 @@ public final class FirearmClient {
         return mc.player != null && mc.player.getMainHandItem().getItem() instanceof Firearms.FirearmItem;
     }
 
+    /** Hide the 3D firearm model once fully scoped in so only the clean optic reticle is visible. */
+    public static boolean hideModelInScope(ItemStack stack, ItemDisplayContext ctx) {
+        if (!ctx.firstPerson() || !(stack.getItem() instanceof Firearms.FirearmItem gun) || !gun.scoped) return false;
+        tickSmooth();
+        return adsProgress >= 0.74f;
+    }
+
     /** Smoothly align the 3D firearm into sightline during ADS and apply first-person recoil kick. */
     public static void applyFirstPersonTransform(ItemStack stack, ItemDisplayContext ctx, PoseStack poses) {
         if (!ctx.firstPerson() || !(stack.getItem() instanceof Firearms.FirearmItem gun)) return;
@@ -92,37 +99,49 @@ public final class FirearmClient {
         return 1.0f + (gun.adsFovScale - 1.0f) * s;
     }
 
-    /** Draw clean brass spyglass mil-dot reticle when fully scoped in with the sniper musket. */
+    /** Draw clean circular spyglass optic with mil-dot reticle when fully scoped in with the sniper musket. */
     public static void renderScopeOverlay(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null) return;
         ItemStack stack = mc.player.getMainHandItem();
         if (!(stack.getItem() instanceof Firearms.FirearmItem gun) || !gun.scoped) return;
-        if (adsProgress < 0.72f) return;
+        if (adsProgress < 0.74f) return;
 
-        float fade = Math.clamp((adsProgress - 0.72f) / 0.28f, 0f, 1f);
-        int a = (int) (fade * 220);
-        int dark = (a << 24) | 0x05080D;
-        int line = ((int) (fade * 210) << 24) | 0x101820;
-        int brass = ((int) (fade * 230) << 24) | 0xD4A84F;
+        float fade = Math.clamp((adsProgress - 0.74f) / 0.26f, 0f, 1f);
+        int dark = ((int) (fade * 245) << 24) | 0x04070B;
+        int line = ((int) (fade * 220) << 24) | 0x0E151D;
+        int brass = ((int) (fade * 240) << 24) | 0xD4A84F;
 
         int w = g.guiWidth(), h = g.guiHeight();
         int cx = w / 2, cy = h / 2;
-        int r = Math.min(w, h) / 3;
+        int r = (int) (Math.min(w, h) * 0.42f);
 
-        // Outer dark vignette bands around the circular spyglass window
-        g.fill(0, 0, w, Math.max(0, cy - r), dark);
-        g.fill(0, Math.min(h, cy + r), w, h, dark);
-        g.fill(0, Math.max(0, cy - r), Math.max(0, cx - r), Math.min(h, cy + r), dark);
-        g.fill(Math.min(w, cx + r), Math.max(0, cy - r), w, Math.min(h, cy + r), dark);
+        // Solid top/bottom vignette outside the circle
+        int yTop = Math.max(0, cy - r);
+        int yBot = Math.min(h, cy + r);
+        g.fill(0, 0, w, yTop, dark);
+        g.fill(0, yBot, w, h, dark);
+
+        // Circular aperture mask + thin brass rim (2px horizontal scanlines for zero cost)
+        for (int y = yTop; y < yBot; y += 2) {
+            int dy = y - cy;
+            int dx = (int) Math.sqrt(Math.max(0.0, (double) r * r - (double) dy * dy));
+            int xL = Math.max(0, cx - dx);
+            int xR = Math.min(w, cx + dx);
+            g.fill(0, y, xL, Math.min(y + 2, yBot), dark);
+            g.fill(xR, y, w, Math.min(y + 2, yBot), dark);
+            g.fill(Math.max(0, xL - 2), y, xL + 1, Math.min(y + 2, yBot), brass);
+            g.fill(Math.max(0, xR - 1), y, Math.min(w, xR + 2), Math.min(y + 2, yBot), brass);
+        }
 
         // Crisp thin crosshair + ballistic drop mil-dots below center
         g.fill(cx - r, cy, cx + r, cy + 1, line);
         g.fill(cx, cy - r, cx + 1, cy + r, line);
         g.fill(cx - 1, cy - 1, cx + 2, cy + 2, brass);
-        for (int i = 1; i <= 3; i++) {
-            int dy = cy + i * (r / 5);
-            g.fill(cx - 4, dy, cx + 5, dy + 1, brass);
+        for (int i = 1; i <= 4; i++) {
+            int dy = cy + i * (r / 6);
+            int half = i % 2 == 0 ? 6 : 3;
+            g.fill(cx - half, dy, cx + half + 1, dy + 1, brass);
         }
     }
 }

@@ -890,6 +890,13 @@ public class FleetTests {
         if (testWind.speedPerTick(145, 0, 0, 16, 40) <= 0)
             throw new AssertionError("combined rig with fore-and-aft sail failed to generate close-hauled speed");
 
+        // Verify UI ship registration & custom naming works anywhere without a port
+        ship.owner = player.getStringUUID();
+        player.setPos(ship.getX(), ship.getY() + 1, ship.getZ());
+        if (!ShipRegistry.registerFromUi(player, "Чёрная Жемчужина") || !ship.registered || !"Чёрная Жемчужина".equals(ship.number()))
+            throw new AssertionError("UI ship registration/naming failed: " + ship.number());
+        ShipRegistry.remove(world, ship);
+
         // Cleanup
         shots.forEach(Cannonball::discard);
         ship.discard();
