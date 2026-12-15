@@ -32,7 +32,7 @@ record Course(int id,int bearing) implements CustomPacketPayload {
             var player=ctx.player();
             if(player.isSpectator() || player.isSleeping() || request.bearing< -1 || request.bearing>=360) return;
             var ship=aboard(player);
-            if(ship==null || ship.getId()!=request.id || !ship.ownedBy(player)) return;
+            if(ship==null || ship.getId()!=request.id || !ship.canUse(player)) return;
             if(request.bearing>=0 && ship.mooring.active()) { Helm.fail(player,"tied");return; }
             if(request.bearing<0) ship.stop();
             else ship.course(request.bearing);

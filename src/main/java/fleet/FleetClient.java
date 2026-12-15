@@ -153,7 +153,16 @@ public class FleetClient implements ClientModInitializer {
         });
         EntityRendererRegistry.register(Fleet.ship, Renderer::new);
         EntityRendererRegistry.register(Fleet.harborNpc, HarborNpcRenderer::new);
+        EntityRendererRegistry.register(Fleet.crewNpc, ctx -> new HumanoidMobRenderer<Crew.Sailor, HarborNpcRenderer.State, HarborNpcRenderer.Model>(ctx, new HarborNpcRenderer.Model(), .42f) {
+            @Override public HarborNpcRenderer.State createRenderState() { return new HarborNpcRenderer.State(); }
+            @Override public net.minecraft.resources.Identifier getTextureLocation(HarborNpcRenderer.State s) { return HarborNpcRenderer.SKINS[s.look]; }
+            @Override public void extractRenderState(Crew.Sailor npc, HarborNpcRenderer.State s, float partial) {
+                super.extractRenderState(npc, s, partial);
+                s.look = Math.clamp(npc.look(), 0, HarborNpcRenderer.SKINS.length - 1);
+            }
+        });
         EntityRendererRegistry.register(Fleet.cannonballEntity, ThrownItemRenderer::new);
+        CrewScreen.initNetwork();
         CostumeLayer.setup();
         var perfKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
             new net.minecraft.client.KeyMapping("key.tidal_fleet.perf", org.lwjgl.glfw.GLFW.GLFW_KEY_F8,
@@ -162,6 +171,9 @@ public class FleetClient implements ClientModInitializer {
             new net.minecraft.client.KeyMapping("key.tidal_fleet.customize", org.lwjgl.glfw.GLFW.GLFW_KEY_M,
                 net.minecraft.client.KeyMapping.Category.GAMEPLAY));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (mc.level != null && mc.player != null && !mc.isPaused()) {
+                SeaVisuals.tickOcean(mc.level, mc.player.position());
+            }
             while (perfKey.consumeClick()) PerfDebug.enabled = !PerfDebug.enabled;
             while (modKey.consumeClick()) {
                 if (mc.screen == null && FirearmClient.isHoldingFirearm(mc)) {
@@ -263,8 +275,9 @@ public class FleetClient implements ClientModInitializer {
 
     static class State extends EntityRenderState {
         int shipId;
-        float yaw, angle, drop, pennant, roll, pitch, rudderAngle, billow;
+        float yaw, angle, drop, pennant, roll, pitch, rudderAngle, billow, delta;
         boolean far;
+        Ship shipRef;
         HullMesh mesh;
         final List<MovingBlockRenderState> spires = new ArrayList<>();
         final List<MovingBlockRenderState> cannons = new ArrayList<>();
@@ -286,6 +299,8 @@ public class FleetClient implements ClientModInitializer {
             long t0 = PerfDebug.start();
             super.extractRenderState(ship, state, delta);
             state.shipId = ship.getId();
+            state.shipRef = ship;
+            state.delta = delta;
             state.yaw = ship.getYRot(delta);
             state.roll=(float)Math.asin(ship.renderRoll(delta));
             state.pitch=(float)-Math.asin(ship.renderPitch(delta)/Math.cos(state.roll));
@@ -362,6 +377,9 @@ public class FleetClient implements ClientModInitializer {
         }
 
         @Override public void submit(State state, PoseStack poses, SubmitNodeCollector output, CameraRenderState camera) {
+            if (state.shipRef != null && !state.far) {
+                SeaVisuals.submitCrests(poses, output, state.shipRef, state.delta, state.lightCoords);
+            }
             poses.pushPose();
             poses.mulPose(Axis.YP.rotationDegrees(-state.yaw));
             poses.pushPose();

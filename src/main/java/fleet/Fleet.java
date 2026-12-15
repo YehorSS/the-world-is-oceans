@@ -15,6 +15,7 @@ import java.util.function.Function;
 public class Fleet implements ModInitializer {
     static EntityType<Ship> ship;
     static EntityType<HarborNpc> harborNpc;
+    static EntityType<Crew.Sailor> crewNpc;
     static EntityType<Cannonball> cannonballEntity;
     static Helm wheel;
     static Port port;
@@ -56,6 +57,14 @@ public class Fleet implements ModInitializer {
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(harborNpc,
             Mob.createMobAttributes().add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH,24)
                 .add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED,.25));
+        var crewKey=ResourceKey.create(Registries.ENTITY_TYPE,id("crew_member"));
+        crewNpc=Registry.register(BuiltInRegistries.ENTITY_TYPE,crewKey,
+            EntityType.Builder.<Crew.Sailor>of(Crew.Sailor::new,MobCategory.MISC)
+                .sized(.6f,1.85f).eyeHeight(1.63f).clientTrackingRange(8).updateInterval(2)
+                .noLootTable().noSummon().noSave().fireImmune().build(crewKey));
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(crewNpc,
+            Mob.createMobAttributes().add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH,24)
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED,.25));
         var key = ResourceKey.create(Registries.ENTITY_TYPE, id("ship"));
         ship = Registry.register(BuiltInRegistries.ENTITY_TYPE, key,
             EntityType.Builder.<Ship>of(Ship::new, MobCategory.MISC)
@@ -69,7 +78,7 @@ public class Fleet implements ModInitializer {
         rail=block("rail",Rail::new);
         gallery=block("gallery",Furniture::new);
         shroud=block("shroud",props -> new Furniture(props.noCollision()));
-        pump=block("pump",Furniture::new);
+        pump=block("pump",Pump::new);
         harborSign=block("harbor_sign",props -> new Furniture(props.noCollision()));
         bollard=block("bollard",Furniture::new);
         anchor=block("anchor",Furniture::new);
@@ -141,6 +150,8 @@ public class Fleet implements ModInitializer {
         Trim.setup();
         Cannon.setup();
         Firearms.setup();
+        Crew.setup();
+        ShipAccess.setup();
         mast = block("mast", Mast::new);
         sail = block("sail", props -> new Sail(props.noCollision().sound(SoundType.WOOL)));
         spire = block("spire", Spire::new);

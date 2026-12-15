@@ -1,20 +1,12 @@
 {
   "variants": {
-    "facing=north": {
-      "model": "tidal_fleet:block/pump",
-      "y": 0
-    },
-    "facing=east": {
-      "model": "tidal_fleet:block/pump",
-      "y": 90
-    },
-    "facing=south": {
-      "model": "tidal_fleet:block/pump",
-      "y": 180
-    },
-    "facing=west": {
-      "model": "tidal_fleet:block/pump",
-      "y": 270
-    }
+    "facing=north,enabled=false": { "model": "tidal_fleet:block/pump", "y": 0 },
+    "facing=east,enabled=false": { "model": "tidal_fleet:block/pump", "y": 90 },
+    "facing=south,enabled=false": { "model": "tidal_fleet:block/pump", "y": 180 },
+    "facing=west,enabled=false": { "model": "tidal_fleet:block/pump", "y": 270 },
+    "facing=north,enabled=true": { "model": "tidal_fleet:block/pump", "y": 0 },
+    "facing=east,enabled=true": { "model": "tidal_fleet:block/pump", "y": 90 },
+    "facing=south,enabled=true": { "model": "tidal_fleet:block/pump", "y": 180 },
+    "facing=west,enabled=true": { "model": "tidal_fleet:block/pump", "y": 270 }
   }
 }

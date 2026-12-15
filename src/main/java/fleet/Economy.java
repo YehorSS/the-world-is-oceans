@@ -487,6 +487,7 @@ final class Economy extends SavedData {
                 if (!world.isLoaded(pos) || !world.getBlockState(pos).is(Fleet.port)) continue;
                 if (city.north == 0) city.north = 4 + city.expansion * 9;
                 if (HarborGrowth.welcome(world, pos, city)) economy.setDirty();
+                HarborGrowth.spawnOfficeStaff(world, pos, city);
                 if (world.getGameTime() < city.next) continue;
                 city.next = world.getGameTime() + 1200;
                 city.cycle(new Random(world.getSeed() ^ pos.asLong() ^ world.getGameTime()), rivals);

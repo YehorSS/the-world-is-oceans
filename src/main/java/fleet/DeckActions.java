@@ -57,7 +57,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         var p=part.pos();
         var state=part.state();
         var hand=player.getMainHandItem();
-        if(!ship.ownedBy(player)) {
+        if(!ship.canUse(player)) {
             if(!dismantle && state.is(BlockTags.BEDS)) ship.berths.sleep(player,part);
             else Helm.fail(player,"owner");
             return;
@@ -77,19 +77,14 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
             }
         }
         if(state.is(Fleet.pump)) {
-            if(ship.bilge!=null) {
-                java.util.Arrays.fill(ship.bilge.amounts, 0);
-                ship.bilge.water = 0;
-                ship.bilge.holes.clear();
-                ship.bilge.breach = null;
-                ship.syncWater();
-            }
+            boolean next = !ship.pumpActive;
+            ship.setPumpActive(next);
             var wp = BlockPos.containing(ship.point(part.pos()));
-            Furniture.drainWaterAround(player.level(), wp, 4);
             player.level().playSound(null, wp, net.minecraft.sounds.SoundEvents.BUCKET_EMPTY,
-                net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, 1.15f);
+                net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, next ? 1.2f : 0.7f);
             player.level().sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
-                wp.getX() + 0.5, wp.getY() + 1.1, wp.getZ() + 0.5, 16, 0.35, 0.4, 0.35, 0.12);
+                wp.getX() + 0.5, wp.getY() + 1.1, wp.getZ() + 0.5, next ? 18 : 6, 0.35, 0.4, 0.35, 0.12);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(next ? "fleet.pumpOn" : "fleet.pumpOff"));
             return;
         }
         if(Cannon.isCannon(state)) { Cannon.openOnDeck(ship,player,part);return; }
@@ -97,14 +92,14 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
     }
 
     private static boolean canEdit(Ship ship,ServerPlayer player,BlockPos p) {
-        return ship.ownedBy(player) && ship.berths.empty() && !ship.cargo.busy() &&
+        return ship.canBuild(player) && ship.berths.empty() && !ship.cargo.busy() &&
                 !p.equals(ship.mooring.anchor) && !p.equals(ship.mooring.bollard) &&
                 Helm.editable(player.level(),player,BlockPos.containing(ship.point(p)));
     }
     static boolean clear(Ship ship,BlockPos p) {
         var box=AABB.ofSize(ship.point(p).add(0,.5,0),.96,.96,.96);
         return !ship.level().getBlockCollisions(ship,box).iterator().hasNext()
-            && ship.level().getEntitiesOfClass(LivingEntity.class,box,e->!e.isSpectator()).isEmpty();
+            && ship.level().getEntitiesOfClass(LivingEntity.class,box,e->!e.isSpectator() && !(e instanceof Crew.Sailor)).isEmpty();
     }
     static void place(Ship ship,ServerPlayer player,DeckLayout.Hit hit) {
         var stack=player.getMainHandItem();

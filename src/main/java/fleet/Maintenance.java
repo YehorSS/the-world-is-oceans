@@ -15,7 +15,7 @@ record Maintenance(int action) implements CustomPacketPayload {
         ServerPlayNetworking.registerGlobalReceiver(TYPE,(request,ctx)->{
             var player=ctx.player();
             var ship=Course.aboard(player);
-            if(!player.isSpectator() && ship!=null && ship.ownedBy(player) && request.action>0)
+            if(!player.isSpectator() && ship!=null && ship.canUse(player) && request.action>0)
                 ship.service(player,request.action);
         });
     }

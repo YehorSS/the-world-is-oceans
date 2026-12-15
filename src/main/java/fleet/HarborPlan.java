@@ -1016,6 +1016,26 @@ final class HarborPlan {
         return a;
     }
 
+    /** Extend a piling/foundation column straight down through water/kelp (and optionally shallow air) to solid seabed. */
+    static void drivePiling(LevelAccessor level, BlockPos from, BlockState mat, int flags, boolean bridgeAir) {
+        int minY = Math.max(level.getMinY() + 1, from.getY() - 56);
+        int airLeft = bridgeAir ? 12 : 0;
+        BlockPos.MutableBlockPos cur = from.mutable();
+        for (int y = from.getY() - 1; y >= minY; y--) {
+            cur.setY(y);
+            BlockState existing = level.getBlockState(cur);
+            if (existing.isSolidRender()) break;
+            if (!existing.getFluidState().isEmpty()) {
+                level.setBlock(cur, mat, flags);
+            } else if (airLeft > 0 && (existing.isAir() || existing.canBeReplaced())) {
+                airLeft--;
+                level.setBlock(cur, mat, flags);
+            } else {
+                break;
+            }
+        }
+    }
+
     /** Place a multi-chunk wing over open water on a live ServerLevel (rejects if chunks unloaded or land blocks deck). */
     boolean placeWing(LevelAccessor level, BlockPos origin) {
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
@@ -1048,6 +1068,12 @@ final class HarborPlan {
             var p = origin.offset(entry.getKey());
             if (p.getY() >= origin.getY() || level.getBlockState(p).is(WATER)) {
                 level.setBlock(p, entry.getValue(), flags);
+            }
+        }
+        // Drive every quay piling (y == -5) all the way down through water to the seabed
+        for (var entry : blocks.entrySet()) {
+            if (entry.getKey().getY() == -5) {
+                drivePiling(level, origin.offset(entry.getKey()), entry.getValue(), flags, false);
             }
         }
         for (var entry : blocks.entrySet()) {
@@ -1099,6 +1125,11 @@ final class HarborPlan {
             var p=origin.offset(entry.getKey());
             if(p.getY()>=origin.getY() || level.getBlockState(p).is(WATER))
                 level.setBlock(p,entry.getValue(),flags);
+        }
+        // Drive every quay piling (y == -5) all the way down through water to the seabed
+        for(var entry:blocks.entrySet()) {
+            if(entry.getKey().getY()==-5)
+                drivePiling(level,origin.offset(entry.getKey()),entry.getValue(),flags,false);
         }
         // Connect railings and walls only once the neighboring posts exist.
         for(var entry:blocks.entrySet()) {

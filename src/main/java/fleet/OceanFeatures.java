@@ -30,16 +30,16 @@ public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
         var level = ctx.level();
         var center = new BlockPos((ctx.origin().getX() & ~15) + 8, level.getSeaLevel(), (ctx.origin().getZ() & ~15) + 8);
         int cx = center.getX() >> 4, cz = center.getZ() >> 4;
-        // One landmark per 14x14 ocean chunk sector (~224 blocks), skipping harbor candidate chunks
-        int sx = Math.floorDiv(cx, 14), sz = Math.floorDiv(cz, 14);
+        // One landmark per 32x32 ocean chunk sector (~512 blocks), skipping harbor candidate chunks
+        int sx = Math.floorDiv(cx, 32), sz = Math.floorDiv(cz, 32);
         var rng = new SplittableRandom(level.getSeed() ^ (sx * 9182736451L + sz * 1928374657L));
-        int targetX = sx * 14 + 2 + rng.nextInt(10);
-        int targetZ = sz * 14 + 2 + rng.nextInt(10);
+        int targetX = sx * 32 + 4 + rng.nextInt(24);
+        int targetZ = sz * 32 + 4 + rng.nextInt(24);
         if (!(level instanceof net.minecraft.server.level.ServerLevel) && (cx != targetX || cz != targetZ)) return false;
 
         // Require open ocean water at center
         if (!level.getBlockState(center.below()).is(Blocks.WATER) || !level.getBlockState(center).isAir()) return false;
-        var harborSite = HarborFeature.site(level.getSeed(), Math.floorDiv(cx, 24), Math.floorDiv(cz, 24));
+        var harborSite = HarborFeature.site(level.getSeed(), Math.floorDiv(cx, 44), Math.floorDiv(cz, 44));
         if (Math.abs(harborSite.x() - cx) <= 2 && Math.abs(harborSite.z() - cz) <= 2) return false;
 
         int kind = rng.nextInt(4);
@@ -64,6 +64,7 @@ public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
                 Block b = y == top ? (d < 3.2 ? Blocks.GRASS_BLOCK : Blocks.SAND) : (y < 0 ? Blocks.SANDSTONE : Blocks.SAND);
                 level.setBlock(c.offset(dx, y, dz), b.defaultBlockState(), 2);
             }
+            HarborPlan.drivePiling(level, c.offset(dx, -4, dz), Blocks.SANDSTONE.defaultBlockState(), 2, false);
         }
         // Two palm trees
         palm(level, c.offset(-2, 3, -1), 1, 0);
@@ -104,6 +105,7 @@ public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
                     level.setBlock(c.offset(dx, y, dz), b.defaultBlockState(), 2);
                 }
             }
+            HarborPlan.drivePiling(level, c.offset(dx, -5, dz), Blocks.BASALT.defaultBlockState(), 2, false);
         }
         placeTreasure(level, c.offset(4, 2, 0), VOLCANIC, rng);
         return true;
@@ -120,6 +122,7 @@ public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
                 Block b = (y == top && rng.nextInt(9) == 0) ? Blocks.SEA_LANTERN : corals[rng.nextInt(corals.length)];
                 level.setBlock(c.offset(dx, y, dz), b.defaultBlockState(), 2);
             }
+            HarborPlan.drivePiling(level, c.offset(dx, -6, dz), Blocks.SANDSTONE.defaultBlockState(), 2, false);
         }
         placeTreasure(level, c.offset(0, -2, 0), CORAL_REEF, rng);
         return true;
@@ -133,6 +136,8 @@ public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
                 : rng.nextInt(4) == 0 ? Blocks.MOSSY_STONE_BRICKS : Blocks.PRISMARINE_BRICKS;
             level.setBlock(c.offset(dx, floorY, dz), b.defaultBlockState(), 2);
             level.setBlock(c.offset(dx, floorY - 1, dz), Blocks.PRISMARINE.defaultBlockState(), 2);
+            if ((dx == -5 || dx == 0 || dx == 5) && (dz == -5 || dz == 0 || dz == 5))
+                HarborPlan.drivePiling(level, c.offset(dx, floorY - 1, dz), Blocks.DARK_PRISMARINE.defaultBlockState(), 2, false);
         }
         // Four corner temple columns + arches + sea lanterns
         for (int sx : new int[]{-4, 4}) for (int sz : new int[]{-4, 4}) {

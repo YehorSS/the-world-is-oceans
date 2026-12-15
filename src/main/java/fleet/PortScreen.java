@@ -13,6 +13,7 @@ final class PortScreen extends LetterScreen {
     private int page;
     private int goodsPage;
     private int shipPage;
+    private int hireRole;
     private final int[] market;
 
     static void initNetwork() {
@@ -41,6 +42,11 @@ final class PortScreen extends LetterScreen {
             }
             if (action == -11) {
                 shipPage = (shipPage + 1) % 3;
+                rebuildWidgets();
+                return;
+            }
+            if (action == -12) {
+                hireRole = (hireRole + 1) % Crew.Role.ALL.length;
                 rebuildWidgets();
                 return;
             }
@@ -126,7 +132,12 @@ final class PortScreen extends LetterScreen {
                 button(15, x, y, 148, Component.translatable("fleet.collect" + m(5), m(6)));
                 if (m(7) < 3) button(18, x + 152, y, 148, Component.translatable("fleet.hire", m(7)));
             }
-            if (!offer.ship().isEmpty()) button(19, x, y + 23, 300, Component.translatable("fleet.sailor", number()));
+            if (!offer.ship().isEmpty()) {
+                var role = Crew.Role.byOrdinal(hireRole);
+                button(-12, x, y + 23, 134, Component.translatable("fleet.rolePick", Component.translatable(role.key())));
+                button(80 + hireRole, x + 138, y + 23, 162,
+                    Component.translatable("fleet.hireRole", Component.translatable(role.key()), role.hireCost));
+            }
             if (m(8) == 0) button(17, x, y + 46, 300, Component.translatable("fleet.rule" + m(0)));
             if (m(8) == 1) {
                 button(20, x, y + 46, 108, Component.translatable("fleet.tax" + m(0), m(9)));

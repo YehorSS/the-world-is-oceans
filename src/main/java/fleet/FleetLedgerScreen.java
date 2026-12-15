@@ -38,26 +38,34 @@ final class FleetLedgerScreen extends LetterScreen {
                     ? Component.translatable("fleet.restoreFree")
                     : Component.translatable("fleet.restorePaid", ship.restoreCost()))
                 : Component.translatable("fleet.restoreOrFind");
-            addRenderableWidget(new InkButton(x, y + 86, 296, restoreLabel, ship.lost(), b -> {
+            addRenderableWidget(new InkButton(x, y + 66, 296, restoreLabel, ship.lost(), b -> {
                 ClientPlayNetworking.send(new ShipRegistry.Restore(ship.code()));
                 onClose();
             }));
         }
-        // Ship edit mode (level drydock freeze on water) & instant blueprint/sail repair right from inventory
-        addRenderableWidget(new InkButton(x, y + 109, 146, Component.translatable("fleet.editModeBtn"), false, b -> {
+        // Ship edit mode, blueprint/sail repair, and LAN/Radmin co-op sharing buttons
+        addRenderableWidget(new InkButton(x, y + 88, 146, Component.translatable("fleet.editModeBtn"), false, b -> {
             ClientPlayNetworking.send(new ShipRegistry.DockAction(1));
             onClose();
         }));
-        addRenderableWidget(new InkButton(x + 150, y + 109, 146, Component.translatable("fleet.repairShipBtn"), true, b -> {
+        addRenderableWidget(new InkButton(x + 150, y + 88, 146, Component.translatable("fleet.repairShipBtn"), true, b -> {
             ClientPlayNetworking.send(new ShipRegistry.DockAction(2));
             onClose();
         }));
+        addRenderableWidget(new InkButton(x, y + 110, 146, Component.translatable("fleet.coopPublicBtn"), false, b -> {
+            ClientPlayNetworking.send(new ShipRegistry.DockAction(3));
+            onClose();
+        }));
+        addRenderableWidget(new InkButton(x + 150, y + 110, 146, Component.translatable("fleet.coopInviteBtn"), false, b -> {
+            ClientPlayNetworking.send(new ShipRegistry.DockAction(4));
+            onClose();
+        }));
         // Quick register & rename for the nearest ship (works anywhere, even near obstacles)
-        nameInput = new EditBox(font, x, y + 132, 168, 18, Component.translatable("fleet.shipNameHint"));
+        nameInput = new EditBox(font, x, y + 133, 168, 18, Component.translatable("fleet.shipNameHint"));
         nameInput.setMaxLength(24);
         nameInput.setHint(Component.translatable("fleet.shipNameHint"));
         addRenderableWidget(nameInput);
-        addRenderableWidget(new InkButton(x + 172, y + 131, 124, Component.translatable("fleet.registerHere"), true, b -> {
+        addRenderableWidget(new InkButton(x + 172, y + 132, 124, Component.translatable("fleet.registerHere"), true, b -> {
             ClientPlayNetworking.send(new ShipRegistry.RegisterShip(nameInput.getValue()));
             onClose();
         }));
@@ -101,12 +109,16 @@ final class FleetLedgerScreen extends LetterScreen {
             : Component.translatable("fleet.statusActive", ship.lastX(), ship.lastZ()),
             x, y - 26, ship.lost() ? WINE : NAVY);
 
-        line(g, Component.translatable("fleet.crewHeader", ship.crew().size()), x, y - 6, INK);
+        line(g, Component.translatable("fleet.crewHeader", ship.crew().size()), x, y - 18, INK);
         if (ship.crew().isEmpty()) {
-            line(g, Component.translatable("fleet.crewEmpty"), x, y + 10, NAVY);
+            line(g, Component.translatable("fleet.crewEmpty"), x, y - 6, NAVY);
         } else {
-            for (int c = 0; c < Math.min(3, ship.crew().size()); c++) {
-                line(g, Component.literal("• " + ship.crew().get(c)), x, y + 10 + c * 11, NAVY);
+            int shown = Math.min(Crew.MAX_CREW, ship.crew().size());
+            for (int c = 0; c < Math.min(2, shown); c++) {
+                line(g, Component.literal("• " + ship.crew().get(c)), x, y - 7 + c * 10, NAVY);
+            }
+            if (shown > 2) {
+                line(g, Component.literal("+" + (shown - 2) + " ещё (/ship info)"), x, y - 7 + 20, NAVY);
             }
         }
     }

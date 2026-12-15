@@ -284,7 +284,11 @@ public class FleetTests {
             var plan=i<=5?HarborPlan.port(i):HarborPlan.district(i-5);
             for(var p:plan.blocks.keySet()) if(p.getY()==0)
                 world.setBlock(origin.offset(p).below(),Blocks.WATER.defaultBlockState(),2);
-            if(!plan.place(world,origin,false)) throw new AssertionError("cannot place layout "+i);
+            if(!plan.place(world,origin,false)) {
+                var why = plan.blocks.keySet().stream().filter(r -> r.getY() >= 0 && !world.getBlockState(origin.offset(r)).isAir())
+                    .map(r -> r + "=" + world.getBlockState(origin.offset(r))).findFirst().orElse("water?");
+                throw new AssertionError("cannot place layout "+i+" ("+why+")");
+            }
             if(i<=5) {
                 var desk=origin.offset(0,1,-2);
                 var city=new Economy.City(i,0);
@@ -959,6 +963,17 @@ public class FleetTests {
         if (gaffPivot == null || gaffPivot.x != 0 || gaffPivot.z != 0)
             throw new AssertionError("fore-and-aft rig detached from mast! pivot=" + gaffPivot);
 
+        // Verify water-standing pilings extend all the way through deep water down to the seabed
+        var pileTop = basin.offset(1, 0, 1);
+        for (int py = -12; py < 0; py++) world.setBlock(pileTop.offset(0, py, 0), Blocks.WATER.defaultBlockState(), 2);
+        world.setBlock(pileTop.offset(0, -13, 0), Blocks.STONE.defaultBlockState(), 2);
+        HarborPlan.drivePiling(world, pileTop, Blocks.DARK_OAK_LOG.defaultBlockState(), 2, false);
+        for (int py = -12; py < 0; py++) {
+            if (!world.getBlockState(pileTop.offset(0, py, 0)).is(Blocks.DARK_OAK_LOG))
+                throw new AssertionError("piling did not reach seabed at dy=" + py);
+        }
+        for (int py = -13; py < 0; py++) world.setBlock(pileTop.offset(0, py, 0), Blocks.AIR.defaultBlockState(), 2);
+
         // Verify firearm attachment system (scope + suppressor attach & detach)
         player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new net.minecraft.world.item.ItemStack(Fleet.sniperScope, 1));
         if (!Firearms.toggleModule(player, musket) || Firearms.getScope(musket) != Firearms.SCOPE_SNIPER)
@@ -989,6 +1004,83 @@ public class FleetTests {
         for (var p : BlockPos.betweenClosed(basin.offset(-2, -2, -2), basin.offset(12, 2, 2)))
             world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
         System.out.println("Ocean Physics Engine OK (5000 local DeckPhysics solves in " + ms + " ms, " + megaHydro.layers.length + " Y-layers)");
+        test.succeed();
+    }
+
+    @GameTest
+    public void livingCrewAndCoop(GameTestHelper test) {
+        var world = test.getLevel();
+        var owner = test.makeMockServerPlayerInLevel();
+        var friend = test.makeMockServerPlayerInLevel();
+        Wallet.change(owner, 200 - Wallet.balance(owner));
+        Wallet.change(friend, 20 - Wallet.balance(friend));
+
+        var origin = test.absolutePos(new BlockPos(3, 45, 3));
+        for (var p : BlockPos.betweenClosed(origin.offset(-6, -2, -6), origin.offset(6, -1, 6)))
+            world.setBlock(p, Blocks.WATER.defaultBlockState(), 2);
+        for (var p : BlockPos.betweenClosed(origin.offset(-6, 0, -6), origin.offset(6, 5, 6)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+
+        Ship ship = new Ship(Fleet.ship, world);
+        ship.owner = owner.getStringUUID();
+        ship.setHull(Shipyard.design(2));
+        ship.setPos(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5);
+        world.addFreshEntity(ship);
+
+        // 1. Living crew: hire Carpenter, Cook, Navigator, Gunner
+        ship.crew.add(Crew.Member.hire(ship, Crew.Role.CARPENTER, 0));
+        ship.crew.add(Crew.Member.hire(ship, Crew.Role.COOK, 1));
+        ship.crew.add(Crew.Member.hire(ship, Crew.Role.NAVIGATOR, 2));
+        ship.crew.add(Crew.Member.hire(ship, Crew.Role.GUNNER, 3));
+        ship.syncCrewMirror();
+        Crew.syncEntities(world, ship);
+
+        var deckNpcs = world.getEntitiesOfClass(Crew.Sailor.class, ship.extent().inflate(12),
+            s -> s.isAlive() && s.shipId() == ship.getId());
+        if (deckNpcs.size() != 4) throw new AssertionError("expected 4 physical sailors on deck, got " + deckNpcs.size());
+        deckNpcs.forEach(Crew.Sailor::tick);
+
+        // Verify Gunner reload bonus & Navigator speed bonus
+        if (Crew.cannonReloadScale(ship) >= 0.9) throw new AssertionError("gunner reload bonus missing");
+        if (Crew.speedBonus(ship) <= 1.05) throw new AssertionError("navigator speed bonus missing");
+
+        // Verify Carpenter auto-repairs sail damage
+        ship.sailDamage(20);
+        ship.tickCount = 100;
+        Crew.tickShip(world, ship);
+        if (ship.sailDamage() >= 20) throw new AssertionError("carpenter did not repair sails");
+
+        // Verify wage payment, XP gain & mood boost from Cook
+        long balBefore = Wallet.balance(owner);
+        int expectedWage = ship.crew.stream().mapToInt(Crew.Member::wage).sum();
+        Crew.runCycle(world, ship);
+        if (Wallet.balance(owner) != balBefore - expectedWage)
+            throw new AssertionError("wage mismatch: expected -" + expectedWage);
+        if (ship.crew.getFirst().xp <= 0 || ship.crew.getFirst().mood <= 78)
+            throw new AssertionError("crew XP/mood did not update");
+
+        // 2. Multiplayer co-op permissions: NONE -> CREW -> CO_OWNER -> publicAccess
+        if (ship.canUse(friend) || ship.canBuild(friend)) throw new AssertionError("stranger had access");
+        owner.setPos(origin.getX() + 0.5, origin.getY() + 1, origin.getZ() + 0.5);
+        friend.setPos(origin.getX() + 1.5, origin.getY() + 1, origin.getZ() + 0.5);
+        ShipAccess.invite(owner, friend, ShipAccess.CREW);
+        if (!ship.canUse(friend) || ship.canBuild(friend)) throw new AssertionError("crew access mismatch");
+        ShipAccess.invite(owner, friend, ShipAccess.CO_OWNER);
+        if (!ship.canUse(friend) || !ship.canBuild(friend)) throw new AssertionError("co-owner access mismatch");
+        ShipAccess.kick(owner, friend);
+        if (ship.canUse(friend)) throw new AssertionError("kick failed");
+        ShipAccess.setPublic(owner, true);
+        if (!ship.canUse(friend) || ship.canBuild(friend)) throw new AssertionError("public access mismatch");
+
+        // Verify /ship pay between friends
+        long fBefore = Wallet.balance(friend);
+        ShipAccess.pay(owner, friend, 15);
+        if (Wallet.balance(friend) != fBefore + 15) throw new AssertionError("friend payment failed");
+
+        deckNpcs.forEach(Crew.Sailor::discard);
+        ship.discard();
+        for (var p : BlockPos.betweenClosed(origin.offset(-6, -2, -6), origin.offset(6, -1, 6)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
         test.succeed();
     }
 }

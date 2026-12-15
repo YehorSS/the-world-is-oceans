@@ -76,7 +76,7 @@ public final class Ship extends Entity {
     double area(int quarters) { return entityData.get(EXPOSED)*quarters/4d*(1.0 - sailDamage()*0.007); }
     boolean hasSails() { return hydro!=null && hydro.canvas>0; }
     boolean canTrim(Player p) {
-        return (level().isClientSide() || ownedBy(p)) && hasSails() && !p.isSleeping() && !p.isSpectator() &&
+        return (level().isClientSide() || canUse(p)) && hasSails() && !p.isSleeping() && !p.isSpectator() &&
             (getFirstPassenger()==p || hasWinch() && Course.aboard(p)==this);
     }
     void stop() {
@@ -222,8 +222,16 @@ public final class Ship extends Entity {
     String registryCode = "";
     boolean insured;
     int insuredValue;
+    boolean pumpActive;
+    private final Set<BlockPos> drainedWater = new HashSet<>();
+    private List<BlockPos> holdInterior = List.of();
+    private final Set<BlockPos> placedLights = new HashSet<>();
+    private List<Part> lightParts = List.of();
     int sailors;
     final List<String> crewNames = new ArrayList<>();
+    final List<Crew.Member> crew = new ArrayList<>();
+    final Map<String, Integer> members = new HashMap<>();
+    boolean publicAccess;
     int voyage=-1, stuck;
     String caravanId = "";
     BlockPos caravanDest;
@@ -233,6 +241,30 @@ public final class Ship extends Entity {
     void setVoyage(int kind) { entityData.set(DATA,"npc:"+kind); }
 
     boolean ownedBy(Player player) { return owner.equals(player.getStringUUID()); }
+    int accessOf(Player player) {
+        if (ownedBy(player)) return ShipAccess.OWNER;
+        int lvl = members.getOrDefault(player.getStringUUID(), ShipAccess.NONE);
+        if (lvl > ShipAccess.NONE) return lvl;
+        return publicAccess ? ShipAccess.CREW : ShipAccess.NONE;
+    }
+    boolean canUse(Player player) { return accessOf(player) >= ShipAccess.CREW; }
+    boolean canBuild(Player player) { return accessOf(player) >= ShipAccess.CO_OWNER; }
+
+    void syncCrewMirror() {
+        sailors = crew.size();
+        crewNames.clear();
+        for (var m : crew) crewNames.add(m.summaryLine());
+    }
+
+    void ensureCrewFromLegacy() {
+        if (!crew.isEmpty()) { syncCrewMirror(); return; }
+        int target = Math.max(sailors, crewNames.size());
+        for (int i = 0; i < Math.min(target, Crew.MAX_CREW); i++) {
+            String label = i < crewNames.size() ? crewNames.get(i) : "";
+            crew.add(label.isEmpty() ? Crew.Member.hire(this, Crew.Role.SAILOR, i) : Crew.Member.fromLegacy(this, label, i));
+        }
+        syncCrewMirror();
+    }
     String number() { return registryCode.isEmpty() ? getStringUUID().substring(0,8).toUpperCase(Locale.ROOT) : registryCode; }
 
     private static final Map<Level, Set<Ship>> ACTIVE = Collections.synchronizedMap(new WeakHashMap<>());
@@ -374,6 +406,8 @@ public final class Ship extends Entity {
                 if(!hasSails()) trim(0,0);
                 entityData.set(MASS,(float)hydro.mass);
                 entityData.set(EXPOSED,(float)hydro.canvas);
+                computeHoldInterior();
+                computeLightParts();
                 bilge.transfer(previous,Set.of());
                 updateBilge();
                 syncWater();
@@ -404,6 +438,10 @@ public final class Ship extends Entity {
         out.putInt("SailDamage",sailDamage());
         out.putInt("Sailors",sailors);
         out.store("CrewNames",com.mojang.serialization.Codec.STRING.listOf(),List.copyOf(crewNames));
+        out.store("Crew",Crew.Member.CODEC.listOf(),List.copyOf(crew));
+        out.store("Members",com.mojang.serialization.Codec.unboundedMap(
+            com.mojang.serialization.Codec.STRING, com.mojang.serialization.Codec.INT), Map.copyOf(members));
+        out.putBoolean("PublicAccess", publicAccess);
         out.putInt("Course",target());
         out.putBoolean("HoldCourse",holding());
         out.putString("Owner", owner);
@@ -411,6 +449,7 @@ public final class Ship extends Entity {
         out.putString("RegistryCode", registryCode);
         out.putBoolean("Insured", insured);
         out.putInt("InsuredValue", insuredValue);
+        out.putBoolean("PumpActive", pumpActive);
         out.store("Hull", Part.CODEC.listOf(), parts);
     }
 
@@ -433,12 +472,21 @@ public final class Ship extends Entity {
         sailors=in.getIntOr("Sailors",0);
         crewNames.clear();
         in.read("CrewNames",com.mojang.serialization.Codec.STRING.listOf()).ifPresent(crewNames::addAll);
+        crew.clear();
+        in.read("Crew",Crew.Member.CODEC.listOf()).ifPresent(crew::addAll);
+        if (crew.isEmpty() && (sailors > 0 || !crewNames.isEmpty())) ensureCrewFromLegacy();
+        else if (!crew.isEmpty()) syncCrewMirror();
+        members.clear();
+        in.read("Members",com.mojang.serialization.Codec.unboundedMap(
+            com.mojang.serialization.Codec.STRING, com.mojang.serialization.Codec.INT)).ifPresent(members::putAll);
+        publicAccess = in.getBooleanOr("PublicAccess", false);
         course(in.getBooleanOr("HoldCourse",legacy>0)?in.getIntOr("Course",bearing()):-1);
         owner = in.getStringOr("Owner", "");
         registered = in.getBooleanOr("Registered", false);
         registryCode = in.getStringOr("RegistryCode", "");
         insured = in.getBooleanOr("Insured", false);
         insuredValue = in.getIntOr("InsuredValue", 0);
+        pumpActive = in.getBooleanOr("PumpActive", false);
         in.read("Gaps",BlockPos.CODEC.listOf()).ifPresent(gaps::addAll);
         in.read("Hull", Part.CODEC.listOf()).ifPresent(this::setHull);
         if (bilge!=null) { bilge.load(in); updateBilge(); syncWater(); }
@@ -678,7 +726,7 @@ public final class Ship extends Entity {
         // Rudder bite scales with water flow past the hull, while oars allow turning in place near docks.
         double flowAuthority = 0.24 + 0.76 * Math.min(1.0, hSpeed / 0.22);
         if (oarTurn && rudder != 0) flowAuthority = Math.max(flowAuthority, 0.65);
-        double rudderPower = submergedRudders > 0 ? (1.0 + Math.min(1.5, submergedRudders * 0.45)) : 0.72;
+        double rudderPower = (submergedRudders > 0 ? (1.0 + Math.min(1.5, submergedRudders * 0.45)) : 0.72) * Crew.rudderBonus(this);
         double heavyFactor = 1.0 + Math.sqrt(inertia / 95.0) + Math.pow(effectiveMass / 90.0, 1.15);
         double acceleration = wet * flowAuthority * rudderPower * 0.92 / heavyFactor;
         double turnCarry = Math.clamp(0.80 + Math.min(0.16, effectiveMass / 260.0), 0.80, 0.96);
@@ -707,7 +755,7 @@ public final class Ship extends Entity {
         double totalSailArea = area(drop());
         double faRatio = hydro != null && hydro.canvas > 0 ? (double) hydro.foreAftCanvas / hydro.canvas : 0.0;
         double speed = wind().speedPerTick(getYRot() + 180d, angle(),
-            totalSailArea * (1.0 - faRatio), totalSailArea * faRatio, mass);
+            totalSailArea * (1.0 - faRatio), totalSailArea * faRatio, mass) * Crew.speedBonus(this);
         // Rowing / oar maneuvering: works for oar boats AND for sailing ships when sails are furled (drop==0),
         // when holding Ctrl+W, or when stalled in a headwind so ships can always back out & turn in tight spaces.
         boolean rowing = false;
@@ -734,7 +782,7 @@ public final class Ship extends Entity {
                     oar.x, getY() + 0.2, oar.z, 5, 0.2, 0.08, 0.2, 0.04);
             }
         }
-        double response=Sailing.response(mass,sailors);
+        double response=Sailing.response(mass,(int)Math.round(Crew.sailCrewPower(this)));
         Vec3 v = getDeltaMovement();
         double vy=Math.clamp(v.y*.82+.046*(lift/mass-1),-.35,.20);
         double yawRadians=Math.toRadians(getYRot());
@@ -780,7 +828,7 @@ public final class Ship extends Entity {
                         obstacleNoticeTick = tickCount;
                         var msg = net.minecraft.network.chat.Component.translatable("fleet.obstacle")
                             .append(lastObstacle.isEmpty() ? "" : " (" + lastObstacle + ")");
-                        for(var nearby:level().players()) if(ownedBy(nearby))
+                        for(var nearby:level().players()) if(canUse(nearby))
                             nearby.sendSystemMessage(msg);
                     }
                 }
@@ -820,7 +868,7 @@ public final class Ship extends Entity {
         float lastRoll=level().isClientSide()?prevRoll:roll();
         float lastPitch=level().isClientSide()?prevPitch:pitch();
         var before=new HullFrame(previous,yaw,lastRoll,lastPitch);
-        for(Entity e:level().getEntities(this,extent().inflate(1),e->e instanceof LivingEntity ||
+        for(Entity e:level().getEntities(this,extent().inflate(1),e->(e instanceof LivingEntity && !(e instanceof Crew.Sailor)) ||
                 e instanceof net.minecraft.world.entity.item.ItemEntity)) {
             if(e.isPassenger() || e.isSpectator() || e instanceof Player p && p.getAbilities().flying ||
                 e instanceof LivingEntity living && living.isSleeping()) {
@@ -858,7 +906,12 @@ public final class Ship extends Entity {
                 entityData.set(WIND,Sailing.sample(level().getGameTime(),weather()).packed());
             }
             if(voyage>=0) Voyages.advance(this,(ServerLevel)level());
-            else simulate(getFirstPassenger() instanceof ServerPlayer pilot ? pilot.getLastClientInput() : Input.EMPTY);
+            else {
+                simulate(getFirstPassenger() instanceof ServerPlayer pilot ? pilot.getLastClientInput() : Input.EMPTY);
+                Crew.tickShip((ServerLevel) level(), this);
+                tickPump((ServerLevel) level());
+                if (tickCount % 2 == 0) tickLights((ServerLevel) level());
+            }
         }
         if (getFirstPassenger() instanceof ServerPlayer pilot && tickCount % 8 == 0) {
             int bearing = Math.floorMod(Math.round(getYRot())+180, 360);
@@ -925,7 +978,7 @@ public final class Ship extends Entity {
     }
 
     @Override public InteractionResult interact(Player player, InteractionHand hand, Vec3 hit) {
-        if (!level().isClientSide() && !ownedBy(player)) return Helm.fail(player, "owner");
+        if (!level().isClientSide() && !canUse(player)) return Helm.fail(player, "owner");
         if (player.isShiftKeyDown())
             return level() instanceof ServerLevel server ? dock(server, player) : InteractionResult.SUCCESS;
         if (isVehicle()) return InteractionResult.PASS;
@@ -934,7 +987,7 @@ public final class Ship extends Entity {
     }
 
     InteractionResult dock(ServerLevel level, Player player) {
-        if (!ownedBy(player)) return Helm.fail(player, "owner");
+        if (!canBuild(player)) return Helm.fail(player, "owner");
         if(mooring.active()) return Helm.fail(player,"tied");
         if(cargo.busy() || !berths.empty()) return Helm.fail(player,"busy");
         if (isRemoved() || isVehicle())
@@ -950,7 +1003,7 @@ public final class Ship extends Entity {
             BlockPos p = base.offset(part.pos());
             if (!Helm.editable(level, player, p) || !level.getBlockState(p).canBeReplaced()
                 || !level.getEntities(this, new AABB(p).deflate(0.01),
-                    e -> e instanceof LivingEntity && e != player).isEmpty())
+                    e -> e instanceof LivingEntity && e != player && !(e instanceof Crew.Sailor)).isEmpty())
                 return Helm.fail(player, "space");
         }
         int flags=Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_ALL_SIDEEFFECTS;
@@ -991,7 +1044,7 @@ public final class Ship extends Entity {
     }
 
     void service(ServerPlayer player,int action) {
-        if(bilge==null || bilge.cooldown>0 || !ownedBy(player) || Course.aboard(player)!=this) return;
+        if(bilge==null || bilge.cooldown>0 || !canUse(player) || Course.aboard(player)!=this) return;
         int room=action/10-1;
         action%=10;
         if(room>=bilge.tanks.size()) return;
@@ -1022,6 +1075,195 @@ public final class Ship extends Entity {
         bilge.surface(roll(),pitch());
         syncWater();
         updateBilge();
+    }
+
+    /** Compute all empty interior hold cells (even under open deck hatches) enclosed by hull walls & keel. */
+    void computeHoldInterior() {
+        var found = new LinkedHashSet<BlockPos>();
+        if (hydro != null) found.addAll(hydro.roomAt.keySet());
+        if (parts.isEmpty()) { holdInterior = List.of(); return; }
+        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        Map<Long, int[]> rowX = new HashMap<>(); // (y, z) -> [minX, maxX]
+        Map<Long, int[]> colZ = new HashMap<>(); // (y, x) -> [minZ, maxZ]
+        Map<Long, Integer> floorY = new HashMap<>(); // (x, z) -> minY of hull
+        for (Part p : parts) {
+            if (p.state().is(Fleet.sail) || p.state().is(Fleet.mast) || p.state().is(Fleet.spire) || p.state().is(Fleet.shroud)) continue;
+            int x = p.pos().getX(), y = p.pos().getY(), z = p.pos().getZ();
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            long rk = (((long) y) << 32) | (z & 0xFFFFFFFFL);
+            rowX.compute(rk, (k, v) -> v == null ? new int[]{x, x} : new int[]{Math.min(v[0], x), Math.max(v[1], x)});
+            long ck = (((long) y) << 32) | (x & 0xFFFFFFFFL);
+            colZ.compute(ck, (k, v) -> v == null ? new int[]{z, z} : new int[]{Math.min(v[0], z), Math.max(v[1], z)});
+            long fk = (((long) x) << 32) | (z & 0xFFFFFFFFL);
+            floorY.merge(fk, y, Math::min);
+        }
+        int capY = Math.min(maxY, minY + 8);
+        for (int y = minY + 1; y <= capY; y++) {
+            for (var entry : rowX.entrySet()) {
+                if ((int) (entry.getKey() >> 32) != y) continue;
+                int z = (int) (long) entry.getKey();
+                int[] rx = entry.getValue();
+                for (int x = rx[0] + 1; x < rx[1]; x++) {
+                    long ck = (((long) y) << 32) | (x & 0xFFFFFFFFL);
+                    int[] cz = colZ.get(ck);
+                    if (cz == null || z <= cz[0] || z >= cz[1]) continue;
+                    Integer fy = floorY.get((((long) x) << 32) | (z & 0xFFFFFFFFL));
+                    if (fy == null || fy >= y) continue;
+                    var pos = new BlockPos(x, y, z);
+                    if (!layout.at.containsKey(pos)) found.add(pos);
+                }
+            }
+        }
+        holdInterior = List.copyOf(found);
+    }
+
+    void setPumpActive(boolean on) {
+        this.pumpActive = on;
+        if (level() instanceof ServerLevel srv) {
+            if (on) tickPump(srv);
+            else restoreDrainedWater(srv);
+        }
+    }
+
+    private void tickPump(ServerLevel srv) {
+        boolean hasPump = false;
+        for (Part p : parts) if (p.state().is(Fleet.pump)) { hasPump = true; break; }
+        if (!pumpActive || !hasPump) {
+            if (!drainedWater.isEmpty()) restoreDrainedWater(srv);
+            return;
+        }
+        if (bilge != null && (bilge.water > 0 || !bilge.holes.isEmpty())) {
+            Arrays.fill(bilge.amounts, 0);
+            bilge.water = 0;
+            bilge.holes.clear();
+            bilge.breach = null;
+            syncWater();
+        }
+        int seaY = srv.getSeaLevel();
+        var nowInside = new HashSet<BlockPos>(holdInterior.size() * 2 + 16);
+        var frame = frame();
+        for (BlockPos cell : holdInterior) {
+            Vec3 w = frame.point(cell);
+            int wx = (int) Math.floor(w.x), wy = (int) Math.floor(w.y), wz = (int) Math.floor(w.z);
+            if (wy < seaY) {
+                nowInside.add(new BlockPos(wx, wy, wz));
+                // Cover slight sub-block vertical offset from draft/waves
+                if (wy + 1 < seaY) nowInside.add(new BlockPos(wx, wy + 1, wz));
+            }
+        }
+        // Clear ocean water strictly inside the moving hold without neighbor flow cascades (flag 2)
+        for (BlockPos wp : nowInside) {
+            if (srv.isLoaded(wp) && srv.getBlockState(wp).is(Blocks.WATER)) {
+                srv.setBlock(wp, Blocks.AIR.defaultBlockState(), 2);
+                drainedWater.add(wp);
+            }
+        }
+        // Restore ocean water cleanly behind the ship as it moves forward
+        var it = drainedWater.iterator();
+        while (it.hasNext()) {
+            BlockPos old = it.next();
+            if (!nowInside.contains(old)) {
+                if (srv.isLoaded(old) && srv.getBlockState(old).isAir() && old.getY() < seaY) {
+                    srv.setBlock(old, Blocks.WATER.defaultBlockState(), 2);
+                }
+                it.remove();
+            }
+        }
+        // Visual feedback on deck so player sees the pump is actively running
+        if (tickCount % 8 == 0) {
+            for (Part p : parts) {
+                if (p.state().is(Fleet.pump)) {
+                    Vec3 pp = frame.point(p.pos());
+                    srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                        pp.x, pp.y + 0.9, pp.z, 4, 0.2, 0.25, 0.2, 0.06);
+                }
+            }
+        }
+    }
+
+    private void restoreDrainedWater(ServerLevel srv) {
+        if (drainedWater.isEmpty()) return;
+        int seaY = srv.getSeaLevel();
+        for (BlockPos old : drainedWater) {
+            if (srv.isLoaded(old) && srv.getBlockState(old).isAir() && old.getY() < seaY) {
+                srv.setBlock(old, Blocks.WATER.defaultBlockState(), 2);
+            }
+        }
+        drainedWater.clear();
+    }
+
+    private void computeLightParts() {
+        var found = new ArrayList<Part>();
+        for (Part p : parts) {
+            if (p.state().getLightEmission() > 0) found.add(p);
+        }
+        lightParts = found.isEmpty() ? List.of() : List.copyOf(found);
+    }
+
+    /** Emit real dynamic world light (minecraft:light) for lanterns, torches, glowstone, etc. placed on the ship. */
+    private void tickLights(ServerLevel srv) {
+        if (lightParts.isEmpty()) {
+            if (!placedLights.isEmpty()) clearLights(srv);
+            return;
+        }
+        var target = new HashMap<BlockPos, Integer>(lightParts.size() * 2);
+        var frame = frame();
+        for (Part p : lightParts) {
+            int lv = Math.clamp(p.state().getLightEmission(), 1, 15);
+            BlockPos wp = BlockPos.containing(frame.point(p.pos()));
+            target.merge(wp, lv, Math::max);
+        }
+        for (var entry : target.entrySet()) {
+            BlockPos wp = entry.getKey();
+            int lv = entry.getValue();
+            if (!srv.isLoaded(wp)) continue;
+            BlockState cur = srv.getBlockState(wp);
+            if (cur.isAir() || cur.is(Blocks.WATER) || cur.is(Blocks.LIGHT)) {
+                boolean wet = cur.is(Blocks.WATER) || (cur.is(Blocks.LIGHT) && cur.getValue(LightBlock.WATERLOGGED));
+                BlockState next = Blocks.LIGHT.defaultBlockState()
+                    .setValue(LightBlock.LEVEL, lv)
+                    .setValue(LightBlock.WATERLOGGED, wet);
+                if (!cur.equals(next)) srv.setBlock(wp, next, 2);
+                placedLights.add(wp);
+            }
+        }
+        var it = placedLights.iterator();
+        while (it.hasNext()) {
+            BlockPos old = it.next();
+            if (!target.containsKey(old)) {
+                if (srv.isLoaded(old)) {
+                    BlockState cur = srv.getBlockState(old);
+                    if (cur.is(Blocks.LIGHT)) {
+                        boolean wet = cur.getValue(LightBlock.WATERLOGGED);
+                        srv.setBlock(old, (wet ? Blocks.WATER : Blocks.AIR).defaultBlockState(), 2);
+                    }
+                }
+                it.remove();
+            }
+        }
+    }
+
+    private void clearLights(ServerLevel srv) {
+        if (placedLights.isEmpty()) return;
+        for (BlockPos old : placedLights) {
+            if (srv.isLoaded(old)) {
+                BlockState cur = srv.getBlockState(old);
+                if (cur.is(Blocks.LIGHT)) {
+                    boolean wet = cur.getValue(LightBlock.WATERLOGGED);
+                    srv.setBlock(old, (wet ? Blocks.WATER : Blocks.AIR).defaultBlockState(), 2);
+                }
+            }
+        }
+        placedLights.clear();
+    }
+
+    @Override public void onRemoval(RemovalReason reason) {
+        if (level() instanceof ServerLevel srv) {
+            restoreDrainedWater(srv);
+            clearLights(srv);
+        }
+        super.onRemoval(reason);
     }
 }
 

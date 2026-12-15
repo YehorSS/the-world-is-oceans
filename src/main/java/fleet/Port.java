@@ -118,7 +118,7 @@ final class Port extends Block {
                     Helm.fail(player,"busy"); return;
                 }
                 if (!player.level().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
-                        ship.extent().inflate(.25,2,.25)).isEmpty()) { Helm.fail(player,"clear"); return; }
+                        ship.extent().inflate(.25,2,.25), e -> !(e instanceof Crew.Sailor)).isEmpty()) { Helm.fail(player,"clear"); return; }
                 ShipRegistry.remove(player.level(), ship);
                 ship.discard();
                 Wallet.change(player,order.quote);
@@ -179,15 +179,20 @@ final class Port extends Block {
             var office=city.offices.get(id);
             if(office==null || office.staff>=3 || !Wallet.change(player,-10)) { Helm.fail(player,"payment"); return; }
             office.staff++;
-        } else if(action==19) {
+            HarborGrowth.spawnOfficeStaff(player.level(), pos, city);
+        } else if(action==19 || (action>=80 && action<=85)) {
             var ship=nearest(player,pos);
-            if(ship==null || !ship.getStringUUID().equals(order.ship) || ship.sailors>=3 ||
-                !Wallet.change(player,-10)) { Helm.fail(player,"payment"); return; }
-            ship.sailors++;
-            ShipRegistry.ensureCrewNames(ship);
+            var role = action == 19 ? Crew.Role.SAILOR : Crew.Role.byOrdinal(action - 80);
+            if (ship != null && ship.crew.isEmpty() && ship.sailors > 0) ship.ensureCrewFromLegacy();
+            if(ship==null || !ship.getStringUUID().equals(order.ship) || ship.crew.size()>=Crew.MAX_CREW ||
+                !Wallet.change(player,-role.hireCost)) { Helm.fail(player,"payment"); return; }
+            var member = Crew.Member.hire(ship, role, ship.crew.size());
+            ship.crew.add(member);
+            ship.syncCrewMirror();
+            Crew.syncEntities(player.level(), ship);
             if(ship.registered) ShipRegistry.registerOrUpdate(player.level(), ship);
             player.sendSystemMessage(Component.translatable("fleet.hiredMember",
-                ship.crewNames.getLast(), ship.number()));
+                member.summaryLine(), ship.number()));
         } else if(action==20 && city.governor.equals(id)) {
             Wallet.change(player,city.treasury);
             city.treasury=0;

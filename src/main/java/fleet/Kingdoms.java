@@ -169,6 +169,8 @@ final class Kingdoms extends SavedData {
                 var p = center.offset(x, y, z);
                 if (!level.getBlockState(p.below()).isSolidRender())
                     level.setBlock(p.below(), Blocks.STONE_BRICKS.defaultBlockState(), 2);
+                if (z % 4 == 0 && Math.abs(x) == 1)
+                    HarborPlan.drivePiling(level, p.below(), Blocks.STONE_BRICKS.defaultBlockState(), 2, true);
                 level.setBlock(p, road.defaultBlockState(), 2);
                 level.setBlock(p.above(), Blocks.AIR.defaultBlockState(), 2);
                 level.setBlock(p.above(2), Blocks.AIR.defaultBlockState(), 2);
@@ -182,6 +184,8 @@ final class Kingdoms extends SavedData {
         BlockPos hut = center.offset(3, 1, -24);
         for (int dx = 0; dx < 5; dx++) for (int dz = 0; dz < 5; dz++) {
             level.setBlock(hut.offset(dx, -1, dz), road.defaultBlockState(), 2);
+            if ((dx == 0 || dx == 4) && (dz == 0 || dz == 4))
+                HarborPlan.drivePiling(level, hut.offset(dx, -1, dz), Blocks.STONE_BRICKS.defaultBlockState(), 2, true);
             for (int dy = 0; dy < 3; dy++) {
                 boolean edge = dx == 0 || dx == 4 || dz == 0 || dz == 4;
                 boolean door = dx == 0 && dz == 2 && dy < 2;
@@ -200,9 +204,12 @@ final class Kingdoms extends SavedData {
         BlockPos desk = base.offset(0, 1, 0);
         if (!Helm.editable(world, player, desk)) { Helm.fail(player, "space"); return false; }
 
-        // Build a neat stone quay & town hall desk
+        // Build a neat stone quay & town hall desk, grounded with seabed pilings
         for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
-            world.setBlock(base.offset(dx, 0, dz), Blocks.STONE_BRICKS.defaultBlockState(), 2);
+            var qPos = base.offset(dx, 0, dz);
+            world.setBlock(qPos, Blocks.STONE_BRICKS.defaultBlockState(), 2);
+            if ((dx == -4 || dx == 0 || dx == 4) && (dz == -4 || dz == 0 || dz == 4))
+                HarborPlan.drivePiling(world, qPos, Blocks.STONE_BRICKS.defaultBlockState(), 2, true);
             for (int dy = 1; dy <= 4; dy++)
                 world.setBlock(base.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 2);
         }
@@ -272,7 +279,10 @@ final class Kingdoms extends SavedData {
         };
         int height = kind == 1 || kind == 4 || kind == 5 ? 5 : 4;
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
-            world.setBlock(origin.offset(dx, 0, dz), Blocks.STONE_BRICKS.defaultBlockState(), 2);
+            var floorPos = origin.offset(dx, 0, dz);
+            world.setBlock(floorPos, Blocks.STONE_BRICKS.defaultBlockState(), 2);
+            if (Math.abs(dx) == 2 && Math.abs(dz) == 2)
+                HarborPlan.drivePiling(world, floorPos, Blocks.STONE_BRICKS.defaultBlockState(), 2, true);
             for (int dy = 1; dy <= height; dy++) {
                 boolean edge = Math.abs(dx) == 2 || Math.abs(dz) == 2;
                 boolean door = dx == 0 && dz == 2 && dy <= 2;

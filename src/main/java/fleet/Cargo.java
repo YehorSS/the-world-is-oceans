@@ -45,7 +45,7 @@ public final class Cargo {
         return s.is(Blocks.CHEST) || s.is(Blocks.BARREL) || s.is(Blocks.FURNACE);
     }
     boolean valid(Player player,BlockPos p,BaseContainerBlockEntity box) {
-        return ship.isAlive() && player.level()==ship.level() && ship.ownedBy(player) &&
+        return ship.isAlive() && player.level()==ship.level() && ship.canUse(player) &&
                 boxes.get(p)==box && ship.point(p).distanceToSqr(player.getEyePosition())<49;
     }
 

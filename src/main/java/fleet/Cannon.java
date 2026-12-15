@@ -270,7 +270,8 @@ final class Cannon extends Furniture {
         long now = world.getGameTime();
         long ready = cooldowns.getOrDefault(player.getUUID(), 0L);
         if (now < ready) return false;
-        cooldowns.put(player.getUUID(), now + cannonBlock.cooldownTicks);
+        int cd = Math.max(8, (int) Math.round(cannonBlock.cooldownTicks * Crew.cannonReloadScale(carrier)));
+        cooldowns.put(player.getUUID(), now + cd);
         Ballistics.Spec spec = Ballistics.spec(ammoKind);
         Vec3 carrierVel = carrier != null ? carrier.getDeltaMovement() : Ballistics.carrierVelocity(player);
         int ignoreId = carrier != null ? carrier.getId() : -1;

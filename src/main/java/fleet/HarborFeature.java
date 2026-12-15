@@ -27,12 +27,12 @@ public final class HarborFeature extends Feature<NoneFeatureConfiguration> {
             GenerationStep.Decoration.SURFACE_STRUCTURES, ResourceKey.create(Registries.PLACED_FEATURE,id));
     }
 
-    // One candidate per 24x24-chunk sea sector (~384 blocks) so harbors are grand, spaced-out destinations.
+    // One candidate per 44x44-chunk sea sector (~704 blocks) so harbors are rare, grand destinations across the open ocean.
     record Site(int x,int z,int rank) {}
     static Site site(long seed,int sectorX,int sectorZ) {
         var rng=new SplittableRandom(seed ^ (sectorX*341873128712L + sectorZ*132897987541L));
-        int x=sectorX*24+4+rng.nextInt(16);
-        int z=sectorZ*24+4+rng.nextInt(16);
+        int x=sectorX*44+6+rng.nextInt(32);
+        int z=sectorZ*44+6+rng.nextInt(32);
         int roll=rng.nextInt(100);
         return new Site(x,z,roll<15?2:roll<45?3:roll<80?4:5);
     }
@@ -45,11 +45,11 @@ public final class HarborFeature extends Feature<NoneFeatureConfiguration> {
         int tier;
         if (islands && !(level instanceof net.minecraft.server.level.ServerLevel)) {
             int cx=center.getX()>>4,cz=center.getZ()>>4;
-            var candidate=site(level.getSeed(),Math.floorDiv(cx,24),Math.floorDiv(cz,24));
+            var candidate=site(level.getSeed(),Math.floorDiv(cx,44),Math.floorDiv(cz,44));
             if(candidate.x()!=cx || candidate.z()!=cz) return false;
             tier=candidate.rank();
         } else {
-            if (!(level instanceof net.minecraft.server.level.ServerLevel) && ctx.random().nextInt(1400)!=0) return false;
+            if (!(level instanceof net.minecraft.server.level.ServerLevel) && ctx.random().nextInt(2600)!=0) return false;
             int roll=ctx.random().nextInt(100);
             tier=roll<20?2:roll<60?3:roll<88?4:5;
         }

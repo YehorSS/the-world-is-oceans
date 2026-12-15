@@ -40,6 +40,8 @@ final class HarborNpc extends PathfinderMob implements Npc {
 
     private static final EntityDataAccessor<Integer> LOOK=SynchedEntityData.defineId(HarborNpc.class,EntityDataSerializers.INT);
     private BlockPos counter,post;
+    private boolean officeWorker;
+    private int officeSlot;
     private int pause;
     HarborNpc(EntityType<? extends HarborNpc> type,Level level) {
         super(type,level);
@@ -47,6 +49,8 @@ final class HarborNpc extends PathfinderMob implements Npc {
     }
     int look() { return entityData.get(LOOK); }
     Job job() { return Job.of(look()); }
+    boolean isOfficeWorker() { return officeWorker; }
+    int officeSlot() { return officeSlot; }
     static Component nameOf(int look) {
         var key=Job.of(look).key();
         return Component.translatable(key+"."+(look&1)).append(" · ").append(Component.translatable(key));
@@ -62,16 +66,25 @@ final class HarborNpc extends PathfinderMob implements Npc {
         entityData.set(LOOK,Math.clamp(appearance,0,Job.ALL.length*2-1));
         setHomeTo(post,Math.max(1,job().radius));
     }
+    void assignOffice(BlockPos desk,BlockPos station,int appearance,int slot) {
+        officeWorker=true;
+        officeSlot=slot;
+        assign(desk,station,appearance);
+    }
     @Override protected void addAdditionalSaveData(ValueOutput out) {
         super.addAdditionalSaveData(out);
         if(counter!=null) {
             out.putLong("Harbor",counter.asLong());
             out.putLong("Station",post.asLong());
             out.putInt("Appearance",look());
+            out.putBoolean("OfficeWorker",officeWorker);
+            out.putInt("OfficeSlot",officeSlot);
         }
     }
     @Override protected void readAdditionalSaveData(ValueInput in) {
         super.readAdditionalSaveData(in);
+        officeWorker=in.getBooleanOr("OfficeWorker",false);
+        officeSlot=in.getIntOr("OfficeSlot",0);
         in.getLong("Harbor").ifPresent(desk->assign(BlockPos.of(desk),
             BlockPos.of(in.getLongOr("Station",blockPosition().asLong())),in.getIntOr("Appearance",0)));
     }
@@ -87,12 +100,38 @@ final class HarborNpc extends PathfinderMob implements Npc {
     @Override protected void customServerAiStep(ServerLevel level) {
         super.customServerAiStep(level);
         if(post==null || tickCount<pause || (tickCount+getId())%100!=0 || !getNavigation().isDone()) return;
-        int radius=job().radius;
-        var p=post;
-        if(radius>0 && isWithinHome() && random.nextBoolean())
-            p=post.offset(random.nextInt(2*radius+1)-radius,0,random.nextInt(2*radius+1)-radius);
-        if(!p.equals(blockPosition()) && clear(level,p))
-            getNavigation().moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,.75);
+        int phase = Crew.dayPhase(level);
+        var target = post;
+        if (phase == 3) {
+            // Night schedule: rest near sheltered spot or stay quietly at post
+            var rest = post.offset(0, 0, -2);
+            if (clear(level, rest)) target = rest;
+        } else if (phase == 2 && counter != null && !officeWorker) {
+            // Evening schedule: stroll toward the pier/lanterns
+            var pier = counter.offset(Math.clamp(job().dx / 2, -4, 4), 0, 5);
+            if (clear(level, pier)) target = pier;
+        } else if (phase == 1) {
+            int radius = officeWorker ? 1 : job().radius;
+            if (radius > 0 && isWithinHome() && random.nextBoolean())
+                target = post.offset(random.nextInt(2 * radius + 1) - radius, 0, random.nextInt(2 * radius + 1) - radius);
+        }
+        if (!target.equals(blockPosition()) && clear(level, target)) {
+            getNavigation().moveTo(target.getX() + .5, target.getY(), target.getZ() + .5, phase == 3 ? .55 : .75);
+        } else if (counter != null && phase <= 1 && target.equals(post)) {
+            getLookControl().setLookAt(counter.getX() + .5, counter.getY() + 1.0, counter.getZ() + .5, 25, 20);
+        }
+    }
+
+    String dialogueKey(ServerLevel level) {
+        if (officeWorker) {
+            return Crew.dayPhase(level) == 3 ? "fleet.npc.office.night" : "fleet.npc.office.work." + (officeSlot % 3);
+        }
+        if (level.isThundering()) return "fleet.npc.talk.storm." + (look() & 1);
+        int phase = Crew.dayPhase(level);
+        if (phase == 0) return "fleet.npc.talk.morning." + (look() & 1);
+        if (phase == 2) return "fleet.npc.talk.evening." + (look() & 1);
+        if (phase == 3) return "fleet.npc.talk.night." + (look() & 1);
+        return job().key() + ".line." + (look() & 1);
     }
     boolean serves(BlockPos desk) {
         return isAlive() && desk.equals(counter) && desk.closerToCenterThan(position(),32);
@@ -110,13 +149,15 @@ final class HarborNpc extends PathfinderMob implements Npc {
             getNavigation().stop();
             pause=tickCount+400;
             getLookControl().setLookAt(player,35,30);
+            visitor.sendSystemMessage(nameOf(look()).copy().append(": ")
+                .append(Component.translatable(dialogueKey(visitor.level()))));
             Port.open(visitor,counter,look()+1);
         }
         return InteractionResult.SUCCESS;
     }
     @Override public void die(DamageSource cause) {
         super.die(cause);
-        if(counter!=null && level() instanceof ServerLevel server) {
+        if(!officeWorker && counter!=null && level() instanceof ServerLevel server) {
             var markets=Economy.get(server);
             var city=markets.towns.get(counter.asLong());
             if(city!=null) {

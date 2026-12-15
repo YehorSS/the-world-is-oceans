@@ -73,9 +73,36 @@ final class Hydrostatics {
             if(!room.isEmpty()) {
                 for(var p:room) {
                     roomAt.put(p,rooms.size());
-                    cells.add(new Cell(p,1.35,0,false));
+                    cells.add(new Cell(p,2.45,0,false));
                 }
                 rooms.add(List.copyOf(room));
+            }
+        }
+        // Also award Archimedes displacement buoyancy to open-top hull holds (e.g. deck hatches or open boats)
+        // enclosed on all 4 horizontal sides by hull walls with a solid floor below.
+        for (int y = 1; y < h - 1; y++) {
+            for (int z = 1; z < d - 1; z++) {
+                int minX = -1, maxX = -1;
+                for (int x = 1; x < w - 1; x++) {
+                    if (grid[x + z * w + y * layer] == 1) {
+                        if (minX < 0) minX = x;
+                        maxX = x;
+                    }
+                }
+                if (minX < 0 || maxX - minX < 2) continue;
+                for (int x = minX + 1; x < maxX; x++) {
+                    int idx = x + z * w + y * layer;
+                    if (grid[idx] != 2) continue; // already solid or sealed room
+                    boolean hasN = false, hasS = false, hasFloor = false;
+                    for (int nz = z - 1; nz >= 1; nz--) if (grid[x + nz * w + y * layer] == 1) { hasN = true; break; }
+                    if (!hasN) continue;
+                    for (int sz = z + 1; sz < d - 1; sz++) if (grid[x + sz * w + y * layer] == 1) { hasS = true; break; }
+                    if (!hasS) continue;
+                    for (int by = y - 1; by >= 1; by--) if (grid[x + z * w + by * layer] == 1) { hasFloor = true; break; }
+                    if (!hasFloor) continue;
+                    var p = new BlockPos(x + x0, y + y0, z + z0);
+                    if (!occupied.contains(p)) cells.add(new Cell(p, 1.85, 0, false));
+                }
             }
         }
         for(var part:parts) {

@@ -1,0 +1,122 @@
+package fleet;
+
+import com.mojang.brigadier.arguments.*;
+import java.util.*;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+
+/** Multiplayer ship co-ownership, crew permissions and /ship command for LAN / Radmin co-op. */
+final class ShipAccess {
+    static final int NONE = 0, CREW = 1, CO_OWNER = 2, OWNER = 3;
+
+    static void setup() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) ->
+            dispatcher.register(Commands.literal("ship")
+                .then(Commands.literal("invite")
+                    .then(Commands.argument("player", EntityArgument.player())
+                        .executes(ctx -> invite(ctx.getSource().getPlayerOrException(),
+                            EntityArgument.getPlayer(ctx, "player"), CO_OWNER))
+                        .then(Commands.argument("role", StringArgumentType.word())
+                            .executes(ctx -> {
+                                String r = StringArgumentType.getString(ctx, "role").toLowerCase(Locale.ROOT);
+                                int level = r.startsWith("crew") || r.startsWith("мат") ? CREW : CO_OWNER;
+                                return invite(ctx.getSource().getPlayerOrException(),
+                                    EntityArgument.getPlayer(ctx, "player"), level);
+                            }))))
+                .then(Commands.literal("kick")
+                    .then(Commands.argument("player", EntityArgument.player())
+                        .executes(ctx -> kick(ctx.getSource().getPlayerOrException(),
+                            EntityArgument.getPlayer(ctx, "player")))))
+                .then(Commands.literal("public")
+                    .then(Commands.argument("enabled", BoolArgumentType.bool())
+                        .executes(ctx -> setPublic(ctx.getSource().getPlayerOrException(),
+                            BoolArgumentType.getBool(ctx, "enabled")))))
+                .then(Commands.literal("info")
+                    .executes(ctx -> info(ctx.getSource().getPlayerOrException())))
+                .then(Commands.literal("pay")
+                    .then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100000))
+                            .executes(ctx -> pay(ctx.getSource().getPlayerOrException(),
+                                EntityArgument.getPlayer(ctx, "player"),
+                                IntegerArgumentType.getInteger(ctx, "amount"))))))));
+    }
+
+    static Ship nearestOwned(ServerPlayer player) {
+        Ship target = player.getVehicle() instanceof Ship v && v.ownedBy(player) ? v : Course.aboard(player);
+        if (target != null && !target.ownedBy(player)) target = null;
+        if (target == null) {
+            target = player.level().getEntitiesOfClass(Ship.class, player.getBoundingBox().inflate(32),
+                    s -> s.isAlive() && !s.parts.isEmpty() && s.ownedBy(player))
+                .stream().min(Comparator.comparingDouble(s -> s.distanceToSqr(player))).orElse(null);
+        }
+        return target;
+    }
+
+    static Ship nearestUsable(ServerPlayer player) {
+        Ship target = player.getVehicle() instanceof Ship v && v.canUse(player) ? v : Course.aboard(player);
+        if (target != null && !target.canUse(player)) target = null;
+        if (target == null) {
+            target = player.level().getEntitiesOfClass(Ship.class, player.getBoundingBox().inflate(32),
+                    s -> s.isAlive() && !s.parts.isEmpty() && s.canUse(player))
+                .stream().min(Comparator.comparingDouble(s -> s.distanceToSqr(player))).orElse(null);
+        }
+        return target;
+    }
+
+    static int invite(ServerPlayer owner, ServerPlayer friend, int level) {
+        Ship ship = nearestOwned(owner);
+        if (ship == null) { Helm.fail(owner, "noShipNearby"); return 0; }
+        if (friend.getUUID().equals(owner.getUUID())) { Helm.fail(owner, "changed"); return 0; }
+        ship.members.put(friend.getStringUUID(), Math.clamp(level, CREW, CO_OWNER));
+        var roleText = Component.translatable(level >= CO_OWNER ? "fleet.accessCoOwner" : "fleet.accessCrew");
+        owner.sendSystemMessage(Component.translatable("fleet.shipInvited",
+            friend.getDisplayName(), ship.number(), roleText));
+        friend.sendSystemMessage(Component.translatable("fleet.shipInvitedTarget",
+            owner.getDisplayName(), ship.number(), roleText));
+        return 1;
+    }
+
+    static int kick(ServerPlayer owner, ServerPlayer friend) {
+        Ship ship = nearestOwned(owner);
+        if (ship == null) { Helm.fail(owner, "noShipNearby"); return 0; }
+        if (ship.members.remove(friend.getStringUUID()) == null) return 0;
+        owner.sendSystemMessage(Component.translatable("fleet.shipKicked",
+            friend.getDisplayName(), ship.number()));
+        friend.sendSystemMessage(Component.translatable("fleet.shipKickedTarget", ship.number()));
+        return 1;
+    }
+
+    static int setPublic(ServerPlayer owner, boolean enabled) {
+        Ship ship = nearestOwned(owner);
+        if (ship == null) { Helm.fail(owner, "noShipNearby"); return 0; }
+        ship.publicAccess = enabled;
+        owner.sendSystemMessage(Component.translatable(enabled ? "fleet.shipPublicOn" : "fleet.shipPublicOff",
+            ship.number()));
+        return 1;
+    }
+
+    static int info(ServerPlayer player) {
+        Ship ship = nearestUsable(player);
+        if (ship == null) { Helm.fail(player, "noShipNearby"); return 0; }
+        player.sendSystemMessage(Component.translatable("fleet.shipInfoHeader",
+            ship.number(), ship.crew.size(), Crew.MAX_CREW,
+            Component.translatable(ship.publicAccess ? "fleet.yes" : "fleet.no")));
+        for (var m : ship.crew) {
+            player.sendSystemMessage(Component.literal("  • " + m.summaryLine() + " — ")
+                .append(Component.translatable(m.duty.key())));
+        }
+        return 1;
+    }
+
+    static int pay(ServerPlayer sender, ServerPlayer target, int amount) {
+        if (sender.getUUID().equals(target.getUUID())) return 0;
+        if (!Wallet.change(sender, -amount)) { Helm.fail(sender, "payment"); return 0; }
+        Wallet.change(target, amount);
+        sender.sendSystemMessage(Component.translatable("fleet.paidFriend", amount, target.getDisplayName()));
+        target.sendSystemMessage(Component.translatable("fleet.receivedFriend", amount, sender.getDisplayName()));
+        return 1;
+    }
+}

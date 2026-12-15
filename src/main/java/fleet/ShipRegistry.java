@@ -28,10 +28,7 @@ final class ShipRegistry extends SavedData {
     }
 
     static List<String> ensureCrewNames(Ship ship) {
-        while (ship.crewNames.size() < ship.sailors)
-            ship.crewNames.add(assignCrewMember(ship, ship.crewNames.size()));
-        if (ship.crewNames.size() > ship.sailors)
-            ship.crewNames.subList(ship.sailors, ship.crewNames.size()).clear();
+        ship.ensureCrewFromLegacy();
         return List.copyOf(ship.crewNames);
     }
 
@@ -203,23 +200,41 @@ final class ShipRegistry extends SavedData {
         syncByUuid(world, ship.owner);
     }
 
-    private static Ship findNearestOwned(ServerPlayer player) {
+    private static Ship findNearestManaged(ServerPlayer player, boolean requireOwner) {
         ServerLevel world = player.level();
-        Ship target = player.getVehicle() instanceof Ship v && v.ownedBy(player) ? v : Course.aboard(player);
-        if (target != null && !target.ownedBy(player)) target = null;
+        Ship target = player.getVehicle() instanceof Ship v && (requireOwner ? v.ownedBy(player) : v.canBuild(player)) ? v : Course.aboard(player);
+        if (target != null && !(requireOwner ? target.ownedBy(player) : target.canBuild(player))) target = null;
         if (target == null) {
             target = world.getEntitiesOfClass(Ship.class, player.getBoundingBox().inflate(24),
-                    s -> s.isAlive() && !s.parts.isEmpty() && s.ownedBy(player))
+                    s -> s.isAlive() && !s.parts.isEmpty() && (requireOwner ? s.ownedBy(player) : s.canBuild(player)))
                 .stream().min(Comparator.comparingDouble(s -> s.distanceToSqr(player))).orElse(null);
         }
         return target;
     }
 
     static boolean dockAction(ServerPlayer player, int action) {
-        Ship target = findNearestOwned(player);
+        boolean ownerOnly = action == 3 || action == 4;
+        Ship target = findNearestManaged(player, ownerOnly);
         if (target == null) {
             Helm.fail(player, "noShipNearby");
             return false;
+        }
+        if (action == 3) {
+            ShipAccess.setPublic(player, !target.publicAccess);
+            return true;
+        }
+        if (action == 4) {
+            ServerPlayer friend = player.level().players().stream()
+                .filter(p -> !p.getUUID().equals(player.getUUID()) && !p.isSpectator()
+                    && p.distanceToSqr(player) <= 32 * 32)
+                .min(Comparator.comparingDouble(p -> p.distanceToSqr(player)))
+                .orElse(null);
+            if (friend == null) {
+                Helm.fail(player, "noFriendNearby");
+                return false;
+            }
+            ShipAccess.invite(player, friend, ShipAccess.CO_OWNER);
+            return true;
         }
         if (action == 1) {
             boolean next = !target.editing();
@@ -266,7 +281,7 @@ final class ShipRegistry extends SavedData {
 
     static boolean registerFromUi(ServerPlayer player, String rawName) {
         ServerLevel world = player.level();
-        Ship target = findNearestOwned(player);
+        Ship target = findNearestManaged(player, true);
         if (target == null) {
             Helm.fail(player, "noShipNearby");
             return false;
@@ -356,6 +371,7 @@ final class ShipRegistry extends SavedData {
         ship.registryCode = rec.code;
         ship.sailors = rec.crew.size();
         ship.crewNames.addAll(rec.crew);
+        ship.ensureCrewFromLegacy();
         ship.setHull(rec.hull);
         ship.setPos(berth.getX() + 0.5, berth.getY() + 1, berth.getZ() + 0.5);
         if (!world.addFreshEntity(ship)) {

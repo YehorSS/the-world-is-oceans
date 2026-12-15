@@ -27,30 +27,20 @@ class Furniture extends Block {
     @Override protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state,
             net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.world.entity.player.Player player,
             net.minecraft.world.phys.BlockHitResult hit) {
-        if (this == Fleet.pump) {
-            if (level instanceof net.minecraft.server.level.ServerLevel srv) {
-                int drained = drainWaterAround(srv, pos, 5);
-                srv.playSound(null, pos, net.minecraft.sounds.SoundEvents.BUCKET_EMPTY,
-                    net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, drained > 0 ? 1.15f : 0.75f);
-                srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
-                    pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, 14, 0.35, 0.4, 0.35, 0.12);
-            }
-            return net.minecraft.world.InteractionResult.SUCCESS;
-        }
         return super.useWithoutItem(state, level, pos, player, hit);
     }
 
-    static int drainWaterAround(net.minecraft.server.level.ServerLevel srv, BlockPos center, int radius) {
+    static int drainWaterAround(net.minecraft.server.level.ServerLevel srv, BlockPos center, int radius, int limit) {
         int drained = 0;
         for (var p : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
             if (p.distSqr(center) > radius * radius) continue;
             var st = srv.getBlockState(p);
             if (st.is(Blocks.WATER)) {
-                srv.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
-                if (++drained >= 96) break;
+                srv.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+                if (++drained >= limit) break;
             } else if (st.hasProperty(BlockStateProperties.WATERLOGGED) && st.getValue(BlockStateProperties.WATERLOGGED)) {
-                srv.setBlock(p, st.setValue(BlockStateProperties.WATERLOGGED, false), 3);
-                if (++drained >= 96) break;
+                srv.setBlock(p, st.setValue(BlockStateProperties.WATERLOGGED, false), 2);
+                if (++drained >= limit) break;
             }
         }
         return drained;
@@ -72,6 +62,64 @@ class Furniture extends Block {
                 box(5.5,2,.5,10.5,16,15.5) : box(.5,2,5.5,15.5,16,10.5);
         if(this==Fleet.gallery || this==Fleet.wheel || this==Fleet.winch) return Shapes.block();
         return state.getValue(FACING).getAxis()==Direction.Axis.X ? box(5,0,0,11,16,16) : box(0,0,5,16,16,11);
+    }
+}
+
+final class Pump extends Furniture {
+    static final net.minecraft.world.level.block.state.properties.BooleanProperty ENABLED = BlockStateProperties.ENABLED;
+
+    Pump(Properties p) {
+        super(p);
+        registerDefaultState(defaultBlockState().setValue(ENABLED, false));
+    }
+
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(ENABLED);
+    }
+
+    @Override protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state,
+            net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.phys.BlockHitResult hit) {
+        boolean next = !state.getValue(ENABLED);
+        if (level instanceof net.minecraft.server.level.ServerLevel srv) {
+            srv.setBlock(pos, state.setValue(ENABLED, next), 3);
+            if (next) {
+                drainWaterAround(srv, pos, 6, 48);
+                srv.scheduleTick(pos, this, 10);
+            }
+            srv.playSound(null, pos, net.minecraft.sounds.SoundEvents.BUCKET_EMPTY,
+                net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, next ? 1.2f : 0.7f);
+            srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, next ? 16 : 6, 0.35, 0.4, 0.35, 0.12);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(next ? "fleet.pumpOn" : "fleet.pumpOff"));
+        }
+        return net.minecraft.world.InteractionResult.SUCCESS;
+    }
+
+    @Override protected void onPlace(BlockState state, net.minecraft.world.level.Level level, BlockPos pos, BlockState old, boolean moved) {
+        super.onPlace(state, level, pos, old, moved);
+        if (!level.isClientSide() && (state.getValue(ENABLED) || level.hasNeighborSignal(pos))) {
+            level.scheduleTick(pos, this, 6);
+        }
+    }
+
+    @Override protected void neighborChanged(BlockState state, net.minecraft.world.level.Level level, BlockPos pos,
+            Block neighbor, net.minecraft.world.level.redstone.Orientation orientation, boolean moved) {
+        super.neighborChanged(state, level, pos, neighbor, orientation, moved);
+        if (!level.isClientSide() && (state.getValue(ENABLED) || level.hasNeighborSignal(pos))) {
+            level.scheduleTick(pos, this, 4);
+        }
+    }
+
+    @Override protected void tick(BlockState state, net.minecraft.server.level.ServerLevel srv, BlockPos pos, net.minecraft.util.RandomSource rand) {
+        if (!state.getValue(ENABLED) && !srv.hasNeighborSignal(pos)) return;
+        int drained = drainWaterAround(srv, pos, 6, 32);
+        if (drained > 0 || srv.getGameTime() % 20 == 0) {
+            srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, drained > 0 ? 10 : 4, 0.25, 0.3, 0.25, 0.08);
+        }
+        srv.scheduleTick(pos, this, 10);
     }
 }
 

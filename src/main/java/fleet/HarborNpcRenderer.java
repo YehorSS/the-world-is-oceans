@@ -9,7 +9,7 @@ import net.minecraft.resources.Identifier;
 
 final class HarborNpcRenderer extends HumanoidMobRenderer<HarborNpc,HarborNpcRenderer.State,HarborNpcRenderer.Model> {
     static final class State extends HumanoidRenderState { int look; }
-    private static final Identifier[] SKINS=new Identifier[HarborNpc.Job.ALL.length*2];
+    static final Identifier[] SKINS=new Identifier[HarborNpc.Job.ALL.length*2];
     static {
         for(int i=0;i<SKINS.length;i++) SKINS[i]=Fleet.id("textures/entity/harbor/"+i+".png");
     }

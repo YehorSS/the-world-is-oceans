@@ -22,7 +22,7 @@ final class HarborGrowth {
             // existing entities before checking for, or creating, its employee.
             if(!world.areEntitiesActuallyLoadedAndTicking(ChunkPos.containing(station))) continue;
             var present=world.getEntitiesOfClass(HarborNpc.class,new net.minecraft.world.phys.AABB(desk).inflate(32),
-                npc->npc.serves(desk) && npc.job()==job);
+                npc->npc.serves(desk) && !npc.isOfficeWorker() && npc.job()==job);
             if(!present.isEmpty()) { city.crewMask|=job.bit(); continue; }
             // Older docks and expanded towns can have a different footprint.
             if(!HarborNpc.clear(world,station)) {
@@ -45,8 +45,50 @@ final class HarborGrowth {
         return before!=city.crewMask;
     }
 
+    /** Spawn physical office clerks at dedicated workstations around the port desk for hired office staff. */
+    static int spawnOfficeStaff(ServerLevel world, BlockPos desk, Economy.City city) {
+        int totalStaff = 0;
+        for (var office : city.offices.values()) totalStaff += office.staff;
+        int desired = Math.min(3, totalStaff);
+        if (desired <= 0) return 0;
+        int[][] offsets = {{-2, -1}, {2, -1}, {0, -3}};
+        var existing = world.getEntitiesOfClass(HarborNpc.class, new net.minecraft.world.phys.AABB(desk).inflate(24),
+            npc -> npc.serves(desk) && npc.isOfficeWorker());
+        Set<Integer> occupied = new HashSet<>();
+        for (var npc : existing) occupied.add(npc.officeSlot());
+        int spawned = 0;
+        for (int slot = 0; slot < desired; slot++) {
+            if (occupied.contains(slot)) continue;
+            BlockPos station = desk.offset(offsets[slot][0], 0, offsets[slot][1]);
+            if (!HarborNpc.clear(world, station)) {
+                station = null;
+                for (var nearby : BlockPos.spiralAround(desk.north(), 6, Direction.EAST, Direction.SOUTH)) {
+                    if (HarborNpc.clear(world, nearby) &&
+                        world.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(nearby).inflate(.3)).isEmpty()) {
+                        station = nearby.immutable();
+                        break;
+                    }
+                }
+                if (station == null) continue;
+            }
+            // Place a workstation barrel next to the office clerk if space is free
+            BlockPos workbench = station.north();
+            if (world.getBlockState(workbench).isAir() && world.getBlockState(workbench.below()).isSolidRender()) {
+                world.setBlock(workbench, Blocks.LECTERN.defaultBlockState(), 2);
+            }
+            var npc = new HarborNpc(Fleet.harborNpc, world);
+            int jobOrd = slot == 0 ? HarborNpc.Job.CLERK.ordinal()
+                : (slot == 1 ? HarborNpc.Job.BROKER.ordinal() : HarborNpc.Job.MERCHANT.ordinal());
+            npc.assignOffice(desk, station, jobOrd * 2 + (slot & 1), slot);
+            npc.snapTo(station, 0, 0);
+            if (world.addFreshEntity(npc)) spawned++;
+        }
+        return spawned;
+    }
+
     /** Expand 2x Grand Shipyards (3 wings) and 5x Imperial Megadocks (8 wings) smoothly across loaded chunks. */
     static boolean expandScale(ServerLevel world, BlockPos desk, Economy.City city) {
+        if (Math.abs(desk.getY() - (world.getSeaLevel() + 1)) > 2) return false;
         BlockPos origin = desk.offset(0, -1, 2);
         int scale = HarborFeature.scaleFor(world.getSeed(), origin);
         if (scale <= 1) return false;
