@@ -898,12 +898,16 @@ public class FleetTests {
             throw new AssertionError("UI ship registration/naming failed: " + ship.number());
         if (!ShipRegistry.dockAction(player, 1) || !ship.editing())
             throw new AssertionError("edit mode failed to enable");
+        if (ship.drop() != 4 || ship.angle() != 0)
+            throw new AssertionError("edit mode must unfurl sails straight, got drop=" + ship.drop() + " angle=" + ship.angle());
         if (ship.damageHullSphere(new BlockPos(2, -1, 0), 1.8, false) <= 0 || ship.parts.size() >= fullSize)
             throw new AssertionError("sphere hull damage failed");
         player.getAbilities().instabuild = true;
         if (!ShipRegistry.dockAction(player, 2) || ship.parts.size() != fullSize)
             throw new AssertionError("blueprint ship repair failed: " + ship.parts.size() + " vs " + fullSize);
         ShipRegistry.dockAction(player, 1);
+        if (ship.editing() || ship.drop() != 0)
+            throw new AssertionError("exiting edit mode should furl sails, got drop=" + ship.drop());
         ShipRegistry.remove(world, ship);
 
         // Verify firearm attachment system (scope + suppressor attach & detach)

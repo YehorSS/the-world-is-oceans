@@ -121,10 +121,13 @@ public final class Ship extends Entity {
     void editing(boolean on) {
         entityData.set(EDITING, on);
         if (on) {
-            stop();
+            course(-1);
+            trim(4, 0); // Unfurl sails straight in edit mode so sail blocks are easy to build/remove
             attitude(0f, 0f);
             rollRate = pitchRate = turnRate = 0;
             setDeltaMovement(Vec3.ZERO);
+        } else {
+            stop();
         }
     }
     Vec3 point(BlockPos p) { return frame().point(p); }
@@ -498,7 +501,8 @@ public final class Ship extends Entity {
     void simulate(Input input,SeaState waves) {
         sea=waves;
         if (editing()) {
-            // Ship edit mode: keep hull perfectly level and stationary on the water for easy building/repair
+            // Ship edit mode: keep hull perfectly level, stationary, and sails unfurled straight for easy building/repair
+            if (drop() != 4 || angle() != 0) trim(4, 0);
             attitude(0f, 0f);
             rollRate = pitchRate = turnRate = 0;
             setDeltaMovement(Vec3.ZERO);
@@ -785,7 +789,7 @@ public final class Ship extends Entity {
             visualRudder += (targetRudder - visualRudder) * 0.24f;
             float drive = drop() > 0 ? (float) Math.clamp(wind().drive(bearing(), angle()) * wind().speed() / 10.0, 0.0, 1.0) : 0f;
             float wavePulse = 0.08f * (float) Math.sin((tickCount + getId()) * 0.14);
-            float targetBillow = drop() > 0 ? (0.18f + 0.82f * drive + wavePulse) * (drop() / 4f) : 0f;
+            float targetBillow = !editing() && drop() > 0 ? (0.18f + 0.82f * drive + wavePulse) * (drop() / 4f) : 0f;
             visualBillow += (targetBillow - visualBillow) * 0.14f;
         }
         else {
