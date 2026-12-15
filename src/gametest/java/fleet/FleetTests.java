@@ -920,6 +920,21 @@ public class FleetTests {
         float boomOtherTack = boomWind.bestForeAftBoom(90);
         if (boomDown < 80f || Math.abs(boomBeam) < 35f || Math.abs(boomBeam) > 55f || boomClose > 25f || boomBeam * boomOtherTack >= 0)
             throw new AssertionError("fore-and-aft auto-sheeting invalid: down=" + boomDown + " beam=" + boomBeam + " close=" + boomClose);
+        // Verify all 12 diverse NPC ship classes build cleanly with helm clearance and varied sail rigs
+        var npcSailTypes = new java.util.HashSet<net.minecraft.world.level.block.Block>();
+        for (int vi = 0; vi < Voyages.NAMES.length; vi++) {
+            var m = Voyages.model(vi);
+            boolean hasWheel = false, hasSail = false, helmBlocked = false;
+            for (var p : m) {
+                if (p.pos().equals(BlockPos.ZERO) && p.state().is(Fleet.wheel)) hasWheel = true;
+                if (p.pos().equals(new BlockPos(0, 0, -1))) helmBlocked = true;
+                if (Sail.isSail(p.state())) { hasSail = true; npcSailTypes.add(p.state().getBlock()); }
+            }
+            if (m.size() < 30 || !hasWheel || !hasSail || helmBlocked)
+                throw new AssertionError("NPC ship invalid: " + Voyages.NAMES[vi] + " parts=" + m.size() + " wheel=" + hasWheel + " sail=" + hasSail + " blocked=" + helmBlocked);
+        }
+        if (Voyages.NAMES.length < 12 || npcSailTypes.size() < 8)
+            throw new AssertionError("NPC fleet diversity too low: classes=" + Voyages.NAMES.length + " sailTypes=" + npcSailTypes.size());
 
         // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
         Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);

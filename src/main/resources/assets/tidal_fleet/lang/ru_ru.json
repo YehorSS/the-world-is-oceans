@@ -530,5 +530,9 @@
   "fleet.guideP6L3": "• В океане встречаются верфи 4 архитектурных стилей и 3 масштабов: стандартные (1×), крупные (2×) и имперские мегаверфи (5×).",
   "fleet.guideP6L4": "• Для игры с друзьями: /ship invite <ник> [crew|coowner], /ship public true, /ship pay <ник> <сумма>, /crowns [ник] <сумма>.",
   "fleet.crownsGranted": "Баланс игрока %s обновлён: %s кр.",
-  "fleet.crownsBalance": "Ваш баланс крон: %s кр."
+  "fleet.crownsBalance": "Ваш баланс крон: %s кр.",
+  "fleet.junk": "Джонка",
+  "fleet.brigantine": "Бригантина",
+  "fleet.yacht": "Яхта",
+  "fleet.proa": "Полинезийский парусник"
 }

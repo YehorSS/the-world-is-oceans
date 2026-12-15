@@ -530,5 +530,9 @@
   "fleet.guideP6L3": "• Explore 4 architectural shipyard styles across 3 scales: Standard (1x), Grand (2x), and Imperial Megadocks (5x).",
   "fleet.guideP6L4": "• Co-op commands: /ship invite <player> [crew|coowner], /ship public true, /ship pay <player> <amount>, /crowns [player] <amount>.",
   "fleet.crownsGranted": "Updated %s's balance: %s cr.",
-  "fleet.crownsBalance": "Your crown balance: %s cr."
+  "fleet.crownsBalance": "Your crown balance: %s cr.",
+  "fleet.junk": "War Junk",
+  "fleet.brigantine": "Storm Brigantine",
+  "fleet.yacht": "Racing Yacht",
+  "fleet.proa": "Polynesian Proa"
 }

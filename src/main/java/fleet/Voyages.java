@@ -8,20 +8,63 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 
 final class Voyages {
-    static final String[] NAMES = {"sloop", "cutter", "schooner", "brig", "caravel", "galleon", "frigate", "liner"};
-    private static final int[] LENGTH = {6, 8, 10, 11, 12, 14, 15, 16};
+    static final String[] NAMES = {
+        "sloop", "cutter", "schooner", "brig", "caravel", "galleon", "frigate", "liner",
+        "junk", "brigantine", "yacht", "proa"
+    };
+    private static final int[] LENGTH = {6, 8, 10, 11, 12, 14, 15, 16, 12, 11, 9, 8};
 
     static List<Part> model(int kind) {
         int k = Math.clamp(kind, 0, NAMES.length - 1);
         return switch (k) {
-            case 0 -> Shipyard.buildVessel(5, 2, 1, 1, 0, 0, false);   // Sloop
-            case 1 -> Shipyard.buildVessel(7, 2, 2, 1, 1, 1, false);   // Cutter
-            case 2 -> Shipyard.buildVessel(9, 3, 2, 2, 2, 2, false);   // Schooner
-            case 3 -> Shipyard.buildVessel(10, 3, 2, 2, 2, 3, false);  // Brig
-            case 4 -> Shipyard.buildVessel(11, 3, 2, 3, 2, 4, false);  // Caravel
-            case 5 -> Shipyard.buildVessel(13, 4, 3, 3, 3, 5, false);  // Galleon
-            case 6 -> Shipyard.buildVessel(14, 4, 3, 3, 4, 4, false);  // Frigate
-            default -> Shipyard.buildVessel(15, 4, 3, 3, 4, 0, false); // Ship of the line
+            // 0: Bermuda Sloop (birch/oak, triangular Bermuda sail + Jib)
+            case 0 -> Shipyard.buildVessel(5, 2, 1, 1, 0, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_BIRCH_WOOD, Blocks.OAK_LOG, Blocks.OAK_PLANKS, Blocks.SPRUCE_PLANKS, Blocks.LIGHT_BLUE_TERRACOTTA,
+                Fleet.bermudaSail, Fleet.bermudaSail, Fleet.jibSail, true, false, false, false, Fleet.cannon), false);
+            // 1: Fast Cutter (dark oak & cyan, Gaff sail + Jib, 1 cannon/side)
+            case 1 -> Shipyard.buildVessel(7, 2, 2, 1, 1, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_SPRUCE_WOOD, Blocks.DARK_OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.CYAN_TERRACOTTA,
+                Fleet.gaffSail, Fleet.staysail, Fleet.jibSail, true, false, false, false, Fleet.cannon), false);
+            // 2: Two-Mast Schooner (white & spruce, Gaff + Bermuda fore-and-aft + Jib, quarterdeck)
+            case 2 -> Shipyard.buildVessel(9, 3, 2, 2, 2, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_OAK_WOOD, Blocks.SPRUCE_LOG, Blocks.BIRCH_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.WHITE_TERRACOTTA,
+                Fleet.gaffSail, Fleet.bermudaSail, Fleet.jibSail, true, false, true, false, Fleet.cannon), false);
+            // 3: Merchant Brig (oak & gold-ochre, Square + Studding sails + Jib, crow's nest)
+            case 3 -> Shipyard.buildVessel(10, 3, 2, 2, 2, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_OAK_WOOD, Blocks.DARK_OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.YELLOW_TERRACOTTA,
+                Fleet.sail, Fleet.studdingSail, Fleet.jibSail, false, false, true, true, Fleet.cannon), false);
+            // 4: Mediterranean Caravel (acacia & terracotta, 3 Lateen sails, ornate stern castle)
+            case 4 -> Shipyard.buildVessel(11, 3, 2, 3, 2, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_ACACIA_WOOD, Blocks.ACACIA_LOG, Blocks.OAK_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.TERRACOTTA,
+                Fleet.lateenSail, Fleet.lateenSail, Fleet.jibSail, true, false, true, false, Fleet.cannon), false);
+            // 5: Royal Galleon (dark oak & crimson/gold, Square + Studding + Lateen mizzen + Culverins)
+            case 5 -> Shipyard.buildVessel(13, 4, 3, 3, 3, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_DARK_OAK_WOOD, Blocks.DARK_OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.RED_TERRACOTTA,
+                Fleet.sail, Fleet.lateenSail, Fleet.jibSail, false, true, true, true, Fleet.longCannon), false);
+            // 6: Naval Frigate (navy blue & dark oak, Square + Studding + Gaff mizzen + Long Culverins)
+            case 6 -> Shipyard.buildVessel(14, 4, 3, 3, 4, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_SPRUCE_WOOD, Blocks.DARK_OAK_LOG, Blocks.OAK_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.BLUE_TERRACOTTA,
+                Fleet.sail, Fleet.gaffSail, Fleet.jibSail, false, true, true, true, Fleet.longCannon), false);
+            // 7: Ship of the Line (flagship: black/gold hull, Square + Studding + Spinnaker bow + Heavy Mortars)
+            case 7 -> Shipyard.buildVessel(15, 4, 3, 3, 4, new Shipyard.VesselSpec(
+                Blocks.DARK_OAK_PLANKS, Blocks.POLISHED_DEEPSLATE, Blocks.SPRUCE_PLANKS, Blocks.DEEPSLATE_BRICKS, Blocks.GOLD_BLOCK,
+                Fleet.sail, Fleet.studdingSail, Fleet.spinnakerSail, false, false, true, true, Fleet.heavyMortar), false);
+            // 8: Eastern War Junk (mangrove & red/gold, 3 battened Junk sails)
+            case 8 -> Shipyard.buildVessel(11, 3, 2, 3, 2, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_MANGROVE_WOOD, Blocks.MANGROVE_LOG, Blocks.ACACIA_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.RED_TERRACOTTA,
+                Fleet.junkSail, Fleet.junkSail, null, true, false, true, false, Fleet.cannon), false);
+            // 9: Nordic Storm Brigantine (deepslate & spruce, Square foremast + reinforced Storm Sail + Staysail)
+            case 9 -> Shipyard.buildVessel(10, 3, 2, 2, 2, new Shipyard.VesselSpec(
+                Blocks.SPRUCE_PLANKS, Blocks.DEEPSLATE_BRICKS, Blocks.DARK_OAK_PLANKS, Blocks.POLISHED_DEEPSLATE, Blocks.ORANGE_TERRACOTTA,
+                Fleet.sail, Fleet.stormSail, Fleet.staysail, false, true, true, true, Fleet.cannon), false);
+            // 10: Racing Yacht (white quartz/birch & cyan, tall Bermuda sail + ballooning Spinnaker)
+            case 10 -> Shipyard.buildVessel(8, 2, 2, 1, 0, new Shipyard.VesselSpec(
+                Blocks.QUARTZ_BLOCK, Blocks.STRIPPED_BIRCH_WOOD, Blocks.BIRCH_PLANKS, Blocks.SMOOTH_QUARTZ, Blocks.CYAN_TERRACOTTA,
+                Fleet.bermudaSail, Fleet.bermudaSail, Fleet.spinnakerSail, true, false, false, false, Fleet.cannon), false);
+            // 11: Polynesian Proa (jungle/bamboo & sand-gold, twin exotic Crab-Claw sails)
+            default -> Shipyard.buildVessel(8, 2, 1, 2, 0, new Shipyard.VesselSpec(
+                Blocks.STRIPPED_JUNGLE_WOOD, Blocks.BAMBOO_BLOCK, Blocks.BAMBOO_PLANKS, Blocks.JUNGLE_PLANKS, Blocks.YELLOW_TERRACOTTA,
+                Fleet.crabClawSail, Fleet.crabClawSail, null, true, false, false, false, Fleet.cannon), false);
         };
     }
 

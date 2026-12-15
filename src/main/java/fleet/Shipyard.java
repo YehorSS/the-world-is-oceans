@@ -64,9 +64,15 @@ final class Shipyard {
         return toList(b);
     }
 
+    /** Architectural & rigging profile for distinct ship classes (wood palette, sail rig, cannons, superstructure). */
+    record VesselSpec(
+        Block hullWood, Block hullFrame, Block deckPlank, Block keelPlank, Block trim,
+        Block mainSail, Block upperSail, Block bowSail,
+        boolean foreAftMain, boolean mixedMizzen, boolean quarterdeck, boolean crowsNest, Block cannonBlock
+    ) {}
+
     /** Shared symmetric hull builder used for both player Shipyard classes and NPC vessels. */
     static List<Part> buildVessel(int halfLen, int beam, int depth, int mastCount, int cannonsPerSide, int style, boolean playerShip) {
-        Map<BlockPos, BlockState> b = new LinkedHashMap<>();
         Block trim = switch (Math.floorMod(style, 6)) {
             case 0 -> Blocks.RED_TERRACOTTA;
             case 1 -> Blocks.YELLOW_TERRACOTTA;
@@ -75,6 +81,16 @@ final class Shipyard {
             case 4 -> Blocks.BLUE_TERRACOTTA;
             default -> Blocks.WHITE_TERRACOTTA;
         };
+        var spec = new VesselSpec(
+            Blocks.STRIPPED_OAK_WOOD, Blocks.DARK_OAK_LOG, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS, trim,
+            Fleet.sail, mastCount >= 2 ? Fleet.studdingSail : Fleet.sail, mastCount >= 2 ? Fleet.jibSail : null,
+            false, mastCount >= 3, depth >= 2 && halfLen >= 10, mastCount >= 2 && depth >= 2, Fleet.cannon
+        );
+        return buildVessel(halfLen, beam, depth, mastCount, cannonsPerSide, spec, playerShip);
+    }
+
+    static List<Part> buildVessel(int halfLen, int beam, int depth, int mastCount, int cannonsPerSide, VesselSpec spec, boolean playerShip) {
+        Map<BlockPos, BlockState> b = new LinkedHashMap<>();
 
         // Helm is always at local (0, 0, 0). Shift hull Z so stern is behind the helm with 2+ clear blocks behind (0,0,0)!
         int helmDeckY = -1;
@@ -96,17 +112,17 @@ final class Shipyard {
                 boolean bow = z == zMax;
 
                 // Keel & hold floor
-                b.put(new BlockPos(x, keelY, z), Blocks.DARK_OAK_PLANKS.defaultBlockState());
+                b.put(new BlockPos(x, keelY, z), spec.keelPlank().defaultBlockState());
                 // Hull sides up to main deck — strictly solid sealing blocks so the hold is 100% watertight!
                 for (int y = keelY + 1; y < helmDeckY; y++) {
                     if (side || stern || bow) {
-                        Block wall = (y == helmDeckY - 1 && !bow) ? trim
-                            : (z % 4 == 0 ? Blocks.DARK_OAK_LOG : Blocks.STRIPPED_OAK_WOOD);
+                        Block wall = (y == helmDeckY - 1 && !bow) ? spec.trim()
+                            : (z % 4 == 0 ? spec.hullFrame() : spec.hullWood());
                         b.put(new BlockPos(x, y, z), wall.defaultBlockState());
                     }
                 }
                 // Main deck at y = -1 (solid sealing planks)
-                b.put(new BlockPos(x, helmDeckY, z), Blocks.SPRUCE_PLANKS.defaultBlockState());
+                b.put(new BlockPos(x, helmDeckY, z), spec.deckPlank().defaultBlockState());
 
                 // Carved bulwarks / rails around perimeter (y = 0)
                 if (side || stern || bow) {
@@ -117,21 +133,77 @@ final class Shipyard {
                     } else if (!bow) {
                         b.put(new BlockPos(x, 0, z), Fleet.rail.defaultBlockState().setValue(Furniture.FACING, outward));
                     } else {
-                        b.put(new BlockPos(x, 0, z), Blocks.DARK_OAK_PLANKS.defaultBlockState());
+                        b.put(new BlockPos(x, 0, z), spec.keelPlank().defaultBlockState());
                     }
                 }
             }
         }
 
-        // 2. Stern lanterns & symmetric level bowsprit (NO 1-block asymmetry!)
+        // 1b. Optional ornate stern castle / captain's cabin trim & bow figurehead detail on larger ships
         int sternHalf = Math.max(1, beam - 1);
-        for (int s : new int[]{-1, 1}) {
-            b.put(new BlockPos(s * sternHalf, 1, zMin), Blocks.DARK_OAK_FENCE.defaultBlockState());
-            b.put(new BlockPos(s * sternHalf, 2, zMin), Blocks.LANTERN.defaultBlockState());
+        if (spec.quarterdeck() && beam >= 3) {
+            for (int x = -sternHalf; x <= sternHalf; x++) {
+                boolean corner = Math.abs(x) == sternHalf;
+                b.put(new BlockPos(x, 1, zMin), corner ? spec.hullFrame().defaultBlockState()
+                    : Fleet.gallery.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+                b.put(new BlockPos(x, 2, zMin), corner ? Blocks.LANTERN.defaultBlockState()
+                    : Fleet.rail.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+            }
+            b.put(new BlockPos(0, 2, zMin), Blocks.LANTERN.defaultBlockState());
+            // Side stern walls framing the quarterdeck
+            for (int s : new int[]{-1, 1}) {
+                b.put(new BlockPos(s * sternHalf, 1, zMin + 1), spec.trim().defaultBlockState());
+                b.put(new BlockPos(s * sternHalf, 2, zMin + 1), Fleet.rail.defaultBlockState().setValue(Furniture.FACING, s < 0 ? Direction.WEST : Direction.EAST));
+            }
+        } else {
+            for (int s : new int[]{-1, 1}) {
+                b.put(new BlockPos(s * sternHalf, 1, zMin), Blocks.DARK_OAK_FENCE.defaultBlockState());
+                b.put(new BlockPos(s * sternHalf, 2, zMin), Blocks.LANTERN.defaultBlockState());
+            }
         }
-        int bowLen = Math.min(4, 2 + mastCount);
+
+        // 2. Symmetric level bowsprit + optional bowsprit Jib / Spinnaker sail!
+        int bowLen = Math.min(5, 2 + mastCount);
+        Block bowMast = spec.bowSail() != null && Sail.specOf(spec.bowSail().defaultBlockState()).foreAft() ? Fleet.gaffMast : Fleet.mast;
         for (int i = 1; i <= bowLen; i++) {
-            b.put(new BlockPos(0, 0, zMax + i), Fleet.mast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.Z));
+            b.put(new BlockPos(0, 0, zMax + i), bowMast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.Z));
+        }
+        if (spec.bowSail() != null && bowLen >= 3) {
+            boolean isForeAftBow = Sail.specOf(spec.bowSail().defaultBlockState()).foreAft();
+            if (isForeAftBow) {
+                // Triangular bowsprit jib rising cleanly above the bowsprit
+                for (int dy = 1; dy <= 3; dy++) {
+                    int rowLen = 4 - dy;
+                    for (int i = 1; i <= rowLen; i++) {
+                        b.put(new BlockPos(0, dy, zMax + i), spec.bowSail().defaultBlockState()
+                            .setValue(Sail.FACING, Direction.EAST)
+                            .setValue(Sail.TOP, dy == 3)
+                            .setValue(Sail.BOTTOM, dy == 1));
+                    }
+                }
+            } else {
+                // Ballooning spinnaker / spritsail at the bow
+                for (int x = -1; x <= 1; x++) {
+                    b.put(new BlockPos(x, 3, zMax + 2), Fleet.mast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.X));
+                    for (int dy = 1; dy <= 2; dy++) {
+                        b.put(new BlockPos(x, 3 - dy, zMax + 2), spec.bowSail().defaultBlockState()
+                            .setValue(Sail.FACING, Direction.NORTH)
+                            .setValue(Sail.TOP, dy == 1)
+                            .setValue(Sail.BOTTOM, dy == 2));
+                    }
+                }
+            }
+        }
+
+        // Deck cargo & furnishings so NPC ships look lived-in and detailed
+        if (beam >= 2 && zMax - zMin >= 10) {
+            b.put(new BlockPos(-Math.max(1, beam - 1), 0, zMid - 1), Blocks.BARREL.defaultBlockState());
+            b.put(new BlockPos(Math.max(1, beam - 1), 0, zMid - 1), Blocks.BARREL.defaultBlockState());
+            if (beam >= 3) {
+                b.put(new BlockPos(-1, 0, zMax - 2), Blocks.BARREL.defaultBlockState());
+                b.put(new BlockPos(1, 0, zMax - 2), Fleet.bollard.defaultBlockState());
+                b.put(new BlockPos(0, 0, zMax - 1), Blocks.LANTERN.defaultBlockState());
+            }
         }
 
         // 3. Underwater rudder(s) under the stern keel
@@ -164,8 +236,8 @@ final class Shipyard {
                 int cz = Math.min(zMax - 3, startZ + i * 3);
                 int sideX = Math.min(beam, Math.max(1, Math.min(cz - zMin, zMax - cz)));
                 if (sideX >= 2) {
-                    b.put(new BlockPos(-sideX, 0, cz), Fleet.cannon.defaultBlockState().setValue(Furniture.FACING, Direction.WEST));
-                    b.put(new BlockPos(sideX, 0, cz), Fleet.cannon.defaultBlockState().setValue(Furniture.FACING, Direction.EAST));
+                    b.put(new BlockPos(-sideX, 0, cz), spec.cannonBlock().defaultBlockState().setValue(Furniture.FACING, Direction.WEST));
+                    b.put(new BlockPos(sideX, 0, cz), spec.cannonBlock().defaultBlockState().setValue(Furniture.FACING, Direction.EAST));
                 }
             }
         }
@@ -179,8 +251,19 @@ final class Shipyard {
         for (int idx = 0; idx < mastZ.length; idx++) {
             int mz = mastZ[idx];
             int mastH = 6 + depth * 2 + (idx == mastZ.length / 2 ? 2 : 0);
-            for (int y = 0; y < mastH; y++) b.put(new BlockPos(0, y, mz), Fleet.mast.defaultBlockState());
+            boolean useForeAft = spec.foreAftMain() || (spec.mixedMizzen() && idx == 0);
+            Block mastBlock = useForeAft ? Fleet.gaffMast : Fleet.mast;
+            for (int y = 0; y < mastH; y++) b.put(new BlockPos(0, y, mz), mastBlock.defaultBlockState());
             b.put(new BlockPos(0, mastH, mz), Fleet.spire.defaultBlockState());
+
+            // Crow's nest lookout platform near top of main masts on larger ships
+            if (spec.crowsNest() && mastH >= 10 && !useForeAft) {
+                int nestY = mastH - 2;
+                for (int nx = -1; nx <= 1; nx++) for (int nz = -1; nz <= 1; nz++) {
+                    if (nx == 0 && nz == 0) continue;
+                    b.put(new BlockPos(nx, nestY, mz + nz), spec.deckPlank().defaultBlockState());
+                }
+            }
 
             // Shrouds on both sides
             int shroudX = Math.max(1, beam - 1);
@@ -191,21 +274,47 @@ final class Shipyard {
                 }
             }
 
-            // Yards & sails (1 tier on small ships, 2 tiers on larger ships)
-            int tiers = mastH >= 11 ? 2 : 1;
-            for (int t = 0; t < tiers; t++) {
-                int yardY = mastH - 1 - t * 4;
-                int span = Math.min(beam + 1, 2 + t);
-                for (int x = -span; x <= span; x++) {
-                    b.put(new BlockPos(x, yardY, mz + 1),
-                        Fleet.mast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.X));
-                    int sailRows = 3;
-                    for (int dy = 1; dy <= sailRows; dy++) {
-                        if (yardY - dy < 1) continue;
-                        var cloth = Fleet.sail.defaultBlockState()
-                            .setValue(Sail.TOP, dy == 1)
-                            .setValue(Sail.BOTTOM, dy == sailRows);
-                        b.put(new BlockPos(x, yardY - dy, mz + 1), cloth);
+            if (useForeAft) {
+                // Fore-and-aft rig on gaff_mast: raised boom at y=2 + triangular/gaff/lateen/junk/storm/crab-claw sail!
+                Block faSail = (spec.mixedMizzen() && !spec.foreAftMain()) ? spec.upperSail() : spec.mainSail();
+                int boomY = 2;
+                int boomLen = Math.min(5, Math.max(3, (mastH - boomY) - 1));
+                int maxAft = mz - Math.max(zMin + 1, 1);
+                boomLen = Math.min(boomLen, Math.max(2, maxAft));
+                // Horizontal boom extending aft (-Z) from the gaff_mast
+                for (int i = 1; i <= boomLen; i++) {
+                    b.put(new BlockPos(0, boomY, mz - i), Fleet.gaffMast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.Z));
+                }
+                int sailTopY = mastH - 1;
+                int h = Math.max(1, sailTopY - boomY);
+                boolean tri = Sail.isTriangular(faSail) || faSail == Fleet.crabClawSail;
+                for (int y = boomY + 1; y <= sailTopY; y++) {
+                    int rowLen = tri ? Math.max(1, (int) Math.round(boomLen * (double) (sailTopY - y + 1) / h)) : boomLen;
+                    for (int i = 1; i <= rowLen; i++) {
+                        b.put(new BlockPos(0, y, mz - i), faSail.defaultBlockState()
+                            .setValue(Sail.FACING, Direction.EAST)
+                            .setValue(Sail.TOP, y == sailTopY)
+                            .setValue(Sail.BOTTOM, y == boomY + 1));
+                    }
+                }
+            } else {
+                // Square rig: 1-2 tiers of yards with mainSail on lower yard & upperSail (e.g. studding/royal) on top yard
+                int tiers = mastH >= 11 ? 2 : 1;
+                for (int t = 0; t < tiers; t++) {
+                    int yardY = mastH - 1 - t * 4;
+                    int span = Math.min(beam + 1, 2 + t);
+                    Block tierSail = (t == 0 && tiers >= 2) ? spec.upperSail() : spec.mainSail();
+                    for (int x = -span; x <= span; x++) {
+                        b.put(new BlockPos(x, yardY, mz + 1),
+                            Fleet.mast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.X));
+                        int sailRows = 3;
+                        for (int dy = 1; dy <= sailRows; dy++) {
+                            if (yardY - dy < 1) continue;
+                            var cloth = tierSail.defaultBlockState()
+                                .setValue(Sail.TOP, dy == 1)
+                                .setValue(Sail.BOTTOM, dy == sailRows);
+                            b.put(new BlockPos(x, yardY - dy, mz + 1), cloth);
+                        }
                     }
                 }
             }
