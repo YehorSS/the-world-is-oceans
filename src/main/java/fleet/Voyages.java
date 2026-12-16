@@ -14,6 +14,18 @@ final class Voyages {
     };
     private static final int[] LENGTH = {14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 15};
 
+    private static final double[] FLOAT_OFFSET = new double[NAMES.length];
+
+    /** Exact helm Y offset above sea level so each NPC vessel floats at its real Archimedes waterline (dry main deck!). */
+    static double floatOffset(int kind) {
+        int k = Math.clamp(kind, 0, NAMES.length - 1);
+        if (FLOAT_OFFSET[k] == 0.0) {
+            var h = new Hydrostatics(model(k));
+            FLOAT_OFFSET[k] = Math.max(1.35, -h.equilibriumY() + 0.35);
+        }
+        return FLOAT_OFFSET[k];
+    }
+
     static List<Part> model(int kind) {
         int k = Math.clamp(kind, 0, NAMES.length - 1);
         return switch (k) {
@@ -75,7 +87,7 @@ final class Voyages {
             if (!navigable(level, p.getCenter(), yaw, kind)) continue;
             Ship s = new Ship(Fleet.ship, level);
             s.setVoyage(kind);
-            s.setPos(p.getX() + 0.5, p.getY() + 1.35, p.getZ() + 0.5);
+            s.setPos(p.getX() + 0.5, p.getY() + floatOffset(kind), p.getZ() + 0.5);
             s.setYRot(yaw);
             // Populate NPC vessel with a visible living crew (Captain + Sailors)
             s.crew.add(Crew.Member.hire(s, Crew.Role.CAPTAIN, 0));
@@ -105,8 +117,10 @@ final class Voyages {
                 s.setVoyage(kind);
                 s.caravanId = route.id;
                 s.caravanDest = to;
-                s.setPos(p.getX() + 0.5, p.getY() + 1.35, p.getZ() + 0.5);
+                s.setPos(p.getX() + 0.5, p.getY() + floatOffset(kind), p.getZ() + 0.5);
                 s.setYRot(heading);
+                s.crew.add(Crew.Member.hire(s, Crew.Role.CAPTAIN, 0));
+                s.crew.add(Crew.Member.hire(s, Crew.Role.SAILOR, 1));
                 s.setCustomName(Component.translatable("fleet.caravanName",
                     Component.translatable("fleet.good" + route.good)));
                 level.addFreshEntity(s);
@@ -160,7 +174,8 @@ final class Voyages {
         var beam = new Vec3(forward.z * 2, 0, -forward.x * 2);
         double front = sea.height(pos.x + bow.x, pos.z + bow.z), back = sea.height(pos.x - bow.x, pos.z - bow.z);
         double port = sea.height(pos.x + beam.x, pos.z + beam.z), starboard = sea.height(pos.x - beam.x, pos.z - beam.z);
-        double rise = ((front + back + port + starboard) / 4 - ship.voyageHeave) * .13;
+        double targetY = world.getSeaLevel() + floatOffset(ship.voyage) + (front + back + port + starboard) / 4;
+        double rise = (targetY - pos.y) * .13;
         ship.voyageHeave += rise;
         ship.setPos(pos.add(0, rise, 0));
         ship.attitude((float) Math.clamp(ship.roll() * .86 + .14 * (port - starboard) / 4, -.17, .17),

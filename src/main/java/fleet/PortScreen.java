@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Items;
+import java.util.List;
 import java.util.Locale;
 
 final class PortScreen extends LetterScreen {
@@ -13,8 +14,33 @@ final class PortScreen extends LetterScreen {
     private int page;
     private int goodsPage;
     private int shipPage;
+    private int selectedShip = 1;
     private int hireRole;
     private final int[] market;
+
+    private record ShipPreview(List<Part> parts, int blocks, int massTons, int sails, int cannons,
+            double maxKnots, int minZ, int maxZ, int minY, int maxY, double waterY) {}
+    private static final java.util.Map<Integer, ShipPreview> PREVIEWS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static ShipPreview previewFor(int cls) {
+        return PREVIEWS.computeIfAbsent(cls, c -> {
+            var hull = Shipyard.design(c);
+            var h = new Hydrostatics(hull);
+            int cannons = 0, minZ = 0, maxZ = 0, minY = 0, maxY = 0;
+            for (var p : hull) {
+                if (Cannon.isCannon(p.state())) cannons++;
+                minZ = Math.min(minZ, p.pos().getZ());
+                maxZ = Math.max(maxZ, p.pos().getZ());
+                minY = Math.min(minY, p.pos().getY());
+                maxY = Math.max(maxY, p.pos().getY());
+            }
+            double knots = h.canvas > 0
+                ? new Sailing.Wind(0, 100).speedPerTick(0, 0, h.canvas, h.mass) * Sailing.KNOTS
+                : 3.5;
+            return new ShipPreview(hull, hull.size(), (int) Math.round(h.mass), h.canvas, cannons,
+                knots, minZ, maxZ, minY, maxY, h.equilibriumY());
+        });
+    }
 
     static void initNetwork() {
         ClientPlayNetworking.registerGlobalReceiver(Exchange.View.TYPE, (view, ctx) ->
@@ -41,7 +67,15 @@ final class PortScreen extends LetterScreen {
                 return;
             }
             if (action == -11) {
-                shipPage = (shipPage + 1) % 3;
+                int maxCls = Shipyard.maxClassForTier(offer.tier());
+                int pages = (maxCls + 2) / 3;
+                shipPage = (shipPage + 1) % Math.max(1, pages);
+                selectedShip = Math.min(maxCls, shipPage * 3 + 1);
+                rebuildWidgets();
+                return;
+            }
+            if (action <= -20 && action >= -30) {
+                selectedShip = -action - 19;
                 rebuildWidgets();
                 return;
             }
@@ -83,24 +117,40 @@ final class PortScreen extends LetterScreen {
         y += 29;
         if (page == 0) {
             int maxCls = Shipyard.maxClassForTier(offer.tier());
+            selectedShip = Math.clamp(selectedShip, 1, maxCls);
             int pages = (maxCls + 2) / 3;
             if (shipPage >= pages) shipPage = 0;
             int start = shipPage * 3 + 1;
             int end = Math.min(maxCls, start + 2);
+            // Left column: ship class selector buttons
             for (int cls = start; cls <= end; cls++) {
-                int act = cls <= 3 ? (2 + cls) : (66 + cls);
-                button(act, x, y + 22 * (cls - start), 300, Component.translatable("fleet.buy" + cls, Port.price(cls)));
+                String clsName = switch (cls) {
+                    case 1 -> "Плот";
+                    case 2 -> "Шлюп";
+                    case 3 -> "Куттер";
+                    case 4 -> "Шхуна";
+                    case 5 -> "Бриг";
+                    case 6 -> "Каравелла";
+                    default -> "Галеон";
+                };
+                String prefix = cls == selectedShip ? "▸ " : "";
+                button(-19 - cls, x, y + 22 * (cls - start), 124, Component.literal(prefix + clsName + " · " + Port.price(cls)));
             }
             if (pages > 1) {
-                button(-11, x, y + 94, 300, Component.translatable("fleet.moreShips", shipPage + 1, pages));
+                button(-11, x, y + 68, 124, Component.translatable("fleet.moreShips", shipPage + 1, pages));
             }
+            // Right column: Buy selected ship button (below miniature & specs)
+            int buyAct = selectedShip <= 3 ? (2 + selectedShip) : (66 + selectedShip);
+            button(buyAct, x + 132, y + 72, 168, Component.translatable("fleet.buy" + selectedShip, Port.price(selectedShip)));
+
+            // Bottom row: docked ship register / sell / insure
             if (offer.quote() != 0) {
                 if (offer.quote() < 0) {
-                    button(1, x, y + 70, 300, Component.translatable("fleet.register", number()));
+                    button(1, x, y + 96, 300, Component.translatable("fleet.register", number()));
                 } else {
-                    button(2, x, y + 70, 148, Component.translatable("fleet.sell", number(), offer.quote()));
+                    button(2, x, y + 96, 148, Component.translatable("fleet.sell", number(), offer.quote()));
                     if (m(20) == 0)
-                        button(22, x + 152, y + 70, 148, Component.translatable("fleet.insure", m(21)));
+                        button(22, x + 152, y + 96, 148, Component.translatable("fleet.insure", m(21)));
                 }
             }
         } else if (page == 1) {
@@ -186,8 +236,9 @@ final class PortScreen extends LetterScreen {
         line(graphics, Component.translatable("fleet.stage" + m(0))
             .append("   •   ").append(Component.translatable("fleet.wallet", FleetClient.crowns)), x, y - 95, WINE);
         if (page == 0) {
-            if (offer.quote() == 0) line(graphics, Component.translatable("fleet.none"), x, y + 31, NAVY);
-            else if (m(20) == 1) line(graphics, Component.translatable("fleet.insuredBadge"), x + 75, y + 31, NAVY);
+            drawShipPreview(graphics, width / 2 - 18, height / 2 - 47, 168, 70, selectedShip);
+            if (offer.quote() == 0) line(graphics, Component.translatable("fleet.none"), x, y + 58, NAVY);
+            else if (m(20) == 1) line(graphics, Component.translatable("fleet.insuredBadge"), x + 75, y + 58, NAVY);
         } else if (page == 1) {
             line(graphics, Component.translatable("fleet.spec",
                 Component.translatable("fleet.good" + m(13)),
@@ -208,5 +259,50 @@ final class PortScreen extends LetterScreen {
             line(graphics, Component.translatable("fleet.routesStatus", m(18), m(19), m(22)), x, y + 26, NAVY);
             if (m(24) == 0) line(graphics, Component.translatable("fleet.needPort"), x, y + 42, WINE);
         }
+    }
+
+    private void drawShipPreview(GuiGraphicsExtractor g, int px, int py, int pw, int ph, int cls) {
+        var pv = previewFor(cls);
+        int boxH = 46;
+        // Dark-navy blueprint box for the live 2D side-profile ship miniature
+        g.fill(px, py, px + pw, py + boxH, 0xE6102030);
+        g.fill(px, py, px + pw, py + 1, 0xFFB88A49);
+        g.fill(px, py + boxH - 1, px + pw, py + boxH, 0xFFB88A49);
+        g.fill(px, py, px + 1, py + boxH, 0xFFB88A49);
+        g.fill(px + pw - 1, py, px + pw, py + boxH, 0xFFB88A49);
+
+        int spanZ = Math.max(1, pv.maxZ - pv.minZ + 1);
+        int spanY = Math.max(1, pv.maxY - pv.minY + 1);
+        float scale = Math.min((pw - 12f) / spanZ, (boxH - 8f) / spanY);
+        int cell = Math.max(1, (int) Math.ceil(scale));
+        float ox = px + (pw - spanZ * scale) * 0.5f;
+        float oy = py + boxH - 4 - (0 - pv.minY) * scale;
+
+        // Ocean waterline band inside miniature
+        int waterPy = (int) Math.clamp(py + boxH - 4 - (pv.waterY - pv.minY) * scale, py + 2, py + boxH - 2);
+        g.fill(px + 1, waterPy, px + pw - 1, py + boxH - 1, 0x552277B8);
+
+        // Draw every block in 2D side profile (bow -> right, stern -> left)
+        for (var part : pv.parts) {
+            var st = part.state();
+            int color = 0xFF8C5A32;
+            if (Sail.isSail(st)) color = st.is(Fleet.lateenSail) || st.is(Fleet.junkSail) ? 0xFFE6C58C : 0xFFF5F1E3;
+            else if (Mast.isMast(st)) color = 0xFF5A371C;
+            else if (st.is(Fleet.wheel)) color = 0xFFFFD54F;
+            else if (Cannon.isCannon(st)) color = 0xFF333C47;
+            else if (st.is(Fleet.rudder)) color = 0xFF4B2E16;
+            else if (st.getLightEmission() > 0) color = 0xFFFFE57F;
+            int sx = (int) (ox + (part.pos().getZ() - pv.minZ) * scale);
+            int sy = (int) (py + boxH - 4 - (part.pos().getY() - pv.minY + 1) * scale);
+            if (sx >= px + 1 && sx + cell <= px + pw - 1 && sy >= py + 1 && sy + cell <= py + boxH - 1) {
+                g.fill(sx, sy, sx + cell, sy + cell, color);
+            }
+        }
+
+        // Live specs underneath miniature
+        String s1 = String.format(Locale.ROOT, "Блоки: %d · Масса: %dт", pv.blocks, pv.massTons);
+        String s2 = String.format(Locale.ROOT, "Паруса: %dм² · Пушки: %d · %.1f узл.", pv.sails, pv.cannons, pv.maxKnots);
+        g.text(font, font.plainSubstrByWidth(s1, pw), px + 2, py + boxH + 3, INK, false);
+        g.text(font, font.plainSubstrByWidth(s2, pw), px + 2, py + boxH + 13, NAVY, false);
     }
 }

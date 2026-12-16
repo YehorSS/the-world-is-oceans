@@ -41,19 +41,62 @@ final class VanillaHulls {
         Map<BlockPos, BlockState> b = loadNbt("/data/minecraft/structure/shipwreck/" + template + ".nbt",
             paletteIdx, 4, 8, 23);
 
-        // Convert any vanilla log masts/yardarms in with_mast.nbt into our Fleet.mast
+        // Convert any vanilla log masts/yardarms in with_mast.nbt into our Fleet.mast (and remove stray side yard stubs)
         var converted = new LinkedHashMap<BlockPos, BlockState>(b.size() + 128);
         for (var e : b.entrySet()) {
             BlockPos p = e.getKey();
             BlockState st = e.getValue();
             if ("with_mast".equals(template) && p.getY() >= -2 && st.is(net.minecraft.tags.BlockTags.LOGS)) {
                 Direction.Axis ax = st.hasProperty(RotatedPillarBlock.AXIS) ? st.getValue(RotatedPillarBlock.AXIS) : Direction.Axis.Y;
-                converted.put(p, Fleet.mast.defaultBlockState().setValue(Mast.AXIS, ax));
-            } else {
-                converted.put(p, st);
+                if (ax == Direction.Axis.Y && p.getX() == 0) {
+                    converted.put(p, Fleet.mast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.Y));
+                }
+                continue; // clean horizontal log yardarms so our own yards & sails mount cleanly
             }
+            converted.put(p, st);
         }
         b = converted;
+
+        // Seal lower hull bilge (ny = -7..-4, i.e. orig y = 1..4) so Mojang's trapdoors/stair-gaps never flood the hold!
+        // Ensures Hydrostatics detects a huge watertight air-pocket hold below the main deck (ny = -4) so main deck floats dry.
+        for (int z = 1; z <= 18; z++) {
+            for (int x = -3; x <= 3; x++) {
+                // Solid watertight main deck at ny = -4 (replaces open trapdoors/gaps)
+                BlockPos dp = new BlockPos(x, -4, z);
+                BlockState ds = b.get(dp);
+                if (Math.abs(x) <= 2 && (ds == null || ds.getBlock() instanceof TrapDoorBlock)) {
+                    b.put(dp, Blocks.SPRUCE_PLANKS.defaultBlockState());
+                }
+                // Solid watertight keel/bilge bottom at ny = -7 so flood-fill never leaks through bottom stairs
+                if (Math.abs(x) <= 2 && z >= 4 && z <= 16) {
+                    BlockPos kp = new BlockPos(x, -7, z);
+                    BlockState ks = b.get(kp);
+                    if (ks == null || !ks.isSolidRender()) {
+                        b.put(kp, Blocks.DARK_OAK_PLANKS.defaultBlockState());
+                    }
+                }
+            }
+            // Watertight side bulwarks below main deck (ny = -6..-5)
+            if (z >= 4 && z <= 16) {
+                for (int y = -6; y <= -5; y++) {
+                    for (int sx : new int[]{-3, 3}) {
+                        BlockPos wp = new BlockPos(sx, y, z);
+                        BlockState ws = b.get(wp);
+                        if (ws == null || !ws.isSolidRender()) {
+                            b.put(wp, Blocks.SPRUCE_PLANKS.defaultBlockState());
+                        }
+                    }
+                }
+            }
+        }
+        // Watertight bulkheads closing fore (z=4) & aft (z=16) ends of the sealed hold
+        for (int bz : new int[]{4, 16}) {
+            for (int y = -6; y <= -5; y++) {
+                for (int x = -2; x <= 2; x++) {
+                    b.put(new BlockPos(x, y, bz), Blocks.SPRUCE_PLANKS.defaultBlockState());
+                }
+            }
+        }
 
         // Guarantee solid deck under helm (0,-1,0), clear space behind helm (0,0,-1..-2), and place helm + underwater rudder
         b.put(new BlockPos(0, -1, 0), Blocks.SPRUCE_PLANKS.defaultBlockState());
@@ -131,8 +174,11 @@ final class VanillaHulls {
                     }
                 }
             } else {
+                // Clean bowsprit gaff_mast boom with smooth triangular jib
+                var zBoom = Fleet.gaffMast.defaultBlockState().setValue(Mast.AXIS, Direction.Axis.Z);
                 for (int k = 0; k < 4; k++) {
                     int z = 19 + k;
+                    b.put(new BlockPos(0, 0, z), zBoom);
                     for (int y = 1; y <= 4 - k; y++) {
                         b.put(new BlockPos(0, y, z), bowSail.defaultBlockState().setValue(Sail.FACING, Direction.EAST));
                     }
@@ -147,6 +193,29 @@ final class VanillaHulls {
         // Original end_city/ship.nbt: X=0..12 (center 6), Y=0..23, Z=0..28 (dragon head bow=0, stern=28)
         // Rotate 180 deg so bow (+Z) has Dragon Head, helm at (0,0,0) = orig (6, 10, 23)
         Map<BlockPos, BlockState> b = loadNbt("/data/minecraft/structure/end_city/ship.nbt", 0, 6, 10, 23);
+
+        // Seal lower purpur hold (ny = -9..-5, orig y = 1..5) so the End Ship floats high and dry!
+        for (int z = 3; z <= 17; z++) {
+            for (int x = -3; x <= 3; x++) {
+                if (Math.abs(x) <= 2) {
+                    BlockPos kp = new BlockPos(x, -9, z);
+                    if (!b.containsKey(kp) || !b.get(kp).isSolidRender()) b.put(kp, Blocks.PURPUR_BLOCK.defaultBlockState());
+                    BlockPos dp = new BlockPos(x, -5, z);
+                    if (!b.containsKey(dp) || !b.get(dp).isSolidRender()) b.put(dp, Blocks.PURPUR_BLOCK.defaultBlockState());
+                }
+            }
+            for (int y = -8; y <= -6; y++) {
+                for (int sx : new int[]{-3, 3}) {
+                    BlockPos wp = new BlockPos(sx, y, z);
+                    if (!b.containsKey(wp) || !b.get(wp).isSolidRender()) b.put(wp, Blocks.PURPUR_BLOCK.defaultBlockState());
+                }
+            }
+        }
+        for (int bz : new int[]{3, 17}) {
+            for (int y = -8; y <= -6; y++) {
+                for (int x = -2; x <= 2; x++) b.put(new BlockPos(x, y, bz), Blocks.PURPUR_BLOCK.defaultBlockState());
+            }
+        }
 
         // Ensure dry helm deck & clear standing space behind helm
         b.put(new BlockPos(0, -1, 0), Blocks.PURPUR_BLOCK.defaultBlockState());

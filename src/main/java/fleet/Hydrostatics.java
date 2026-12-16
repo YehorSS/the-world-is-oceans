@@ -157,6 +157,20 @@ final class Hydrostatics {
         }
         return -1;
     }
+
+    /** Exact local Y of the equilibrium waterline where submerged buoyancy equals ship mass. */
+    double equilibriumY() {
+        double vol = 0;
+        for (Layer layer : layers) {
+            double lv = 0;
+            for (Cell c : layer.cells) lv += c.volume;
+            if (lv > 1e-6 && vol + lv >= mass) {
+                return layer.y + Math.clamp((mass - vol) / lv, 0.0, 1.0);
+            }
+            vol += lv;
+        }
+        return layers.length > 0 ? layers[layers.length - 1].y + 1.0 : 0.0;
+    }
 }
 
 
