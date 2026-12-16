@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " G ",
+    "GPG",
+    " L "
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "P": "#minecraft:planks",
+    "L": "#minecraft:logs"
+  },
+  "result": {
+    "id": "tidal_fleet:figurehead",
+    "count": 1
+  }
+}

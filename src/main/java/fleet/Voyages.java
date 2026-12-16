@@ -8,11 +8,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 
 final class Voyages {
-    static final String[] NAMES = {
-        "sloop", "cutter", "schooner", "brig", "caravel", "galleon", "frigate", "liner",
-        "junk", "brigantine", "yacht", "proa", "end_ship"
-    };
-    private static final int[] LENGTH = {14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 15};
+    static final String[] NAMES = NavalArchitect.KEYS;
+    private static final int[] LENGTH = {6, 8, 10, 11, 12, 13, 15, 15, 15, 15, 16, 17, 18, 20, 22};
 
     private static final double[] FLOAT_OFFSET = new double[NAMES.length];
 
@@ -27,35 +24,7 @@ final class Voyages {
     }
 
     static List<Part> model(int kind) {
-        int k = Math.clamp(kind, 0, NAMES.length - 1);
-        return switch (k) {
-            // 0: Bermuda Sloop (Vanilla Birch/Oak shipwreck hull + Bermuda sails + Jib)
-            case 0 -> VanillaHulls.shipwreck("rightsideup_full", 7, Fleet.bermudaSail, Fleet.bermudaSail, Fleet.jibSail, true, false, 0, Fleet.cannon);
-            // 1: Coastal Cutter (Vanilla Oak/Spruce shipwreck hull + Gaff & Staysail + Jib)
-            case 1 -> VanillaHulls.shipwreck("rightsideup_full", 4, Fleet.gaffSail, Fleet.staysail, Fleet.jibSail, true, false, 1, Fleet.cannon);
-            // 2: Schooner (Vanilla Oak/Spruce shipwreck hull + Gaff & Bermuda + Jib)
-            case 2 -> VanillaHulls.shipwreck("rightsideup_full", 0, Fleet.gaffSail, Fleet.bermudaSail, Fleet.jibSail, true, false, 2, Fleet.cannon);
-            // 3: Merchant Brig (Vanilla 3-mast shipwreck with_mast + Square + Studding + Jib)
-            case 3 -> VanillaHulls.shipwreck("with_mast", 4, Fleet.sail, Fleet.studdingSail, Fleet.jibSail, false, false, 2, Fleet.cannon);
-            // 4: Mediterranean Caravel (Vanilla Jungle/Spruce shipwreck + 3 Lateen sails + Jib)
-            case 4 -> VanillaHulls.shipwreck("rightsideup_full", 1, Fleet.lateenSail, Fleet.lateenSail, Fleet.jibSail, true, false, 2, Fleet.cannon);
-            // 5: Royal Galleon (Vanilla Dark Oak/Spruce with_mast + Square + Lateen mizzen + Culverins)
-            case 5 -> VanillaHulls.shipwreck("with_mast", 3, Fleet.sail, Fleet.lateenSail, Fleet.jibSail, false, true, 3, Fleet.longCannon);
-            // 6: Naval Frigate (Vanilla Dark Oak/Spruce with_mast + Square + Gaff mizzen + Culverins)
-            case 6 -> VanillaHulls.shipwreck("with_mast", 6, Fleet.sail, Fleet.gaffSail, Fleet.jibSail, false, true, 4, Fleet.longCannon);
-            // 7: Ship of the Line (Vanilla Dark Oak/Jungle with_mast + Square + Studding + Spinnaker + Heavy Mortars)
-            case 7 -> VanillaHulls.shipwreck("with_mast", 2, Fleet.sail, Fleet.studdingSail, Fleet.spinnakerSail, false, false, 4, Fleet.heavyMortar);
-            // 8: Eastern War Junk (Vanilla Jungle/Spruce shipwreck + 3 battened Junk sails)
-            case 8 -> VanillaHulls.shipwreck("rightsideup_full", 5, Fleet.junkSail, Fleet.junkSail, null, true, false, 2, Fleet.cannon);
-            // 9: Nordic Storm Brigantine (Vanilla Dark Oak shipwreck + Square foremast + Storm Sail + Staysail)
-            case 9 -> VanillaHulls.shipwreck("rightsideup_full", 3, Fleet.sail, Fleet.stormSail, Fleet.staysail, false, true, 2, Fleet.cannon);
-            // 10: Racing Yacht (Vanilla Birch/Oak shipwreck + Bermuda sails + Spinnaker)
-            case 10 -> VanillaHulls.shipwreck("rightsideup_full", 7, Fleet.bermudaSail, Fleet.bermudaSail, Fleet.spinnakerSail, true, false, 0, Fleet.cannon);
-            // 11: Polynesian Proa (Vanilla Jungle shipwreck + twin Crab-Claw sails)
-            case 11 -> VanillaHulls.shipwreck("rightsideup_full", 1, Fleet.crabClawSail, Fleet.crabClawSail, null, true, false, 0, Fleet.cannon);
-            // 12: Vanilla End Ship (Mojang end_city/ship.nbt + Dragon Head + Square/Studding + Spinnaker + Culverins)
-            default -> VanillaHulls.endShip(Fleet.sail, Fleet.spinnakerSail, Fleet.longCannon);
-        };
+        return NavalArchitect.build(Math.clamp(kind, 0, NAMES.length - 1) + 1);
     }
 
     /** Spawn purposeful, rarer merchant/patrol vessels (4-6x rarer than 1.3.0; tied to real ports when available). */

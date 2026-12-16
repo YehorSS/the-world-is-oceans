@@ -56,13 +56,25 @@ final class Port extends Block {
     }
 
     private static Ship nearest(ServerPlayer player, BlockPos desk) {
-        return player.level().getEntitiesOfClass(Ship.class,new AABB(desk).inflate(24),
-            s -> !s.isRemoved() && s.ownedBy(player) && s.position().closerThan(desk.getCenter(),24))
+        return player.level().getEntitiesOfClass(Ship.class, new AABB(desk).inflate(64),
+            s -> !s.isRemoved() && s.voyage < 0 && s.ownedBy(player) && s.position().closerThan(desk.getCenter(), 64))
             .stream().min(Comparator.comparingDouble(s -> s.position().distanceToSqr(desk.getCenter()))).orElse(null);
     }
 
     static int value(Ship ship) {
-        return Math.max(1, ship.parts.size()/5 + (int)ship.parts.stream().filter(p -> p.state().is(Blocks.IRON_BLOCK)).count());
+        double score = 0;
+        for (Part p : ship.parts) {
+            var st = p.state();
+            if (Cannon.isCannon(st)) score += st.is(Fleet.heavyMortar) ? 9.0 : st.is(Fleet.longCannon) ? 7.5 : 5.5;
+            else if (st.is(Fleet.figurehead)) score += 6.0;
+            else if (st.is(Fleet.cutwater) || st.is(Fleet.gallery)) score += 1.6;
+            else if (st.is(Fleet.pump) || st.is(Fleet.winch) || st.is(Fleet.anchor)) score += 2.8;
+            else if (Sail.isSail(st)) score += 1.0;
+            else if (Mast.isMast(st)) score += 0.75;
+            else if (st.is(Blocks.IRON_BLOCK)) score += 1.5;
+            else score += 0.22;
+        }
+        return Math.max(4, (int) Math.round(score));
     }
 
     static void open(ServerPlayer player, BlockPos pos) {
@@ -74,9 +86,10 @@ final class Port extends Block {
         int tier = Math.min(3,player.level().getBlockState(pos).getValue(SIZE));
         var eco = Economy.get(player.level());
         eco.ensureRivals();
-        // Clientbound action identifies the speaker. Zero is the unattended counter.
+        // Positive quote = registered ship appraisal; negative quote = unregistered player-built ship appraisal (both directly sellable!)
+        int quote = s == null ? 0 : (s.registered ? value(s) : -value(s));
         ServerPlayNetworking.send(player,new Order(pos,speaker,s==null ? "" : s.getStringUUID(),
-            s==null ? 0 : s.registered ? value(s) : -1,tier,
+            quote,tier,
             eco.town(player.level(),pos).snapshot(player.getStringUUID(), eco, s)));
     }
 
@@ -113,18 +126,23 @@ final class Port extends Block {
                 ship.registered = true;
                 ShipRegistry.registerOrUpdate(player.level(), ship);
                 player.sendSystemMessage(Component.translatable("fleet.registered",ship.number()));
-            } else if (action==2 && ship.registered && order.quote==value(ship)) {
+            } else if (action==2 && Math.abs(order.quote)==value(ship)) {
+                // Allow selling ANY player-built or purchased ship (whether registered or unregistered!)
                 if(ship.cargo.busy() || ship.cargo.loaded() || !ship.berths.empty() || ship.mooring.active()) {
                     Helm.fail(player,"busy"); return;
                 }
-                if (!player.level().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
-                        ship.extent().inflate(.25,2,.25), e -> !(e instanceof Crew.Sailor)).isEmpty()) { Helm.fail(player,"clear"); return; }
-                ShipRegistry.remove(player.level(), ship);
+                if (!player.level().getEntitiesOfClass(Player.class,
+                        ship.extent().inflate(.25, 1.5, .25), e -> !e.isSpectator() && Course.aboard(e) == ship).isEmpty()) {
+                    Helm.fail(player,"clear"); return;
+                }
+                int payout = value(ship);
+                if (ship.registered) ShipRegistry.remove(player.level(), ship);
                 ship.discard();
-                Wallet.change(player,order.quote);
+                Wallet.change(player, payout);
+                player.sendSystemMessage(Component.translatable("fleet.shipSoldOk", payout));
             }
-        } else if ((action>=3 && action<=5) || (action>=70 && action<=73)) {
-            int size = action<=5 ? (action-2) : (action-66);
+        } else if ((action>=3 && action<=5) || (action>=70 && action<=73) || (action>=101 && action<=100+Shipyard.CLASSES)) {
+            int size = action>=101 ? (action-100) : (action<=5 ? (action-2) : (action-66));
             if (size > Shipyard.maxClassForTier(tier)) { Helm.fail(player,"changed"); return; }
             Ship ship = Shipyard.prepare(player,pos,size);
             if (ship==null) { Helm.fail(player,"berth"); return; }

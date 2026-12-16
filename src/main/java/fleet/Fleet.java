@@ -20,7 +20,7 @@ public class Fleet implements ModInitializer {
     static Helm wheel;
     static Port port;
     static Block mast, gaffMast, sail, studdingSail, bermudaSail, gaffSail, staysail, jibSail, lateenSail, lugSail, spritSail, spinnakerSail, stormSail, junkSail, crabClawSail,
-        spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, longCannon, heavyMortar, rudder;
+        spire, winch, rail, gallery, shroud, pump, harborSign, bollard, anchor, cannon, longCannon, heavyMortar, rudder, cutwater, figurehead;
     static Item cannonball, chainShot, heavyShell, leadShot, swiftShot, heavySlug,
         ironReflexSight, tacticalScope, sniperScope, suppressor,
         flintlockPistol, navalMusket, sniperMusket, blunderbuss, cutlass, rapier,
@@ -85,6 +85,8 @@ public class Fleet implements ModInitializer {
         bollard=block("bollard",Furniture::new);
         anchor=block("anchor",Furniture::new);
         rudder=block("rudder",Rudder::new);
+        cutwater=block("cutwater",props -> new Furniture(props.strength(3.0f, 8.0f)));
+        figurehead=block("figurehead",props -> new Furniture(props.strength(2.5f, 6.0f)));
         cannon=block("cannon",props -> new Cannon(props.strength(3.0f).sound(SoundType.METAL)));
         longCannon=block("long_cannon",props -> new Cannon(props.strength(3.5f).sound(SoundType.METAL), 4.55, 0.004, 1.15, 1.15, 28));
         heavyMortar=block("heavy_mortar",props -> new Cannon(props.strength(4.0f).sound(SoundType.METAL), 2.50, 0.016, 1.75, 1.70, 44));
@@ -204,6 +206,8 @@ public class Fleet implements ModInitializer {
                 .displayItems((params, output) -> {
                     output.accept(sailorGuide);
                     output.accept(wheel);
+                    output.accept(cutwater);
+                    output.accept(figurehead);
                     output.accept(mast);
                     output.accept(gaffMast);
                     output.accept(sail);

@@ -1,0 +1,85 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "wood": "minecraft:block/dark_oak_planks",
+    "carve": "minecraft:block/stripped_spruce_log",
+    "gold": "minecraft:block/gold_block",
+    "bronze": "minecraft:block/raw_gold_block",
+    "gem": "minecraft:block/emerald_block",
+    "particle": "#gold"
+  },
+  "elements": [
+    {
+      "from": [4, 0, 10],
+      "to": [12, 16, 16],
+      "faces": {
+        "up": {"texture": "#wood"}, "down": {"texture": "#wood"},
+        "north": {"texture": "#wood"}, "south": {"texture": "#wood"},
+        "east": {"texture": "#wood"}, "west": {"texture": "#wood"}
+      }
+    },
+    {
+      "from": [5.5, 2, 3],
+      "to": [10.5, 13, 11],
+      "faces": {
+        "up": {"texture": "#gold"}, "down": {"texture": "#bronze"},
+        "north": {"texture": "#gold"}, "south": {"texture": "#gold"},
+        "east": {"texture": "#bronze"}, "west": {"texture": "#bronze"}
+      }
+    },
+    {
+      "from": [6, 6, -2.5],
+      "to": [10, 14.5, 4],
+      "faces": {
+        "up": {"texture": "#gold"}, "down": {"texture": "#bronze"},
+        "north": {"texture": "#gold"}, "south": {"texture": "#gold"},
+        "east": {"texture": "#gold"}, "west": {"texture": "#gold"}
+      }
+    },
+    {
+      "from": [6.8, 8.5, -4],
+      "to": [9.2, 11.5, -2.2],
+      "faces": {
+        "up": {"texture": "#bronze"}, "down": {"texture": "#bronze"},
+        "north": {"texture": "#bronze"}, "south": {"texture": "#bronze"},
+        "east": {"texture": "#bronze"}, "west": {"texture": "#bronze"}
+      }
+    },
+    {
+      "from": [5.7, 11.5, -1.5],
+      "to": [10.3, 13, 0.2],
+      "faces": {
+        "up": {"texture": "#gem"}, "down": {"texture": "#gem"},
+        "north": {"texture": "#gem"}, "south": {"texture": "#gem"},
+        "east": {"texture": "#gem"}, "west": {"texture": "#gem"}
+      }
+    },
+    {
+      "from": [5.5, 14.5, -1.5],
+      "to": [10.5, 16, 2.5],
+      "faces": {
+        "up": {"texture": "#gold"}, "down": {"texture": "#gold"},
+        "north": {"texture": "#gold"}, "south": {"texture": "#gold"},
+        "east": {"texture": "#gold"}, "west": {"texture": "#gold"}
+      }
+    },
+    {
+      "from": [2, 5, 5],
+      "to": [5.5, 14, 14],
+      "faces": {
+        "up": {"texture": "#gold"}, "down": {"texture": "#bronze"},
+        "north": {"texture": "#gold"}, "south": {"texture": "#carve"},
+        "east": {"texture": "#gold"}, "west": {"texture": "#gold"}
+      }
+    },
+    {
+      "from": [10.5, 5, 5],
+      "to": [14, 14, 14],
+      "faces": {
+        "up": {"texture": "#gold"}, "down": {"texture": "#bronze"},
+        "north": {"texture": "#gold"}, "south": {"texture": "#carve"},
+        "east": {"texture": "#gold"}, "west": {"texture": "#gold"}
+      }
+    }
+  ]
+}

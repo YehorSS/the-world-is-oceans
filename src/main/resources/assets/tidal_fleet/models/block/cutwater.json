@@ -1,0 +1,84 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "hull": "minecraft:block/stripped_spruce_log",
+    "stem": "minecraft:block/dark_oak_planks",
+    "brass": "minecraft:block/gold_block",
+    "copper": "minecraft:block/copper_block",
+    "particle": "#hull"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 12.5],
+      "to": [16, 16, 16],
+      "faces": {
+        "up": {"texture": "#hull"}, "down": {"texture": "#hull"},
+        "north": {"texture": "#hull"}, "south": {"texture": "#hull"},
+        "east": {"texture": "#hull"}, "west": {"texture": "#hull"}
+      }
+    },
+    {
+      "from": [1.5, 0, 9.5],
+      "to": [14.5, 16, 12.5],
+      "faces": {
+        "up": {"texture": "#hull"}, "down": {"texture": "#hull"},
+        "north": {"texture": "#hull"}, "south": {"texture": "#hull"},
+        "east": {"texture": "#hull"}, "west": {"texture": "#hull"}
+      }
+    },
+    {
+      "from": [3, 0, 6.5],
+      "to": [13, 16, 9.5],
+      "faces": {
+        "up": {"texture": "#hull"}, "down": {"texture": "#hull"},
+        "north": {"texture": "#hull"}, "south": {"texture": "#hull"},
+        "east": {"texture": "#hull"}, "west": {"texture": "#hull"}
+      }
+    },
+    {
+      "from": [4.5, 0, 3.5],
+      "to": [11.5, 16, 6.5],
+      "faces": {
+        "up": {"texture": "#hull"}, "down": {"texture": "#hull"},
+        "north": {"texture": "#hull"}, "south": {"texture": "#hull"},
+        "east": {"texture": "#hull"}, "west": {"texture": "#hull"}
+      }
+    },
+    {
+      "from": [6, 0, 1],
+      "to": [10, 16, 3.5],
+      "faces": {
+        "up": {"texture": "#stem"}, "down": {"texture": "#stem"},
+        "north": {"texture": "#stem"}, "south": {"texture": "#stem"},
+        "east": {"texture": "#stem"}, "west": {"texture": "#stem"}
+      }
+    },
+    {
+      "from": [7, 0, -1.5],
+      "to": [9, 16, 1.5],
+      "faces": {
+        "up": {"texture": "#stem"}, "down": {"texture": "#stem"},
+        "north": {"texture": "#copper"}, "south": {"texture": "#stem"},
+        "east": {"texture": "#stem"}, "west": {"texture": "#stem"}
+      }
+    },
+    {
+      "from": [6.75, 2, -1.7],
+      "to": [9.25, 4, 1.8],
+      "faces": {
+        "up": {"texture": "#brass"}, "down": {"texture": "#brass"},
+        "north": {"texture": "#brass"}, "south": {"texture": "#brass"},
+        "east": {"texture": "#brass"}, "west": {"texture": "#brass"}
+      }
+    },
+    {
+      "from": [6.75, 12, -1.7],
+      "to": [9.25, 14, 1.8],
+      "faces": {
+        "up": {"texture": "#brass"}, "down": {"texture": "#brass"},
+        "north": {"texture": "#brass"}, "south": {"texture": "#brass"},
+        "east": {"texture": "#brass"}, "west": {"texture": "#brass"}
+      }
+    }
+  ]
+}

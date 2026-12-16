@@ -532,8 +532,17 @@
   "fleet.guideP6L4": "• Для игры с друзьями: /ship invite <ник> [crew|coowner], /ship public true, /ship pay <ник> <сумма>, /crowns [ник] <сумма>.",
   "fleet.crownsGranted": "Баланс игрока %s обновлён: %s кр.",
   "fleet.crownsBalance": "Ваш баланс крон: %s кр.",
-  "fleet.junk": "Джонка",
+  "fleet.junk": "Императорская джонка",
   "fleet.brigantine": "Бригантина",
-  "fleet.yacht": "Яхта",
-  "fleet.proa": "Полинезийский парусник"
+  "fleet.yacht": "Гоночная яхта",
+  "fleet.proa": "Океанский катамаран",
+  "fleet.skiff": "Рыбацкий ял",
+  "fleet.longship": "Северный драккар",
+  "fleet.xebec": "Шебека",
+  "fleet.bomb_ketch": "Бомбардирский кеч",
+  "block.tidal_fleet.cutwater": "Форштевень (носовой клин)",
+  "block.tidal_fleet.figurehead": "Носовая фигура",
+  "fleet.myShipBtn": "Мой корабль · %s кр.",
+  "fleet.registerShort": "Регистрация · 2 кр.",
+  "fleet.shipSoldOk": "Корабль продан за %s кр."
 }

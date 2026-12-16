@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " P ",
+    "PCP",
+    "PLP"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "L": "#minecraft:logs",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "tidal_fleet:cutwater",
+    "count": 4
+  }
+}

@@ -532,8 +532,17 @@
   "fleet.guideP6L4": "• Co-op commands: /ship invite <player> [crew|coowner], /ship public true, /ship pay <player> <amount>, /crowns [player] <amount>.",
   "fleet.crownsGranted": "Updated %s's balance: %s cr.",
   "fleet.crownsBalance": "Your crown balance: %s cr.",
-  "fleet.junk": "War Junk",
+  "fleet.junk": "Imperial Junk",
   "fleet.brigantine": "Storm Brigantine",
-  "fleet.yacht": "Racing Yacht",
-  "fleet.proa": "Polynesian Proa"
+  "fleet.yacht": "Regatta Yacht",
+  "fleet.proa": "Ocean Catamaran",
+  "fleet.skiff": "Fishing Skiff",
+  "fleet.longship": "Nordic Longship",
+  "fleet.xebec": "Corsair Xebec",
+  "fleet.bomb_ketch": "Siege Bomb Ketch",
+  "block.tidal_fleet.cutwater": "Bow Cutwater Stem",
+  "block.tidal_fleet.figurehead": "Gilded Figurehead",
+  "fleet.myShipBtn": "My Ship · %s cr.",
+  "fleet.registerShort": "Register · 2 cr.",
+  "fleet.shipSoldOk": "Ship sold for %s cr."
 }

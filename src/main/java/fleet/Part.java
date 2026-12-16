@@ -20,6 +20,8 @@ record Part(BlockPos pos, BlockState state) {
 
     double volume() {
         if (state.is(Fleet.anchor)) return .32;
+        if (state.is(Fleet.cutwater)) return .92;
+        if (state.is(Fleet.figurehead)) return .55;
         if (Cannon.isCannon(state)) return .55;
         if (state.is(Fleet.rudder)) return .35;
         if (state.is(BlockTags.BEDS)) return .42;
@@ -51,6 +53,8 @@ record Part(BlockPos pos, BlockState state) {
 
     double mass() {
         if (state.is(Fleet.anchor)) return 1.35;
+        if (state.is(Fleet.cutwater)) return 0.36;
+        if (state.is(Fleet.figurehead)) return 0.24;
         if (Cannon.isCannon(state)) return 0.65;
         if (state.is(Fleet.rudder)) return 0.22;
         if (state.is(BlockTags.BEDS)) return .15;
@@ -79,6 +83,7 @@ record Part(BlockPos pos, BlockState state) {
     }
 
     boolean seals() {
+        if (state.is(Fleet.cutwater)) return true;
         if (state.is(BlockTags.WOODEN_STAIRS) || state.is(BlockTags.WOODEN_SLABS)
             || state.is(BlockTags.WOODEN_TRAPDOORS) || state.is(BlockTags.WOODEN_DOORS)) return true;
         return volume()==1 && !(state.getBlock() instanceof Furniture) && !Cargo.holds(state);

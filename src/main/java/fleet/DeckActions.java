@@ -124,6 +124,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         if(!Part.allowed(state)) { Helm.fail(player,"material");return; }
         if(state.hasProperty(HORIZONTAL_FACING)) {
             Direction facing = state.is(Fleet.rudder) && face.getAxis().isHorizontal() ? face.getOpposite()
+                : (state.is(Fleet.cutwater) || state.is(Fleet.figurehead)) && face.getAxis().isHorizontal() ? face
                 : (state.is(BlockTags.BEDS) || state.is(BlockTags.WOODEN_STAIRS) || Cannon.isCannon(state) || state.is(Fleet.rudder))
                     ? front : front.getOpposite();
             if (Sail.isSail(state)) facing = Sail.autoFacing(state, face, hit.part().state(), facing);

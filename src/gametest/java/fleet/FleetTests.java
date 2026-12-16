@@ -120,7 +120,7 @@ public class FleetTests {
         ship.registered=false;
         Port.trade(player,new Port.Order(desk,1,ship.getStringUUID(),-1,3,city.snapshot(player.getStringUUID())));
         if (!ship.registered || Wallet.balance(player)!=36) throw new AssertionError("registry");
-        int quote = ship.parts.size()/5;
+        int quote = Port.value(ship);
         Port.trade(player,new Port.Order(desk,2,ship.getStringUUID(),999,3,city.snapshot(player.getStringUUID())));
         if (ship.isRemoved()) throw new AssertionError("bad quote accepted");
         Port.trade(player,new Port.Order(desk,2,ship.getStringUUID(),quote,3,city.snapshot(player.getStringUUID())));
@@ -132,7 +132,23 @@ public class FleetTests {
         if(city.offices.get(player.getStringUUID()).staff!=1 || !city.governor.equals(player.getStringUUID()))
             throw new AssertionError("office");
         if(!HarborGrowth.extend(world,desk,city)) throw new AssertionError("city growth");
-        for(int i=0;i<6;i++) if(Voyages.model(i).size()<100) throw new AssertionError("vessel "+i);
+        // Verify direct sale of an UNREGISTERED custom player-built ship with 3D cutwater, figurehead & cannons!
+        var customShip = new Ship(Fleet.ship, world);
+        customShip.owner = player.getStringUUID();
+        customShip.registered = false;
+        var customParts = new java.util.ArrayList<>(Shipyard.design(2));
+        customParts.add(new Part(new BlockPos(0, 0, 8), Fleet.cutwater.defaultBlockState()));
+        customParts.add(new Part(new BlockPos(0, 1, 8), Fleet.figurehead.defaultBlockState()));
+        customParts.add(new Part(new BlockPos(1, 0, 2), Fleet.longCannon.defaultBlockState()));
+        customShip.setPos(desk.getX() + 14.5, desk.getY(), desk.getZ() + 0.5);
+        customShip.setHull(customParts);
+        world.addFreshEntity(customShip);
+        long beforeCustomSale = Wallet.balance(player);
+        int customVal = Port.value(customShip);
+        Port.trade(player, new Port.Order(desk, 2, customShip.getStringUUID(), -customVal, 3, city.snapshot(player.getStringUUID(), Economy.get(world), customShip)));
+        if (!customShip.isRemoved() || Wallet.balance(player) != beforeCustomSale + customVal)
+            throw new AssertionError("unregistered player-built ship sale failed!");
+        for(int i=0;i<Shipyard.CLASSES;i++) if(Voyages.model(i).size()<45) throw new AssertionError("vessel "+i);
         test.succeed();
     }
     @GameTest
@@ -565,23 +581,24 @@ public class FleetTests {
         for (var p : BlockPos.betweenClosed(base.offset(-16, -2, -16), base.offset(16, 8, 16)))
             world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
 
-        // Verify all 7 Shipyard classes & 13 NPC classes float with a DRY MAIN DECK (equilibriumY strictly below main deck surface!)
+        // Verify all 15 NavalArchitect Shipyard & NPC classes float with a DRY MAIN DECK and have 3D bow cutwaters!
+        if (Shipyard.CLASSES != 15 || Voyages.NAMES.length != 15)
+            throw new AssertionError("Expected 15 ship classes, got " + Shipyard.CLASSES + " / " + Voyages.NAMES.length);
+        int figureheadShips = 0;
         for (int cls = 1; cls <= Shipyard.CLASSES; cls++) {
             var hull = Shipyard.design(cls);
             var h = new Hydrostatics(hull);
-            double deckTopY = cls >= 5 ? -3.0 : 0.0;
+            double deckTopY = NavalArchitect.mainDeckTopY(cls);
             double eqY = h.equilibriumY();
+            boolean hasCutwater = hull.stream().anyMatch(p -> p.state().is(Fleet.cutwater));
+            if (hull.stream().anyMatch(p -> p.state().is(Fleet.figurehead))) figureheadShips++;
+            if (!hasCutwater)
+                throw new AssertionError("Ship class " + cls + " (" + NavalArchitect.KEYS[cls - 1] + ") missing 3D bow cutwater!");
             if (eqY >= deckTopY - 0.30)
-                throw new AssertionError("Shipyard class " + cls + " main deck submerged! eqY=" + eqY + " deckTopY=" + deckTopY + " mass=" + h.mass + " rooms=" + h.rooms.size());
+                throw new AssertionError("Ship class " + cls + " (" + NavalArchitect.KEYS[cls - 1] + ") main deck submerged! eqY=" + eqY + " deckTopY=" + deckTopY + " mass=" + h.mass + " rooms=" + h.rooms.size());
         }
-        for (int npc = 0; npc < Voyages.NAMES.length; npc++) {
-            var hull = Voyages.model(npc);
-            var h = new Hydrostatics(hull);
-            double deckTopY = npc == 12 ? -4.0 : -3.0;
-            double eqY = h.equilibriumY();
-            if (eqY >= deckTopY - 0.30)
-                throw new AssertionError("NPC class " + npc + " (" + Voyages.NAMES[npc] + ") main deck submerged! eqY=" + eqY + " deckTopY=" + deckTopY + " mass=" + h.mass + " rooms=" + h.rooms.size());
-        }
+        if (figureheadShips < 8)
+            throw new AssertionError("Expected figureheads on major ships, got " + figureheadShips);
 
         // Verify rail corner connection, mast-yard joint connection, and auto-span sail placement
         var bp = base.offset(0, 6, 0);

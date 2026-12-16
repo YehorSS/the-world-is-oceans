@@ -8,45 +8,19 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
 final class Shipyard {
-    static final int CLASSES = 7;
+    static final int CLASSES = NavalArchitect.COUNT;
 
     static int maxClassForTier(int tier) {
-        return switch (Math.clamp(tier, 1, 3)) {
-            case 1 -> 2; // Raft, Sloop
-            case 2 -> 4; // + Cutter, Schooner
-            default -> 7; // + Brig, Caravel, Galleon
-        };
+        return NavalArchitect.maxClassForTier(tier);
     }
 
     static int price(int cls) {
-        return switch (cls) {
-            case 1 -> 12;   // Raft
-            case 2 -> 28;   // Sloop
-            case 3 -> 48;   // Cutter
-            case 4 -> 75;   // Schooner
-            case 5 -> 110;  // Brig
-            case 6 -> 145;  // Caravel
-            default -> 195; // Galleon
-        };
+        return NavalArchitect.price(cls);
     }
 
-    /** Symmetric, detailed hull designs with clear space behind the helm (local 0,0,0) and underwater rudders. */
+    /** 15 detailed ship classes built using real naval-architecture hull lofting & dedicated 3D bow blocks. */
     static List<Part> design(int size) {
-        if (size <= 1) return raft();
-        // Classes 5-7 (Brig, Caravel, Galleon) use Mojang's real vanilla Minecraft ship hulls rigged with our sails!
-        if (size == 5) return VanillaHulls.shipwreck("with_mast", 4, Fleet.sail, Fleet.studdingSail, Fleet.jibSail, false, false, 2, Fleet.cannon);
-        if (size == 6) return VanillaHulls.shipwreck("rightsideup_full", 1, Fleet.lateenSail, Fleet.lateenSail, Fleet.jibSail, true, false, 2, Fleet.cannon);
-        if (size >= 7) return VanillaHulls.shipwreck("with_mast", 3, Fleet.sail, Fleet.lateenSail, Fleet.jibSail, false, true, 3, Fleet.longCannon);
-        int halfLen = switch (size) {
-            case 2 -> 5;  // Sloop 11x5
-            case 3 -> 7;  // Cutter 15x5
-            default -> 9; // Schooner 19x7
-        };
-        int beam = size <= 3 ? 2 : 3;
-        int depth = size <= 2 ? 1 : 2;
-        int masts = size <= 3 ? 1 : 2;
-        int cannonsPerSide = size <= 2 ? 0 : size == 3 ? 1 : 2;
-        return buildVessel(halfLen, beam, depth, masts, cannonsPerSide, size, true);
+        return NavalArchitect.build(size);
     }
 
     private static List<Part> raft() {
@@ -347,7 +321,7 @@ final class Shipyard {
             maxY = Math.max(maxY, p.pos().getY());
         }
         int y = desk.getY() - 1;
-        for (int r = 10; r <= 28; r += 3) for (int i = 0; i < 16; i++) {
+        for (int r = 10; r <= 68; r += 4) for (int i = 0; i < 16; i++) {
             double angle = i * Math.PI / 8;
             var center = new BlockPos(desk.getX() + (int) Math.round(r * Math.sin(angle)), y,
                 desk.getZ() + (int) Math.round(r * Math.cos(angle)));
@@ -371,7 +345,8 @@ final class Shipyard {
             ship.owner = player.getStringUUID();
             ship.registered = true;
             ship.setHull(hull);
-            ship.setPos(center.getX() + 0.5, y + 1.6, center.getZ() + 0.5);
+            double floatH = ship.hydro != null ? Math.max(1.4, -ship.hydro.equilibriumY() + 0.35) : 1.6;
+            ship.setPos(center.getX() + 0.5, y + floatH, center.getZ() + 0.5);
             return ship;
         }
         return null;
