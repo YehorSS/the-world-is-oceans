@@ -302,11 +302,20 @@ final class Crew {
     // --- Server tick: spawn physical sailors, active duties, wages, XP, mood ---
 
     static void tickShip(ServerLevel world, Ship ship) {
-        if (ship.voyage >= 0 || ship.parts.isEmpty()) return;
+        if (ship.parts.isEmpty()) return;
+        if (ship.voyage >= 0) {
+            if (ship.crew.isEmpty()) {
+                ship.crew.add(Member.hire(ship, Role.CAPTAIN, 0));
+                ship.crew.add(Member.hire(ship, Role.SAILOR, 1));
+                ship.crew.add(Member.hire(ship, Role.GUNNER, 2));
+            }
+            if (ship.tickCount <= 2 || ship.tickCount % 20 == 0) syncEntities(world, ship);
+            return;
+        }
         if (ship.crew.isEmpty() && ship.sailors > 0) ship.ensureCrewFromLegacy();
         if (ship.crew.isEmpty()) return;
 
-        if (ship.tickCount % 20 == 0) syncEntities(world, ship);
+        if (ship.tickCount <= 2 || ship.tickCount % 20 == 0) syncEntities(world, ship);
 
         // Carpenter auto-repairs sail wear
         if (ship.tickCount % 100 == 0 && ship.sailDamage() > 0) {

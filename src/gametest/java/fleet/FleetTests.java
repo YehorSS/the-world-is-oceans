@@ -949,6 +949,17 @@ public class FleetTests {
         if (ship.parts.size() != beforeMove || ship.layout.at.get(BlockPos.ZERO) == null || !ship.layout.at.get(BlockPos.ZERO).state().is(Fleet.wheel))
             throw new AssertionError("helm relocation failed");
         ship.relocateHelm(new BlockPos(0, 0, 1), net.minecraft.core.Direction.NORTH);
+        // Verify NPC ships actually spawn visible Crew.Sailor entities on deck
+        var npcTestShip = new Ship(Fleet.ship, world);
+        npcTestShip.setVoyage(3);
+        npcTestShip.setPos(ship.getX() + 18, ship.getY(), ship.getZ());
+        world.addFreshEntity(npcTestShip);
+        Crew.tickShip(world, npcTestShip);
+        var npcSailors = world.getEntitiesOfClass(Crew.Sailor.class, npcTestShip.extent().inflate(12), s -> s.shipId() == npcTestShip.getId());
+        if (npcSailors.size() < 3)
+            throw new AssertionError("NPC ship failed to spawn deck crew! got " + npcSailors.size());
+        npcSailors.forEach(net.minecraft.world.entity.Entity::discard);
+        npcTestShip.discard();
 
         // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
         Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);

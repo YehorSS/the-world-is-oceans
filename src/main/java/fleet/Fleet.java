@@ -62,7 +62,7 @@ public class Fleet implements ModInitializer {
         var crewKey=ResourceKey.create(Registries.ENTITY_TYPE,id("crew_member"));
         crewNpc=Registry.register(BuiltInRegistries.ENTITY_TYPE,crewKey,
             EntityType.Builder.<Crew.Sailor>of(Crew.Sailor::new,MobCategory.MISC)
-                .sized(.6f,1.85f).eyeHeight(1.63f).clientTrackingRange(8).updateInterval(2)
+                .sized(.6f,1.85f).eyeHeight(1.63f).clientTrackingRange(16).updateInterval(2)
                 .noLootTable().noSummon().noSave().fireImmune().build(crewKey));
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(crewNpc,
             Mob.createMobAttributes().add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH,24)
