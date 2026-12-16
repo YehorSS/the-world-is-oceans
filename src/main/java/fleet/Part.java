@@ -92,10 +92,11 @@ record Part(BlockPos pos, BlockState state) {
     static boolean allowed(BlockState s) {
         if(!s.getFluidState().isEmpty() && !s.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED))
             return false;
-        if(s.hasBlockEntity()) return Cargo.holds(s) || s.is(BlockTags.BEDS);
+        if(s.hasBlockEntity()) return Cargo.holds(s) || Cargo.interactive(s) || s.is(BlockTags.BEDS);
         return
             (s.is(net.minecraft.world.level.block.Blocks.IRON_BLOCK) || s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)
             || s.getBlock() instanceof Furniture || Sail.isSail(s) || Mast.isMast(s) || s.is(Fleet.spire)
+            || Cargo.interactive(s)
             || s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOOL) || s.is(BlockTags.WOOL_CARPETS)
             || s.is(BlockTags.WOODEN_FENCES) || s.is(BlockTags.WOODEN_SLABS) || s.is(BlockTags.WOODEN_STAIRS)
             || s.is(BlockTags.WOODEN_TRAPDOORS) || s.is(BlockTags.WOODEN_DOORS) || s.is(BlockTags.FENCE_GATES)

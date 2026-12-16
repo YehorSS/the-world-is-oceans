@@ -59,7 +59,7 @@ public final class DeckClient {
             return true;
         }
         if(!remove && !state.is(Fleet.wheel) && !state.is(Fleet.anchor) && !state.is(Fleet.bollard)
-                && !state.is(Fleet.pump) && !Cannon.isCannon(state) && !state.is(net.minecraft.tags.BlockTags.BEDS) && !Cargo.holds(state)
+                && !state.is(Fleet.pump) && !Cannon.isCannon(state) && !state.is(net.minecraft.tags.BlockTags.BEDS) && !Cargo.interactive(state)
                 && !(Sail.isSail(state) || Mast.isMast(state))
                 && !(player.getMainHandItem().getItem() instanceof net.minecraft.world.item.BlockItem)) return false;
         if(mc.hitResult instanceof EntityHitResult other && !(other.getEntity() instanceof Ship)

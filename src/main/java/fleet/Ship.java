@@ -237,6 +237,12 @@ public final class Ship extends Entity {
     final Map<String, Integer> members = new HashMap<>();
     boolean publicAccess;
     int voyage=-1, stuck;
+    int sunkCount;
+    int npcInitialParts, npcHits;
+    boolean npcSinking, plundered, npcBoarded, defendersSpawned;
+    final Set<UUID> defenderIds = new HashSet<>();
+    double npcSinkDepth;
+    UUID lastAttackerShip, lastAttackerPlayer;
     String caravanId = "";
     BlockPos caravanDest;
     double voyageHeave;
@@ -342,6 +348,106 @@ public final class Ship extends Entity {
         setHull(updated);
     }
 
+    /** Record combat hit from an attacking ship/player and trigger progressive sinking on heavily hit NPC ships. */
+    void recordCombatHit(Ship attackerShip, ServerPlayer shooter, boolean hullBreach) {
+        if (attackerShip != null && attackerShip != this) lastAttackerShip = attackerShip.getUUID();
+        if (shooter != null) lastAttackerPlayer = shooter.getUUID();
+        if (voyage >= 0 && hullBreach && !npcSinking) {
+            if (npcInitialParts <= 0) npcInitialParts = Math.max(parts.size(), 1);
+            npcHits++;
+            int threshold = Math.clamp(npcInitialParts / 55, 4, 14);
+            if (npcHits >= threshold || parts.size() <= npcInitialParts * 0.85) {
+                npcSinking = true;
+                if (level() instanceof ServerLevel srv) {
+                    srv.playSound(null, getX(), getY() + 1.5, getZ(),
+                        net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE.value(),
+                        net.minecraft.sounds.SoundSource.BLOCKS, 1.8f, 0.75f);
+                    if (shooter != null) {
+                        shooter.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.npcSinking",
+                            getDisplayName().getString()));
+                    }
+                }
+            }
+        }
+    }
+
+    /** Credit the attacking ship's persistent sunk counter and award maritime prize bounty when this vessel goes down. */
+    void creditKill(ServerLevel srv) {
+        Ship killer = null;
+        if (lastAttackerShip != null && srv.getEntity(lastAttackerShip) instanceof Ship s && s.isAlive()) {
+            killer = s;
+            killer.sunkCount++;
+            if (killer.registered) ShipRegistry.registerOrUpdate(srv, killer);
+        }
+        int bounty = voyage >= 0 ? Math.max(10, Shipyard.price(voyage + 1) / 4) : 0;
+        ServerPlayer shooter = lastAttackerPlayer != null
+            ? srv.getServer().getPlayerList().getPlayer(lastAttackerPlayer) : null;
+        if (shooter != null) {
+            if (bounty > 0) Wallet.change(shooter, bounty);
+            int kills = killer != null ? killer.sunkCount : 1;
+            String shipTitle = hasCustomName() ? getCustomName().getString() : number();
+            shooter.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                bounty > 0 ? "fleet.shipSunkCreditBounty" : "fleet.shipSunkCredit",
+                shipTitle, kills, bounty));
+            ShipRegistry.sync(shooter);
+        }
+        // Drop floating salvage treasure if an NPC ship sank without being plundered first
+        if (voyage >= 0 && !plundered) {
+            plundered = true;
+            var rnd = srv.getRandom();
+            int tier = Math.clamp((voyage + 1) / 4, 0, 3);
+            var loot = new net.minecraft.world.item.ItemStack[]{
+                new net.minecraft.world.item.ItemStack(Fleet.ancientDoubloon, 1 + tier),
+                new net.minecraft.world.item.ItemStack(Fleet.seaPearl, 1 + rnd.nextInt(1 + tier)),
+                new net.minecraft.world.item.ItemStack(Fleet.cannonball, 3 + rnd.nextInt(5))
+            };
+            for (var stack : loot) {
+                var drop = new net.minecraft.world.entity.item.ItemEntity(srv,
+                    getX() + (rnd.nextDouble() - 0.5) * 3.0,
+                    srv.getSeaLevel() + 1.2,
+                    getZ() + (rnd.nextDouble() - 0.5) * 3.0, stack);
+                drop.setDeltaMovement((rnd.nextDouble() - 0.5) * 0.15, 0.25, (rnd.nextDouble() - 0.5) * 0.15);
+                srv.addFreshEntity(drop);
+            }
+        }
+    }
+
+    /** Board & plunder an NPC ship's cargo hold / strongbox (crowns + maritime treasure + supplies). */
+    void plunder(ServerPlayer player) {
+        if (voyage < 0) return;
+        if (plundered) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.alreadyPlundered"));
+            return;
+        }
+        plundered = true;
+        var srv = player.level();
+        var rnd = srv.getRandom();
+        int cls = Math.clamp(voyage + 1, 1, Shipyard.CLASSES);
+        int crowns = Math.max(15, Shipyard.price(cls) / 3 + rnd.nextInt(12));
+        Wallet.change(player, crowns);
+
+        // Give maritime plunder loot directly to the boarding pirate
+        int tier = Math.clamp(cls / 4, 0, 3);
+        var rewards = List.of(
+            new net.minecraft.world.item.ItemStack(Fleet.ancientDoubloon, 1 + tier + rnd.nextInt(2)),
+            new net.minecraft.world.item.ItemStack(Fleet.seaPearl, 1 + rnd.nextInt(2 + tier)),
+            new net.minecraft.world.item.ItemStack(Fleet.seaAmber, 1 + rnd.nextInt(1 + tier)),
+            new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLD_INGOT, 2 + tier * 2 + rnd.nextInt(4)),
+            new net.minecraft.world.item.ItemStack(Fleet.cannonball, 4 + rnd.nextInt(6))
+        );
+        for (var stack : rewards) player.getInventory().placeItemBackInInventory(stack);
+
+        srv.playSound(null, player.getX(), player.getY(), player.getZ(),
+            net.minecraft.sounds.SoundEvents.CHEST_OPEN, net.minecraft.sounds.SoundSource.BLOCKS, 1.1f, 0.9f);
+        srv.playSound(null, player.getX(), player.getY(), player.getZ(),
+            net.minecraft.sounds.SoundEvents.PLAYER_LEVELUP, net.minecraft.sounds.SoundSource.PLAYERS, 0.8f, 1.25f);
+        srv.sendParticles(net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER,
+            player.getX(), player.getY() + 1.0, player.getZ(), 18, 0.8, 0.6, 0.8, 0.1);
+        String name = hasCustomName() ? getCustomName().getString() : number();
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.plunderedShip", name, crowns));
+        ShipRegistry.sync(player);
+    }
+
     /** Relocate the helm to a new deck position without moving the physical hull in world space. */
     void relocateHelm(BlockPos newHelm, Direction facing) {
         if (newHelm.equals(BlockPos.ZERO)) return;
@@ -416,6 +522,7 @@ public final class Ship extends Entity {
         if(DATA.equals(key) && entityData.get(DATA).startsWith("npc:")) {
             voyage=Integer.parseInt(entityData.get(DATA).substring(4));
             parts=Voyages.model(voyage);
+            if (npcInitialParts <= 0) npcInitialParts = parts.size();
             layout=new DeckLayout(parts);
             computeLightParts();
             if(level().isClientSide()) findRigging();
@@ -471,6 +578,7 @@ public final class Ship extends Entity {
         out.putInt("Drop",drop());
         out.putInt("Angle",angle());
         out.putInt("SailDamage",sailDamage());
+        out.putInt("SunkCount",sunkCount);
         out.putInt("Sailors",sailors);
         out.store("CrewNames",com.mojang.serialization.Codec.STRING.listOf(),List.copyOf(crewNames));
         out.store("Crew",Crew.Member.CODEC.listOf(),List.copyOf(crew));
@@ -504,6 +612,7 @@ public final class Ship extends Entity {
         if(in.read("HoldCourse",com.mojang.serialization.Codec.BOOL).isEmpty()) drop=Math.round(drop*Math.clamp(legacy,0,100)/100f);
         trim(drop,in.getIntOr("Angle",0));
         sailDamage(in.getIntOr("SailDamage",0));
+        sunkCount=in.getIntOr("SunkCount",0);
         sailors=in.getIntOr("Sailors",0);
         crewNames.clear();
         in.read("CrewNames",com.mojang.serialization.Codec.STRING.listOf()).ifPresent(crewNames::addAll);
@@ -719,6 +828,7 @@ public final class Ship extends Entity {
                     } catch (IllegalArgumentException ignored) {}
                 }
             }
+            creditKill(srv);
             discard();
             return;
         }
@@ -960,6 +1070,7 @@ public final class Ship extends Entity {
             else {
                 simulate(getFirstPassenger() instanceof ServerPlayer pilot ? pilot.getLastClientInput() : Input.EMPTY);
                 Crew.tickShip((ServerLevel) level(), this);
+                Berths.trackShip(this);
                 tickPump((ServerLevel) level());
                 if (tickCount % 2 == 0) tickLights((ServerLevel) level());
             }
@@ -983,6 +1094,8 @@ public final class Ship extends Entity {
                 if(sailDamage()>0) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.sailWearHud",sailDamage()).withColor(0xFFE082));
             }
+            if (sunkCount > 0) panel.append(net.minecraft.network.chat.Component
+                .literal("  ☠ " + sunkCount).withColor(0xFFFFB74D));
             pilot.sendOverlayMessage(panel);
         }
         var now=frame();

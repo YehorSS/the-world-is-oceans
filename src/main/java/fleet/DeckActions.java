@@ -45,7 +45,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         var ray=new AABB(eye,end).inflate(.01);
         DeckLayout.Hit best=null;
         for(var ship:world.getEntitiesOfClass(Ship.class,ray.inflate(HullData.SEARCH),
-            s->s.voyage<0 && s.extent().intersects(ray))) {
+            s->s.extent().intersects(ray))) {
             var picked=ship.layout.ray(ship,eye,end);
             if(picked!=null && (best==null || picked.distance()<best.distance())) best=picked;
         }
@@ -57,6 +57,11 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         var p=part.pos();
         var state=part.state();
         var hand=player.getMainHandItem();
+        // Full Boarding, Grappling, Plundering & Ship Capture on NPC vessels!
+        if (ship.voyage >= 0) {
+            if (!dismantle) Boarding.interactNpcShip(player, ship, part);
+            return;
+        }
         if(!ship.canUse(player)) {
             if(!dismantle && state.is(BlockTags.BEDS)) ship.berths.sleep(player,part);
             else Helm.fail(player,"owner");
@@ -65,7 +70,7 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         if(dismantle) { remove(ship,player,part); return; }
         if(player.isShiftKeyDown() && hand.getItem() instanceof BlockItem) { place(ship,player,hit);return; }
         if(state.is(Fleet.wheel)) { ship.interact(player,InteractionHand.MAIN_HAND,Vec3.ZERO);return; }
-        if(Cargo.holds(state)) { ship.cargo.open(player,p);return; }
+        if(Cargo.interactive(state)) { ship.cargo.useInteractive(player,part);return; }
         if(state.is(BlockTags.BEDS)) { ship.berths.sleep(player,part);return; }
         if(state.is(Fleet.anchor)) { ship.mooring.toggleAnchor(player,p);return; }
         if(state.is(Fleet.bollard)) { ship.mooring.toggleRope(player,p);return; }

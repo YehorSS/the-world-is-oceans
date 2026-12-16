@@ -544,5 +544,16 @@
   "block.tidal_fleet.figurehead": "Gilded Figurehead",
   "fleet.myShipBtn": "My Ship · %s cr.",
   "fleet.registerShort": "Register · 2 cr.",
-  "fleet.shipSoldOk": "Ship sold for %s cr."
+  "fleet.shipSoldOk": "Ship sold for %s cr.",
+  "fleet.npcSinking": "⚓ %s took fatal hull breaches and is sinking!",
+  "fleet.shipSunkCredit": "⚓ Sank '%s'! Your ship's kill tally: %s",
+  "fleet.shipSunkCreditBounty": "⚓ Sank '%s'! Your ship's kill tally: %s (+%s cr.)",
+  "fleet.plunderedShip": "☠ Boarded and plundered '%s'! Loot: +%s cr. and maritime treasure!",
+  "fleet.alreadyPlundered": "This ship's cargo hold has already been plundered.",
+  "fleet.defenderCaptain": "Guard Captain",
+  "fleet.defenderSailor": "Deck Defender",
+  "fleet.boardingEngaged": "⚓ Boarding '%s'! Ship halted — %s armed defenders rallied on deck!",
+  "fleet.defendersRemaining": "⚔ Clear the defenders on deck first (%s remaining)!",
+  "fleet.boardingClearedHint": "✓ Deck cleared! RMB chest/helm to plunder, or Shift+RMB helm to capture this ship!",
+  "fleet.shipCaptured": "🏴 Captured '%s'! The vessel is now yours (sail it or sell at a shipyard for ~%s cr.)!"
 }

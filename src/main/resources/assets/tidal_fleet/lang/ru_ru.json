@@ -544,5 +544,16 @@
   "block.tidal_fleet.figurehead": "Носовая фигура",
   "fleet.myShipBtn": "Мой корабль · %s кр.",
   "fleet.registerShort": "Регистрация · 2 кр.",
-  "fleet.shipSoldOk": "Корабль продан за %s кр."
+  "fleet.shipSoldOk": "Корабль продан за %s кр.",
+  "fleet.npcSinking": "⚓ %s получил смертельные пробоины и идёт ко дну!",
+  "fleet.shipSunkCredit": "⚓ Потоплено судно «%s»! Потоплений у вашего корабля: %s",
+  "fleet.shipSunkCreditBounty": "⚓ Потоплено судно «%s»! Потоплений у вашего корабля: %s (+%s кр.)",
+  "fleet.plunderedShip": "☠ Вы взяли на абордаж и ограбили «%s»! Добыча: +%s кр. и сокровища!",
+  "fleet.alreadyPlundered": "Трюм этого корабля уже разграблен.",
+  "fleet.defenderCaptain": "Капитан стражи",
+  "fleet.defenderSailor": "Матрос-защитник",
+  "fleet.boardingEngaged": "⚓ Абордаж «%s»! Корабль остановлен — на палубе %s защитников!",
+  "fleet.defendersRemaining": "⚔ Сначала перебейте защитников на палубе (осталось: %s)!",
+  "fleet.boardingClearedHint": "✓ Палуба зачищена! ПКМ по сундуку/штурвалу — ограбить, Shift+ПКМ по штурвалу — захватить корабль!",
+  "fleet.shipCaptured": "🏴 Корабль «%s» захвачен! Он теперь ваш (можно плыть или продать на верфи за ~%s кр.)!"
 }

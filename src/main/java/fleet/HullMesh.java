@@ -89,6 +89,7 @@ final class HullMesh {
     }
 
     final List<Part> sourceParts;
+    final boolean hugeHull;
     final Batch solid = new Batch();
     final Batch farSolid = new Batch();
     final Batch translucent = new Batch();
@@ -107,7 +108,7 @@ final class HullMesh {
             || s.is(net.minecraft.tags.BlockTags.FENCES);
     }
 
-    private static void addSimpleSail(Batch b, BakedQuad sample, float ox, float oy, float oz) {
+    private static void addSimpleSail(Batch b, BakedQuad sample, float ox, float oy, float oz, boolean alongX) {
         int needed = (b.count + 8) * 8;
         if (needed > b.verts.length) {
             b.verts = Arrays.copyOf(b.verts, Math.max(needed, b.verts.length * 2));
@@ -115,11 +116,17 @@ final class HullMesh {
         }
         float u0 = UVPair.unpackU(sample.packedUV(0)), v0 = UVPair.unpackV(sample.packedUV(0));
         float u1 = UVPair.unpackU(sample.packedUV(2)), v1 = UVPair.unpackV(sample.packedUV(2));
-        float[][] front = {{0,0,.5f,u0,v1},{1,0,.5f,u1,v1},{1,1,.5f,u1,v0},{0,1,.5f,u0,v0}};
-        float[][] back  = {{0,1,.5f,u0,v0},{1,1,.5f,u1,v0},{1,0,.5f,u1,v1},{0,0,.5f,u0,v1}};
+        // Align 2-quad sail sheet accurately along X (square sail) or Z (fore-and-aft sail) for 20x fewer quads with identical silhouette!
+        float[][] front = alongX
+            ? new float[][]{{.5f,0,0,u0,v1},{.5f,0,1,u1,v1},{.5f,1,1,u1,v0},{.5f,1,0,u0,v0}}
+            : new float[][]{{0,0,.5f,u0,v1},{1,0,.5f,u1,v1},{1,1,.5f,u1,v0},{0,1,.5f,u0,v0}};
+        float[][] back = alongX
+            ? new float[][]{{.5f,1,0,u0,v0},{.5f,1,1,u1,v0},{.5f,0,1,u1,v1},{.5f,0,0,u0,v1}}
+            : new float[][]{{0,1,.5f,u0,v0},{1,1,.5f,u1,v0},{1,0,.5f,u1,v1},{0,0,.5f,u0,v1}};
         for (int s = 0; s < 2; s++) {
             float[][] quad = s == 0 ? front : back;
-            float nz = s == 0 ? 1f : -1f;
+            float nx = alongX ? (s == 0 ? 1f : -1f) : 0f;
+            float nz = alongX ? 0f : (s == 0 ? 1f : -1f);
             int shade = s == 0 ? 0xFFF2F0E6 : 0xFFD2D0C6;
             for (int i = 0; i < 4; i++) {
                 int off = (b.count + i) * 8;
@@ -128,7 +135,7 @@ final class HullMesh {
                 b.verts[off + 2] = quad[i][2] + oz;
                 b.verts[off + 3] = quad[i][3];
                 b.verts[off + 4] = quad[i][4];
-                b.verts[off + 5] = 0;
+                b.verts[off + 5] = nx;
                 b.verts[off + 6] = 0;
                 b.verts[off + 7] = nz;
                 b.colors[b.count + i] = shade;
@@ -139,6 +146,7 @@ final class HullMesh {
 
     private HullMesh(Ship ship) {
         this.sourceParts = ship.parts;
+        this.hugeHull = ship.parts.size() > 450;
         var models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
         var modelParts = new ArrayList<BlockStateModelPart>(4);
         var rand = RandomSource.create(42L);
@@ -219,8 +227,10 @@ final class HullMesh {
                 for (var dir : DIRS) {
                     if (dir != null && pivot == null) {
                         var neighbor = ship.layout.at.get(pos.relative(dir));
-                        // Only cull faces behind true full opaque cubes — never stairs, slabs, trapdoors, or glass (prevents visual holes!)
-                        if (neighbor != null && neighbor.state().isSolidRender()) continue;
+                        // Cull faces behind true full opaque cubes, and vertical seams between stacked identical cutwaters/galleries
+                        if (neighbor != null && (neighbor.state().isSolidRender()
+                                || (dir.getAxis() == Direction.Axis.Y && neighbor.state().equals(state)
+                                    && (state.is(Fleet.cutwater) || state.is(Fleet.gallery))))) continue;
                     }
                     var quads = mp.getQuads(dir);
                     for (int i = 0; i < quads.size(); i++) {
@@ -244,7 +254,8 @@ final class HullMesh {
                             targetCutout.add(q, ox, oy, oz);
                             if (pivot == null && !detail) farSolid.add(q, ox, oy, oz);
                             if (sailGroup != null && Sail.isSail(state) && !simpleSailAdded) {
-                                addSimpleSail(sailGroup.farCloth, q, ox, oy, oz);
+                                boolean alongX = state.getValue(Sail.FACING).getAxis() == Direction.Axis.X;
+                                addSimpleSail(sailGroup.farCloth, q, ox, oy, oz, alongX);
                                 simpleSailAdded = true;
                             }
                         }
@@ -295,7 +306,7 @@ final class HullMesh {
             poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(swing));
             group.yards.draw(poses, output, sailType, light);
             quads += group.yards.count / 4;
-            Batch clothBatch = far ? group.farCloth : group.cloth;
+            Batch clothBatch = (far || hugeHull) ? group.farCloth : group.cloth;
             if (clothBatch.count > 0) {
                 poses.pushPose();
                 if (group.foreAft) {

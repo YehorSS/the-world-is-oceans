@@ -103,9 +103,11 @@ final class FleetLedgerScreen extends LetterScreen {
         var ship = s.ships().get(i);
         line(g, Component.translatable("fleet.ledgerShip",
             ship.code(), i + 1, s.ships().size()), x, y - 70, WINE);
-        line(g, Component.translatable("fleet.ledgerSpecs",
+        var specLine = Component.translatable("fleet.ledgerSpecs",
             ship.blocks(),
-            Component.translatable(ship.insured() ? "fleet.yes" : "fleet.no")), x, y - 51, INK);
+            Component.translatable(ship.insured() ? "fleet.yes" : "fleet.no"));
+        if (ship.sunk() > 0) specLine = specLine.copy().append(" · ☠ " + ship.sunk());
+        line(g, specLine, x, y - 51, INK);
         line(g, ship.lost()
             ? Component.translatable("fleet.statusLost")
             : Component.translatable("fleet.statusActive", ship.lastX(), ship.lastZ()),

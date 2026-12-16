@@ -112,6 +112,35 @@ final class Voyages {
     }
 
     static void advance(Ship ship, ServerLevel world) {
+        if (ship.npcSinking) {
+            ship.setDeltaMovement(Vec3.ZERO);
+            ship.trim(0, 0);
+            ship.npcSinkDepth += 0.085;
+            ship.setPos(ship.getX(), ship.getY() - 0.085, ship.getZ());
+            float targetRoll = (float) Math.clamp(ship.roll() + 0.014, -0.45, 0.45);
+            float targetPitch = (float) Math.clamp(ship.pitch() + 0.008, -0.35, 0.35);
+            ship.attitude(targetRoll, targetPitch);
+            if (ship.tickCount % 3 == 0) {
+                world.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                    ship.getX(), world.getSeaLevel() + 0.8, ship.getZ(), 18, 2.5, 0.4, 2.5, 0.15);
+                world.sendParticles(net.minecraft.core.particles.ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                    ship.getX(), ship.getY() + 1.5, ship.getZ(), 4, 1.5, 0.5, 1.5, 0.03);
+            }
+            if (ship.npcSinkDepth >= 6.5) {
+                world.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
+                    ship.getX(), world.getSeaLevel() + 1.0, ship.getZ(), 2, 1.5, 0.5, 1.5, 0.0);
+                world.playSound(null, ship.getX(), world.getSeaLevel(), ship.getZ(),
+                    net.minecraft.sounds.SoundEvents.GENERIC_SPLASH, net.minecraft.sounds.SoundSource.BLOCKS, 1.8f, 0.65f);
+                ship.creditKill(world);
+                ship.discard();
+            }
+            return;
+        }
+        if (ship.npcBoarded) {
+            ship.setDeltaMovement(Vec3.ZERO);
+            ship.trim(0, 0);
+            return;
+        }
         if (!ship.caravanId.isEmpty() && ship.caravanDest != null) {
             double distSq = ship.position().distanceToSqr(ship.caravanDest.getCenter());
             if (distSq <= 34 * 34) {
@@ -159,6 +188,11 @@ final class Voyages {
         if (ship.turning) {
             ship.setDeltaMovement(Vec3.ZERO);
             ship.setYRot(yaw + 1.5f);
+            return;
+        }
+        if (ship.npcBoarded) {
+            ship.setDeltaMovement(Vec3.ZERO);
+            ship.trim(0, 0);
             return;
         }
         if (!ship.caravanId.isEmpty() && ship.caravanDest != null) {

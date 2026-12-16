@@ -42,11 +42,33 @@ public final class Cargo {
     Cargo(Ship ship) { this.ship=ship; }
 
     static boolean holds(BlockState s) {
-        return s.is(Blocks.CHEST) || s.is(Blocks.BARREL) || s.is(Blocks.FURNACE);
+        return s.is(Blocks.CHEST) || s.is(Blocks.TRAPPED_CHEST) || s.is(Blocks.BARREL)
+            || s.is(Blocks.FURNACE) || s.is(Blocks.SMOKER) || s.is(Blocks.BLAST_FURNACE)
+            || s.is(Blocks.BREWING_STAND) || s.is(Blocks.HOPPER)
+            || s.is(Blocks.DISPENSER) || s.is(Blocks.DROPPER)
+            || s.getBlock() instanceof ShulkerBoxBlock;
     }
+
+    static boolean interactive(BlockState s) {
+        return holds(s)
+            || s.is(Blocks.CRAFTING_TABLE) || s.is(Blocks.ENDER_CHEST)
+            || s.is(Blocks.ANVIL) || s.is(Blocks.CHIPPED_ANVIL) || s.is(Blocks.DAMAGED_ANVIL)
+            || s.is(Blocks.GRINDSTONE) || s.is(Blocks.SMITHING_TABLE) || s.is(Blocks.STONECUTTER)
+            || s.is(Blocks.LOOM) || s.is(Blocks.CARTOGRAPHY_TABLE) || s.is(Blocks.ENCHANTING_TABLE)
+            || s.is(Blocks.BELL) || s.is(Blocks.NOTE_BLOCK) || s.is(Blocks.LEVER)
+            || s.is(net.minecraft.tags.BlockTags.DOORS)
+            || s.is(net.minecraft.tags.BlockTags.TRAPDOORS)
+            || s.is(net.minecraft.tags.BlockTags.FENCE_GATES);
+    }
+
     boolean valid(Player player,BlockPos p,BaseContainerBlockEntity box) {
         return ship.isAlive() && player.level()==ship.level() && ship.canUse(player) &&
                 boxes.get(p)==box && ship.point(p).distanceToSqr(player.getEyePosition())<49;
+    }
+
+    private boolean stillNear(Player player, BlockPos p) {
+        return ship.isAlive() && player.level() == ship.level() && ship.canUse(player)
+            && ship.layout.at.containsKey(p) && ship.point(p).distanceToSqr(player.getEyePosition()) < 49;
     }
 
     public final class Galley extends FurnaceBlockEntity {
@@ -61,7 +83,37 @@ public final class Cargo {
         BlockState s=part.state();
         BaseContainerBlockEntity box;
         if(s.is(Blocks.FURNACE)) box=new Galley(p,s);
-        else if(s.is(Blocks.CHEST)) box=new ChestBlockEntity(p,s) {
+        else if(s.is(Blocks.SMOKER)) box=new SmokerBlockEntity(p,s) {
+            @Override public boolean stillValid(Player player) { return valid(player,p,this); }
+            @Override public void setChanged() {}
+        };
+        else if(s.is(Blocks.BLAST_FURNACE)) box=new BlastFurnaceBlockEntity(p,s) {
+            @Override public boolean stillValid(Player player) { return valid(player,p,this); }
+            @Override public void setChanged() {}
+        };
+        else if(s.is(Blocks.BREWING_STAND)) box=new BrewingStandBlockEntity(p,s) {
+            @Override public boolean stillValid(Player player) { return valid(player,p,this); }
+            @Override public void setChanged() {}
+        };
+        else if(s.is(Blocks.HOPPER)) box=new HopperBlockEntity(p,s) {
+            @Override public boolean stillValid(Player player) { return valid(player,p,this); }
+            @Override public void setChanged() {}
+        };
+        else if(s.is(Blocks.DROPPER)) box=new DropperBlockEntity(p,s) {
+            @Override public boolean stillValid(Player player) { return valid(player,p,this); }
+            @Override public void setChanged() {}
+        };
+        else if(s.is(Blocks.DISPENSER)) box=new DispenserBlockEntity(p,s) {
+            @Override public boolean stillValid(Player player) { return valid(player,p,this); }
+            @Override public void setChanged() {}
+        };
+        else if(s.getBlock() instanceof ShulkerBoxBlock shulker) box=new ShulkerBoxBlockEntity(shulker.getColor(),p,s) {
+            @Override public boolean stillValid(Player player) { return valid(player,p,this); }
+            @Override public void setChanged() {}
+            @Override public void startOpen(ContainerUser who) {}
+            @Override public void stopOpen(ContainerUser who) {}
+        };
+        else if(s.is(Blocks.CHEST) || s.is(Blocks.TRAPPED_CHEST)) box=new ChestBlockEntity(p,s) {
             @Override public boolean stillValid(Player player) { return valid(player,p,this); }
             @Override public void setChanged() {}
             @Override public void startOpen(ContainerUser who) {}
@@ -130,6 +182,10 @@ public final class Cargo {
     boolean loaded() { return boxes.values().stream().anyMatch(b->!b.isEmpty() || b instanceof Galley f && f.lit()); }
     void open(ServerPlayer player,BlockPos p) {
         var box=boxes.get(p);
+        if (box == null) {
+            var part = ship.layout.at.get(p);
+            if (part != null && holds(part.state())) box = create(part);
+        }
         if(box==null || !box.stillValid(player) || !box.canOpen(player)) return;
         MenuProvider provider=box;
         var state=box.getBlockState();
@@ -146,14 +202,117 @@ public final class Cargo {
         }
         if(player.openMenu(provider).isPresent()) viewers.put(player,player.containerMenu);
     }
+
+    /** Open any workstation, ender chest, door, trapdoor, fence gate, lever, bell, or note block aboard a moving ship! */
+    boolean useInteractive(ServerPlayer player, Part part) {
+        BlockPos p = part.pos();
+        BlockState s = part.state();
+        if (holds(s)) { open(player, p); return true; }
+        var srv = player.level();
+        var wp = BlockPos.containing(ship.point(p));
+        var access = ContainerLevelAccess.create(srv, wp);
+        if (s.is(Blocks.ENDER_CHEST)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> ChestMenu.threeRows(id, inv, pl.getEnderChestInventory()),
+                net.minecraft.network.chat.Component.translatable("container.enderchest")));
+            srv.playSound(null, wp, net.minecraft.sounds.SoundEvents.ENDER_CHEST_OPEN, net.minecraft.sounds.SoundSource.BLOCKS, 0.7f, 1.0f);
+            return true;
+        }
+        if (s.is(Blocks.CRAFTING_TABLE)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> new CraftingMenu(id, inv, access) { @Override public boolean stillValid(Player who) { return stillNear(who, p); } },
+                net.minecraft.network.chat.Component.translatable("container.crafting")));
+            return true;
+        }
+        if (s.is(Blocks.ANVIL) || s.is(Blocks.CHIPPED_ANVIL) || s.is(Blocks.DAMAGED_ANVIL)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> new AnvilMenu(id, inv, access) { @Override public boolean stillValid(Player who) { return stillNear(who, p); } },
+                net.minecraft.network.chat.Component.translatable("container.repair")));
+            return true;
+        }
+        if (s.is(Blocks.GRINDSTONE)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> new GrindstoneMenu(id, inv, access) { @Override public boolean stillValid(Player who) { return stillNear(who, p); } },
+                net.minecraft.network.chat.Component.translatable("container.grindstone_title")));
+            return true;
+        }
+        if (s.is(Blocks.SMITHING_TABLE)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> new SmithingMenu(id, inv, access) { @Override public boolean stillValid(Player who) { return stillNear(who, p); } },
+                net.minecraft.network.chat.Component.translatable("container.upgrade")));
+            return true;
+        }
+        if (s.is(Blocks.STONECUTTER)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> new StonecutterMenu(id, inv, access) { @Override public boolean stillValid(Player who) { return stillNear(who, p); } },
+                net.minecraft.network.chat.Component.translatable("container.stonecutter")));
+            return true;
+        }
+        if (s.is(Blocks.LOOM)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> new LoomMenu(id, inv, access) { @Override public boolean stillValid(Player who) { return stillNear(who, p); } },
+                net.minecraft.network.chat.Component.translatable("container.loom")));
+            return true;
+        }
+        if (s.is(Blocks.CARTOGRAPHY_TABLE)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> new CartographyTableMenu(id, inv, access) { @Override public boolean stillValid(Player who) { return stillNear(who, p); } },
+                net.minecraft.network.chat.Component.translatable("container.cartography_table")));
+            return true;
+        }
+        if (s.is(Blocks.ENCHANTING_TABLE)) {
+            player.openMenu(new SimpleMenuProvider(
+                (id, inv, pl) -> new EnchantmentMenu(id, inv, access) { @Override public boolean stillValid(Player who) { return stillNear(who, p); } },
+                net.minecraft.network.chat.Component.translatable("container.enchant")));
+            return true;
+        }
+        if (s.is(Blocks.BELL)) {
+            srv.playSound(null, wp, net.minecraft.sounds.SoundEvents.BELL_BLOCK, net.minecraft.sounds.SoundSource.BLOCKS, 2.0f, 1.0f);
+            return true;
+        }
+        if (s.is(Blocks.NOTE_BLOCK)) {
+            srv.playSound(null, wp, net.minecraft.sounds.SoundEvents.NOTE_BLOCK_HARP.value(), net.minecraft.sounds.SoundSource.RECORDS, 1.0f, 1.0f);
+            return true;
+        }
+        if (s.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN)) {
+            boolean nextOpen = !s.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN);
+            var updated = new ArrayList<>(ship.parts);
+            for (int i = 0; i < updated.size(); i++) {
+                Part cur = updated.get(i);
+                if (cur.pos().equals(p)) {
+                    updated.set(i, new Part(p, cur.state().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN, nextOpen)));
+                } else if (s.getBlock() instanceof DoorBlock && (cur.pos().equals(p.above()) || cur.pos().equals(p.below()))
+                        && cur.state().getBlock() == s.getBlock()) {
+                    updated.set(i, new Part(cur.pos(), cur.state().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN, nextOpen)));
+                }
+            }
+            ship.setHull(updated, false);
+            srv.playSound(null, wp, nextOpen ? net.minecraft.sounds.SoundEvents.WOODEN_DOOR_OPEN : net.minecraft.sounds.SoundEvents.WOODEN_DOOR_CLOSE,
+                net.minecraft.sounds.SoundSource.BLOCKS, 0.9f, 1.0f);
+            return true;
+        }
+        if (s.is(Blocks.LEVER) && s.hasProperty(LeverBlock.POWERED)) {
+            boolean nextPow = !s.getValue(LeverBlock.POWERED);
+            var updated = new ArrayList<>(ship.parts);
+            for (int i = 0; i < updated.size(); i++) {
+                if (updated.get(i).pos().equals(p)) updated.set(i, new Part(p, s.setValue(LeverBlock.POWERED, nextPow)));
+            }
+            ship.setHull(updated, false);
+            srv.playSound(null, wp, net.minecraft.sounds.SoundEvents.LEVER_CLICK, net.minecraft.sounds.SoundSource.BLOCKS, 0.5f, nextPow ? 0.6f : 0.5f);
+            return true;
+        }
+        return false;
+    }
+
     void tick(ServerLevel world) {
         if(ship.tickCount<=1 || ship.tickCount%10==0) weigh();
         if(boxes.isEmpty()) return;
-        for(var box:boxes.values()) if(box instanceof Galley stove) {
+        for(var box:boxes.values()) if(box instanceof AbstractFurnaceBlockEntity stove) {
             var s=stove.getBlockState();
             AbstractFurnaceBlockEntity.serverTick(world,stove.getBlockPos(),s,stove);
-            if(s.getValue(AbstractFurnaceBlock.LIT)!=stove.lit()) {
-                var lit=s.setValue(AbstractFurnaceBlock.LIT,stove.lit());
+            boolean isLit = stove instanceof Galley g ? g.lit() : s.getValue(AbstractFurnaceBlock.LIT);
+            if(stove instanceof Galley && s.getValue(AbstractFurnaceBlock.LIT)!=isLit) {
+                var lit=s.setValue(AbstractFurnaceBlock.LIT,isLit);
                 stove.setBlockState(lit);
                 ship.changeState(stove.getBlockPos(),lit);
             }

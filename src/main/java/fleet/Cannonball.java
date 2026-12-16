@@ -203,6 +203,14 @@ public final class Cannonball extends ThrowableItemProjectile {
             boolean heavyShell = k == Ballistics.HEAVY_SHELL;
             ship.applyRecoil(part.pos(), vel.normalize().scale(-1), (heavyShell ? 22.0 : 16.0) * powerMult);
 
+            // Track attacking ship & player for sunk-ship counter + progressive NPC ship sinking
+            var shooterPlayer = getOwner() instanceof net.minecraft.server.level.ServerPlayer sp ? sp : null;
+            Ship attackerShip = sourceShipId >= 0 && srv.getEntity(sourceShipId) instanceof Ship src ? src : null;
+            if (attackerShip == null && shooterPlayer != null) {
+                attackerShip = shooterPlayer.getVehicle() instanceof Ship v ? v : Course.aboard(shooterPlayer);
+            }
+            ship.recordCombatHit(attackerShip, shooterPlayer, spec.breaches() || k == Ballistics.CHAIN_SHOT);
+
             // Real visible hull breach crater on the struck ship (scales with shell & cannon caliber)
             double holeR = (heavyShell ? 2.25 : k == Ballistics.CHAIN_SHOT ? 1.1 : 1.55) * Math.sqrt(powerMult);
             int broken = ship.damageHullSphere(part.pos(), Math.min(3.0, holeR), false);

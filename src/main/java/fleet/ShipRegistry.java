@@ -33,7 +33,7 @@ final class ShipRegistry extends SavedData {
     }
 
     record Record(String id, String code, String owner, List<Part> hull, List<String> crew,
-                  int value, boolean insured, boolean lost, int lastX, int lastZ) {
+                  int value, boolean insured, boolean lost, int lastX, int lastZ, int sunk) {
         static final Codec<Record> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.fieldOf("id").forGetter(Record::id),
             Codec.STRING.fieldOf("code").forGetter(Record::code),
@@ -44,14 +44,15 @@ final class ShipRegistry extends SavedData {
             Codec.BOOL.optionalFieldOf("insured", false).forGetter(Record::insured),
             Codec.BOOL.optionalFieldOf("lost", false).forGetter(Record::lost),
             Codec.INT.optionalFieldOf("lastX", 0).forGetter(Record::lastX),
-            Codec.INT.optionalFieldOf("lastZ", 0).forGetter(Record::lastZ)
+            Codec.INT.optionalFieldOf("lastZ", 0).forGetter(Record::lastZ),
+            Codec.INT.optionalFieldOf("sunk", 0).forGetter(Record::sunk)
         ).apply(i, Record::new));
 
         int restoreCost() { return insured ? 0 : Math.max(5, value / 3); }
     }
 
     record Entry(String code, int blocks, boolean lost, boolean insured, int restoreCost,
-                 int lastX, int lastZ, List<String> crew) {
+                 int lastX, int lastZ, int sunk, List<String> crew) {
         static final StreamCodec<RegistryFriendlyByteBuf, Entry> CODEC = StreamCodec.composite(
             ByteBufCodecs.stringUtf8(32), Entry::code,
             ByteBufCodecs.VAR_INT, Entry::blocks,
@@ -60,6 +61,7 @@ final class ShipRegistry extends SavedData {
             ByteBufCodecs.VAR_INT, Entry::restoreCost,
             ByteBufCodecs.VAR_INT, Entry::lastX,
             ByteBufCodecs.VAR_INT, Entry::lastZ,
+            ByteBufCodecs.VAR_INT, Entry::sunk,
             ByteBufCodecs.stringUtf8(64).apply(ByteBufCodecs.list()), Entry::crew,
             Entry::new);
     }
@@ -168,7 +170,7 @@ final class ShipRegistry extends SavedData {
         for (var rec : reg.records) {
             if (!uid.equals(rec.owner)) continue;
             entries.add(new Entry(rec.code, rec.hull.size(), rec.lost, rec.insured,
-                rec.restoreCost(), rec.lastX, rec.lastZ, rec.crew));
+                rec.restoreCost(), rec.lastX, rec.lastZ, rec.sunk, rec.crew));
         }
         ServerPlayNetworking.send(player, new Summary(crowns, debt, fleetRoutes, entries));
     }
@@ -188,7 +190,7 @@ final class ShipRegistry extends SavedData {
         ship.registryCode = code;
         var crew = ensureCrewNames(ship);
         var updated = new Record(ship.getStringUUID(), code, ship.owner, List.copyOf(ship.parts),
-            crew, Port.value(ship), ship.insured, false, ship.blockPosition().getX(), ship.blockPosition().getZ());
+            crew, Port.value(ship), ship.insured, false, ship.blockPosition().getX(), ship.blockPosition().getZ(), ship.sunkCount);
         int idx = -1;
         for (int i = 0; i < reg.records.size(); i++) {
             var r = reg.records.get(i);
@@ -311,7 +313,7 @@ final class ShipRegistry extends SavedData {
             var r = reg.records.get(i);
             if (r.code.equals(code) && r.owner.equals(ship.owner)) {
                 reg.records.set(i, new Record(r.id, r.code, r.owner, r.hull, r.crew,
-                    r.value, r.insured, true, ship.blockPosition().getX(), ship.blockPosition().getZ()));
+                    r.value, r.insured, true, ship.blockPosition().getX(), ship.blockPosition().getZ(), Math.max(r.sunk, ship.sunkCount)));
                 reg.setDirty();
                 syncByUuid(world, ship.owner);
                 return;
@@ -369,6 +371,7 @@ final class ShipRegistry extends SavedData {
         ship.owner = uid;
         ship.registered = true;
         ship.registryCode = rec.code;
+        ship.sunkCount = rec.sunk;
         ship.sailors = rec.crew.size();
         ship.crewNames.addAll(rec.crew);
         ship.ensureCrewFromLegacy();
@@ -381,7 +384,7 @@ final class ShipRegistry extends SavedData {
         }
 
         reg.records.set(idx, new Record(ship.getStringUUID(), rec.code, uid, rec.hull, rec.crew,
-            rec.value, false, false, berth.getX(), berth.getZ()));
+            rec.value, false, false, berth.getX(), berth.getZ(), rec.sunk));
         reg.setDirty();
         sync(player);
         guide(player, ship);

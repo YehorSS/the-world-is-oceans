@@ -35,11 +35,7 @@ final class NavalArchitect {
     }
 
     static int maxClassForTier(int tier) {
-        return switch (Math.clamp(tier, 1, 3)) {
-            case 1 -> 5;  // Skiff, Sloop, Cutter, Catamaran-Proa, Regatta Yacht
-            case 2 -> 10; // + Schooner, Longship, Xebec, Caravel, Bomb Ketch
-            default -> 15; // + Brig, Fluyt, Imperial Junk, Heavy Frigate, 1st-Rate Liner
-        };
+        return COUNT; // All 15 vessel classes available at every shipyard
     }
 
     static List<Part> build(int cls) {

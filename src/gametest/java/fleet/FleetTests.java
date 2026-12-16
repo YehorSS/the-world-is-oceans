@@ -976,7 +976,49 @@ public class FleetTests {
         if (npcSailors.size() < 3)
             throw new AssertionError("NPC ship failed to spawn deck crew! got " + npcSailors.size());
         npcSailors.forEach(net.minecraft.world.entity.Entity::discard);
-        npcTestShip.discard();
+
+        // Verify progressive NPC ship sinking & attacking ship persistent sunkCount increment
+        int killsBefore = ship.sunkCount;
+        for (int h = 0; h < 12 && !npcTestShip.npcSinking; h++) {
+            npcTestShip.recordCombatHit(ship, player, true);
+        }
+        if (!npcTestShip.npcSinking)
+            throw new AssertionError("NPC ship failed to enter sinking state after cannonball hits!");
+        for (int t = 0; t < 100 && npcTestShip.isAlive(); t++) Voyages.advance(npcTestShip, world);
+        if (npcTestShip.isAlive() || ship.sunkCount != killsBefore + 1)
+            throw new AssertionError("NPC ship failed to sink or credit attacker sunkCount! alive=" + npcTestShip.isAlive() + " kills=" + ship.sunkCount);
+
+        // Verify full Boarding -> Defenders -> Plunder -> Capture flow
+        var boardTarget = new Ship(Fleet.ship, world);
+        boardTarget.setVoyage(2);
+        boardTarget.setPos(ship.getX() + 26, ship.getY(), ship.getZ());
+        world.addFreshEntity(boardTarget);
+        Boarding.engage(player, boardTarget);
+        if (!boardTarget.npcBoarded || Boarding.aliveDefenders(world, boardTarget) < 2)
+            throw new AssertionError("Boarding failed to halt NPC ship or spawn defenders!");
+        // Clear defenders, plunder, and capture as player ship
+        for (var did : new java.util.ArrayList<>(boardTarget.defenderIds)) {
+            var d = world.getEntity(did);
+            if (d != null) d.discard();
+        }
+        long crownsBeforePlunder = Wallet.balance(player);
+        boardTarget.plunder(player);
+        if (!boardTarget.plundered || Wallet.balance(player) <= crownsBeforePlunder)
+            throw new AssertionError("Plundering NPC ship failed!");
+        if (!Boarding.capture(player, boardTarget) || !boardTarget.isRemoved())
+            throw new AssertionError("Capturing cleared NPC ship failed!");
+        world.getEntitiesOfClass(Ship.class, new AABB(ship.getX() + 26, ship.getY(), ship.getZ(), ship.getX() + 27, ship.getY() + 1, ship.getZ() + 1).inflate(6),
+            s -> s != ship).forEach(net.minecraft.world.entity.Entity::discard);
+
+        // Verify interactive blocks are allowed & recognized aboard ships
+        if (!Cargo.interactive(Blocks.CRAFTING_TABLE.defaultBlockState())
+                || !Cargo.interactive(Blocks.ENDER_CHEST.defaultBlockState())
+                || !Cargo.interactive(Blocks.SMOKER.defaultBlockState())
+                || !Cargo.interactive(Blocks.ANVIL.defaultBlockState())
+                || !Cargo.interactive(Blocks.OAK_DOOR.defaultBlockState())
+                || !Part.allowed(Blocks.ANVIL.defaultBlockState())
+                || !Part.allowed(Blocks.ENDER_CHEST.defaultBlockState()))
+            throw new AssertionError("Interactive ship blocks missing from Cargo/Part!");
 
         // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
         Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);
