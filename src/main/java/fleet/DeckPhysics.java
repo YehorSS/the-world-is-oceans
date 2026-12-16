@@ -60,7 +60,9 @@ public final class DeckPhysics {
         double sMaxY = Math.max(by1, by1 + ld.y) + 0.7;
         if (sMaxY < layout.bottom || sMinY > layout.top + 1) return worldDelta;
 
-        double stepHeight = entity instanceof LivingEntity ? Math.max(0.6, entity.maxUpStep()) : 0.0;
+        // Never allow step-up while swimming in water (prevents climbing/glitching up through the hull from outside)
+        double stepHeight = (entity instanceof LivingEntity && !entity.isInWater() && entity.onGround())
+            ? Math.max(0.6, entity.maxUpStep()) : 0.0;
         double[] res = resolveLocal(layout, bx0, by0, bz0, bx1, by1, bz1, ld.x, ld.y, ld.z, stepHeight, entity.onGround());
         if (res == null) return worldDelta; // no contact with this ship
 
@@ -171,13 +173,43 @@ public final class DeckPhysics {
                         if (x1 <= bx0 + EPS || x0 >= bx1 - EPS || z1 <= bz0 + EPS || z0 >= bz1 - EPS) continue;
                         double top = y + b.maxY;
                         if (top >= ly - 0.38 && top <= ly + 0.54 && (Double.isNaN(best) || top > best)) {
-                            best = top;
+                            // Verify standing headroom above this floor so entities underneath/beside hull walls never snap up through textures
+                            if (!hasSolidOverlap(layout, x0 + 0.04, top + 0.06, z0 + 0.04, x1 - 0.04, top + 1.55, z1 - 0.04)) {
+                                best = top;
+                            }
                         }
                     }
                 }
             }
         }
         return best;
+    }
+
+    private static boolean hasSolidOverlap(DeckLayout layout,
+            double x0, double y0, double z0, double x1, double y1, double z1) {
+        if (x1 <= x0 || z1 <= z0) return false;
+        int ix0 = (int) Math.floor(x0 + 0.5), ix1 = (int) Math.floor(x1 + 0.5);
+        int iz0 = (int) Math.floor(z0 + 0.5), iz1 = (int) Math.floor(z1 + 0.5);
+        int iy0 = Math.max(layout.bottom, (int) Math.floor(y0));
+        int iy1 = Math.min(layout.top, (int) Math.floor(y1));
+        var key = new BlockPos.MutableBlockPos();
+        for (int x = ix0; x <= ix1; x++) {
+            for (int z = iz0; z <= iz1; z++) {
+                for (int y = iy0; y <= iy1; y++) {
+                    var part = layout.at.get(key.set(x, y, z));
+                    if (part == null) continue;
+                    for (var b : layout.shapes.get(part.state())) {
+                        double bx0 = x - 0.5 + b.minX, bx1 = x - 0.5 + b.maxX;
+                        double by0 = y + b.minY, by1 = y + b.maxY;
+                        double bz0 = z - 0.5 + b.minZ, bz1 = z - 0.5 + b.maxZ;
+                        if (x1 > bx0 + EPS && x0 < bx1 - EPS && y1 > by0 + EPS && y0 < by1 - EPS && z1 > bz0 + EPS && z0 < bz1 - EPS) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasBlocks(DeckLayout layout,

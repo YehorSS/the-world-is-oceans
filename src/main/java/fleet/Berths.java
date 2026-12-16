@@ -12,6 +12,26 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.*;
 
 public final class Berths {
+    private record RespawnAnchor(UUID shipId, BlockPos bedPos) {}
+    private static final Map<UUID, RespawnAnchor> shipRespawns = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void setup() {
+        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            if (alive) return;
+            RespawnAnchor anchor = shipRespawns.get(newPlayer.getUUID());
+            if (anchor == null) return;
+            var srv = newPlayer.level();
+            Entity e = srv.getEntity(anchor.shipId());
+            if (!(e instanceof Ship ship) || !ship.isAlive() || ship.parts.isEmpty()) return;
+            // Respawn at the bed if intact, otherwise right behind the helm so destroyed ship beds still respawn aboard!
+            BlockPos target = ship.layout.at.containsKey(anchor.bedPos()) ? anchor.bedPos() : new BlockPos(0, 0, -1);
+            Vec3 dest = ship.point(target).add(0, 0.65, 0);
+            newPlayer.teleportTo(dest.x, dest.y, dest.z);
+            newPlayer.setDeltaMovement(Vec3.ZERO);
+            newPlayer.resetFallDistance();
+        });
+    }
+
     private final Ship ship;
     private final Map<UUID,BlockPos> sleepers=new HashMap<>();
     private static final Map<LivingEntity,Berths> active=new WeakHashMap<>();
@@ -25,10 +45,13 @@ public final class Berths {
         var world=player.level();
         var p=head(bed);
         var pos=BlockPos.containing(ship.point(p));
+        // Always bind ship respawn point when using a bed aboard (persists even if the bed is later destroyed!)
+        shipRespawns.put(player.getUUID(), new RespawnAnchor(ship.getUUID(), p));
         if(!world.environmentAttributes().getValue(EnvironmentAttributes.BED_RULE,pos).canSleep(world) ||
             !world.canSleepThroughNights() || player.isPassenger() || player.isSleeping() ||
             !world.getEntitiesOfClass(Monster.class,new AABB(pos).inflate(8,5,8)).isEmpty()) {
-            Helm.fail(player,"sleep");return;
+            player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("block.minecraft.set_spawn"));
+            return;
         }
         if(sleepers.containsValue(p) || ship.layout.at.containsKey(p.above()) ||
                 !ship.layout.at.containsKey(p) || world.getBlockState(pos).getBlock() instanceof BedBlock) {

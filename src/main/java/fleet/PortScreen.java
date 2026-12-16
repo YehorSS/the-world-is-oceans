@@ -193,10 +193,14 @@ final class PortScreen extends LetterScreen {
                 Component.translatable("fleet.good" + m(13)),
                 Component.translatable("fleet.good" + m(14))), x, y + 63, NAVY);
         } else if (page == 2) {
-            line(graphics, m(0) < 4 ?
-                Component.translatable("fleet.progress", m(1), 16 * (m(0) + 1)) :
-                Component.translatable("fleet.stage4"), x, y + 34, NAVY);
-            line(graphics, Component.translatable("fleet.portTaxInfo", m(16), m(15)), x, y + 48, INK);
+            if (m(8) != 1) {
+                line(graphics, m(0) < 4 ?
+                    Component.translatable("fleet.progress", m(1), 16 * (m(0) + 1)) :
+                    Component.translatable("fleet.stage4"), x, y + 34, NAVY);
+                line(graphics, Component.translatable("fleet.portTaxInfo", m(16), m(15)), x, y + 48, INK);
+            } else {
+                line(graphics, Component.translatable("fleet.portTaxInfo", m(16), m(15)), x, y + 66, INK);
+            }
         } else {
             line(graphics, m(23) == 1
                 ? Component.translatable("fleet.bankruptStatus", m(17))

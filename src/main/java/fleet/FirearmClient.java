@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class FirearmClient {
     private static float adsProgress = 0f;
+    private static float cannonZoom = 0f;
     private static float inspectProgress = 0f;
     private static float recoil = 0f;
     private static long lastNs = System.nanoTime();
@@ -59,6 +60,11 @@ public final class FirearmClient {
         float alpha = 1.0f - (float) Math.exp(-dt * speed);
         adsProgress += (target - adsProgress) * alpha;
         if (Math.abs(target - adsProgress) < 0.001f) adsProgress = target;
+
+        // Smooth optical zoom when manning any cannon (RMB hold for high zoom)
+        float czTarget = (CannonScreen.manning && mc.screen == null && mc.options.keyUse.isDown()) ? 1.0f : 0.0f;
+        cannonZoom += (czTarget - cannonZoom) * (1.0f - (float) Math.exp(-dt * 12.0f));
+        if (Math.abs(czTarget - cannonZoom) < 0.001f) cannonZoom = czTarget;
 
         // Smoothly rotate gun sideways when M-key customization screen is open (MWC style)
         float inspTarget = mc.screen instanceof FirearmModScreen ? 1.0f : 0.0f;
@@ -131,20 +137,28 @@ public final class FirearmClient {
         }
     }
 
-    /** Smooth FOV zoom while aiming down sights or manning the long-range culverin cannon. */
+    /** Smooth FOV zoom while aiming down sights or manning a cannon (RMB zooms all cannons). */
     public static float fovMultiplier(AbstractClientPlayer player) {
         if (player != Minecraft.getInstance().player) return 1.0f;
-        if (CannonScreen.manning && CannonScreen.cannonKind == 1) return 0.72f;
         tickSmooth();
+        if (CannonScreen.manning) {
+            float base = CannonScreen.cannonKind == 1 ? 0.62f : 0.90f;
+            float zoomed = switch (CannonScreen.cannonKind) {
+                case 1 -> 0.20f; // Long Culverin: ~5x optical spotting zoom
+                case 2 -> 0.44f; // Heavy Bombard: ~2.3x siege zoom
+                default -> 0.36f; // Standard Cannon: ~2.8x naval sight zoom
+            };
+            return base + (zoomed - base) * smoothstep(cannonZoom);
+        }
         if (adsProgress <= 0.001f) return 1.0f;
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof Firearms.FirearmItem gun)) return 1.0f;
-        int mod = Firearms.getScope(stack);
-        float targetFov = switch (mod) {
-            case Firearms.SCOPE_REFLEX   -> Math.min(gun.adsFovScale, 0.74f);
-            case Firearms.SCOPE_TACTICAL -> 0.50f;
-            case Firearms.SCOPE_SNIPER   -> 0.28f;
-            default                      -> gun.adsFovScale;
+        int scope = effectiveScope(stack, gun);
+        float targetFov = switch (scope) {
+            case Firearms.SCOPE_REFLEX   -> 0.58f;
+            case Firearms.SCOPE_TACTICAL -> 0.30f;
+            case Firearms.SCOPE_SNIPER   -> 0.14f;
+            default                      -> Math.min(gun.adsFovScale, 0.62f);
         };
         float s = smoothstep(adsProgress);
         return 1.0f + (targetFov - 1.0f) * s;

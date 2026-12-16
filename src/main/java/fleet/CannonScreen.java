@@ -37,11 +37,15 @@ final class CannonScreen {
 
     static boolean handleClick(boolean attack) {
         if (!manning) return false;
-        if (attack || loaded) {
-            if (loaded) recoil = 1.0f;
-            ClientPlayNetworking.send(new Cannon.Action(2)); // FIRE along mouse look
-        } else {
-            ClientPlayNetworking.send(new Cannon.Action(1)); // LOAD shell
+        if (attack) {
+            if (loaded) {
+                recoil = 1.0f;
+                ClientPlayNetworking.send(new Cannon.Action(2)); // LMB: FIRE along mouse look
+            } else {
+                ClientPlayNetworking.send(new Cannon.Action(1)); // LMB while empty: LOAD shell
+            }
+        } else if (!loaded) {
+            ClientPlayNetworking.send(new Cannon.Action(1)); // RMB while empty: LOAD shell; while loaded RMB zooms
         }
         return true;
     }

@@ -109,10 +109,19 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
             Helm.fail(player,"attached"); return;
         }
         var state=item.getBlock().defaultBlockState();
-        if(!Part.allowed(state) || state.is(Fleet.wheel)) { Helm.fail(player,"material");return; }
         var face=hit.local().getDirection();
         var p=hit.part().pos().relative(face);
         Direction front=Direction.fromYRot(player.getYRot()-ship.getYRot());
+        // Allow relocating the helm onto any open deck block of the player's own ship!
+        if (state.is(Fleet.wheel)) {
+            if (!canEdit(ship, player, p) || ship.layout.at.containsKey(p) || !clear(ship, p) || !HullData.fits(p)) {
+                Helm.fail(player, "space");
+                return;
+            }
+            ship.relocateHelm(p, front.getOpposite());
+            return;
+        }
+        if(!Part.allowed(state)) { Helm.fail(player,"material");return; }
         if(state.hasProperty(HORIZONTAL_FACING)) {
             Direction facing = state.is(Fleet.rudder) && face.getAxis().isHorizontal() ? face.getOpposite()
                 : (state.is(BlockTags.BEDS) || state.is(BlockTags.WOODEN_STAIRS) || Cannon.isCannon(state) || state.is(Fleet.rudder))

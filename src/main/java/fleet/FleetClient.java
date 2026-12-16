@@ -326,9 +326,16 @@ public class FleetClient implements ClientModInitializer {
             var level = (net.minecraft.client.multiplayer.ClientLevel) ship.level();
             var cam = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().position();
             double distSq = ship.position().distanceToSqr(cam);
-            state.far = distSq > 36 * 36 || (ship.voyage >= 0 && distSq > 20 * 20);
+            // Keep full ship hull & sails intact at long naval combat range (no pieces vanishing!)
+            state.far = false;
+            // Warm interior/deck glow whenever lanterns or torches are mounted aboard the ship
+            if (!ship.lightParts.isEmpty()) {
+                int blockL = Math.max(13, (state.lightCoords >> 4) & 0xF);
+                int skyL = (state.lightCoords >> 20) & 0xF;
+                state.lightCoords = (skyL << 20) | (blockL << 4);
+            }
             var mesh = state.mesh = HullMesh.get(ship);
-            if (distSq <= 96 * 96 && (!mesh.spires.isEmpty() || !mesh.cannons.isEmpty() || !mesh.rudders.isEmpty())) {
+            if (distSq <= 256 * 256 && (!mesh.spires.isEmpty() || !mesh.cannons.isEmpty() || !mesh.rudders.isEmpty())) {
                 var biome = level.getBiome(ship.blockPosition());
                 for (Part part : mesh.spires) {
                     var block = new MovingBlockRenderState();

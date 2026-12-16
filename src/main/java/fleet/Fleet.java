@@ -70,11 +70,11 @@ public class Fleet implements ModInitializer {
         var key = ResourceKey.create(Registries.ENTITY_TYPE, id("ship"));
         ship = Registry.register(BuiltInRegistries.ENTITY_TYPE, key,
             EntityType.Builder.<Ship>of(Ship::new, MobCategory.MISC)
-                .sized(1.05f, 1.1f).clientTrackingRange(12).updateInterval(1).noLootTable().noSummon().build(key));
+                .sized(1.05f, 1.1f).clientTrackingRange(24).updateInterval(1).noLootTable().noSummon().build(key));
         var ballKey = ResourceKey.create(Registries.ENTITY_TYPE, id("cannonball"));
         cannonballEntity = Registry.register(BuiltInRegistries.ENTITY_TYPE, ballKey,
             EntityType.Builder.<Cannonball>of(Cannonball::new, MobCategory.MISC)
-                .sized(0.42f, 0.42f).clientTrackingRange(16).updateInterval(2).noLootTable().build(ballKey));
+                .sized(0.42f, 0.42f).clientTrackingRange(24).updateInterval(1).noLootTable().build(ballKey));
         wheel = block("helm", Helm::new);
         winch=block("winch",Furniture::new);
         rail=block("rail",Rail::new);
@@ -161,6 +161,7 @@ public class Fleet implements ModInitializer {
         Firearms.setup();
         Crew.setup();
         ShipAccess.setup();
+        Berths.setup();
         mast = block("mast", props -> new Mast(props.strength(6.0f, 12.0f)));
         gaffMast = block("gaff_mast", props -> new Mast(props.strength(6.0f, 12.0f)));
         sail = block("sail", props -> new Sail(props.noCollision().sound(SoundType.WOOL)));

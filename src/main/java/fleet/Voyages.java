@@ -54,14 +54,16 @@ final class Voyages {
             !level.getEntitiesOfClass(Ship.class, new AABB(near).inflate(260), s -> s.voyage >= 0).isEmpty()) return;
 
         var eco = Economy.get(level);
+        if (eco.towns.isEmpty()) return; // NPC ships ONLY sail on real trade routes between ports (never aimless wandering)
         BlockPos destPort = null;
         int cargoGood = random.nextInt(Economy.GOODS);
-        if (!eco.towns.isEmpty()) {
-            var ports = new ArrayList<>(eco.towns.keySet());
+        var ports = new ArrayList<>(eco.towns.keySet());
+        for (int tries = 0; tries < 4 && destPort == null; tries++) {
             long targetKey = ports.get(random.nextInt(ports.size()));
             BlockPos cand = BlockPos.of(targetKey);
             if (cand.distSqr(near) > 80 * 80) destPort = cand;
         }
+        if (destPort == null) return;
 
         for (int n = 0; n < 6; n++) {
             double a = random.nextDouble() * 2 * Math.PI;
@@ -69,24 +71,21 @@ final class Voyages {
                 near.getZ() + (int) (Math.sin(a) * 76));
             if (!level.isLoaded(p) || !level.getBlockState(p.below()).is(Blocks.WATER)) continue;
             int kind = random.nextInt(NAMES.length);
-            float yaw = destPort != null
-                ? (float) Math.toDegrees(Math.atan2(-(destPort.getX() - p.getX()), destPort.getZ() - p.getZ()))
-                : random.nextInt(4) * 90;
+            float yaw = (float) Math.toDegrees(Math.atan2(-(destPort.getX() - p.getX()), destPort.getZ() - p.getZ()));
             if (!navigable(level, p.getCenter(), yaw, kind)) continue;
             Ship s = new Ship(Fleet.ship, level);
             s.setVoyage(kind);
             s.setPos(p.getX() + 0.5, p.getY() + 1.35, p.getZ() + 0.5);
             s.setYRot(yaw);
-            if (destPort != null) {
-                s.caravanDest = destPort;
-                s.caravanId = "trader:" + cargoGood;
-                s.setCustomName(Component.translatable("fleet.traderName",
-                    Component.translatable("fleet." + NAMES[kind]),
-                    Component.translatable("fleet.good" + cargoGood)));
-            } else {
-                s.setCustomName(Component.translatable("fleet.patrolName",
-                    Component.translatable("fleet." + NAMES[kind])));
-            }
+            // Populate NPC vessel with a visible living crew (Captain + Sailors)
+            s.crew.add(Crew.Member.hire(s, Crew.Role.CAPTAIN, 0));
+            s.crew.add(Crew.Member.hire(s, Crew.Role.SAILOR, 1));
+            s.crew.add(Crew.Member.hire(s, Crew.Role.GUNNER, 2));
+            s.caravanDest = destPort;
+            s.caravanId = "trader:" + cargoGood;
+            s.setCustomName(Component.translatable("fleet.traderName",
+                Component.translatable("fleet." + NAMES[kind]),
+                Component.translatable("fleet.good" + cargoGood)));
             level.addFreshEntity(s);
             return;
         }

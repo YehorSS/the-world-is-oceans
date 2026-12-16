@@ -226,7 +226,7 @@ public final class Ship extends Entity {
     private final Set<BlockPos> drainedWater = new HashSet<>();
     private List<BlockPos> holdInterior = List.of();
     private final Set<BlockPos> placedLights = new HashSet<>();
-    private List<Part> lightParts = List.of();
+    List<Part> lightParts = List.of();
     private List<Part> rudderParts = List.of();
     private List<Part> pumpParts = List.of();
     private Vec3 lastLightOrigin = Vec3.ZERO;
@@ -342,6 +342,23 @@ public final class Ship extends Entity {
         setHull(updated);
     }
 
+    /** Relocate the helm to a new deck position without moving the physical hull in world space. */
+    void relocateHelm(BlockPos newHelm, Direction facing) {
+        if (newHelm.equals(BlockPos.ZERO)) return;
+        Vec3 shiftWorld = frame().worldDir(newHelm.getX(), newHelm.getY(), newHelm.getZ());
+        var moved = new ArrayList<Part>(parts.size());
+        for (Part part : parts) {
+            if (part.pos().equals(BlockPos.ZERO) && part.state().is(Fleet.wheel)) continue;
+            BlockPos np = part.pos().subtract(newHelm);
+            if (!HullData.fits(np)) return;
+            moved.add(new Part(np, part.state()));
+        }
+        moved.add(new Part(BlockPos.ZERO, Fleet.wheel.defaultBlockState().setValue(Furniture.FACING, facing)));
+        Mast.connectParts(moved);
+        setPos(getX() + shiftWorld.x, getY() + shiftWorld.y, getZ() + shiftWorld.z);
+        setHull(moved);
+    }
+
     private final Map<BlockPos, Integer> mastHits = new HashMap<>();
 
     /** Locally destroy a single block on the ship (combat impact). Preserves saved blueprint for repair. */
@@ -390,12 +407,17 @@ public final class Ship extends Entity {
         }
         return broken;
     }
+    @Override public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance < 384.0 * 384.0;
+    }
+
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
         if(DATA.equals(key) && entityData.get(DATA).startsWith("npc:")) {
             voyage=Integer.parseInt(entityData.get(DATA).substring(4));
             parts=Voyages.model(voyage);
             layout=new DeckLayout(parts);
+            computeLightParts();
             if(level().isClientSide()) findRigging();
             else {
                 entityData.set(MASS,(float)parts.stream().mapToDouble(Part::mass).sum());
@@ -412,6 +434,7 @@ public final class Ship extends Entity {
             Bilge previous=bilge;
             bilge=new Bilge(parts,hydro);
             ShipFluid.watch(this);
+            computeLightParts();
             if(level().isClientSide()) {
                 findRigging();
                 bilge.sync(entityData.get(WATER));
@@ -420,7 +443,6 @@ public final class Ship extends Entity {
                 entityData.set(MASS,(float)hydro.mass);
                 entityData.set(EXPOSED,(float)hydro.canvas);
                 computeHoldInterior();
-                computeLightParts();
                 bilge.transfer(previous,Set.of());
                 updateBilge();
                 syncWater();
@@ -931,7 +953,10 @@ public final class Ship extends Entity {
             if(tickCount<=1 || tickCount%5==0) {
                 entityData.set(WIND,Sailing.sample(level().getGameTime(),weather()).packed());
             }
-            if(voyage>=0) Voyages.advance(this,(ServerLevel)level());
+            if(voyage>=0) {
+                Voyages.advance(this,(ServerLevel)level());
+                Crew.tickShip((ServerLevel) level(), this);
+            }
             else {
                 simulate(getFirstPassenger() instanceof ServerPlayer pilot ? pilot.getLastClientInput() : Input.EMPTY);
                 Crew.tickShip((ServerLevel) level(), this);
@@ -1141,7 +1166,7 @@ public final class Ship extends Entity {
                 }
             }
         }
-        holdInterior = found.size() > 180 ? List.copyOf(new ArrayList<>(found).subList(0, 180)) : List.copyOf(found);
+        holdInterior = found.size() > 400 ? List.copyOf(new ArrayList<>(found).subList(0, 400)) : List.copyOf(found);
     }
 
     void updateBilgeAfterHit() {
@@ -1159,14 +1184,16 @@ public final class Ship extends Entity {
     }
 
     private void tickPump(ServerLevel srv) {
-        if (!pumpActive || pumpParts.isEmpty()) {
+        boolean intactHold = (bilge == null || (bilge.water == 0 && bilge.holes.isEmpty())) && !holdInterior.isEmpty();
+        boolean pumping = pumpActive && !pumpParts.isEmpty();
+        if (!pumping && !intactHold) {
             if (!drainedWater.isEmpty()) restoreDrainedWater(srv);
             return;
         }
         // Throttle world-water hold draining on big ships (every 4 ticks or when moved > 0.75 blocks)
         if (tickCount % 4 != 0 && position().distanceToSqr(lastPumpOrigin) < 0.56) return;
         lastPumpOrigin = position();
-        if (bilge != null && (bilge.water > 0 || !bilge.holes.isEmpty())) {
+        if (pumping && bilge != null && (bilge.water > 0 || !bilge.holes.isEmpty())) {
             Arrays.fill(bilge.amounts, 0);
             bilge.water = 0;
             bilge.holes.clear();
@@ -1204,7 +1231,7 @@ public final class Ship extends Entity {
             }
         }
         // Visual feedback on deck so player sees the pump is actively running
-        if (tickCount % 12 == 0) {
+        if (pumping && tickCount % 12 == 0) {
             for (Part p : pumpParts) {
                 Vec3 pp = frame.point(p.pos());
                 srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
@@ -1245,18 +1272,20 @@ public final class Ship extends Entity {
             if (!placedLights.isEmpty()) clearLights(srv);
             return;
         }
-        // Only update chunk light blocks when ship actually moved >= 1.0 block (prevents light-engine lag on big ships!)
-        if (!placedLights.isEmpty() && position().distanceToSqr(lastLightOrigin) < 1.0 && tickCount % 20 != 0) return;
+        // Only update chunk light blocks when ship actually moved >= 0.5 block (or every 10 ticks)
+        if (!placedLights.isEmpty() && position().distanceToSqr(lastLightOrigin) < 0.25 && tickCount % 10 != 0) return;
         lastLightOrigin = position();
         var target = new HashMap<BlockPos, Integer>(16);
         var frame = frame();
         for (Part p : lightParts) {
             int lv = Math.clamp(p.state().getLightEmission(), 1, 15);
             Vec3 w = frame.point(p.pos());
-            // Coalesce light blocks to a 2-block grid on ships with many lanterns (same glow, 4x fewer chunk updates)
-            BlockPos wp = lightParts.size() > 8
-                ? new BlockPos(((int) Math.floor(w.x)) & ~1, (int) Math.floor(w.y), ((int) Math.floor(w.z)) & ~1)
-                : BlockPos.containing(w);
+            BlockPos wp = BlockPos.containing(w);
+            if (!srv.isLoaded(wp)) continue;
+            BlockState cur = srv.getBlockState(wp);
+            if (!cur.isAir() && !cur.is(Blocks.WATER) && !cur.is(Blocks.LIGHT)) {
+                wp = wp.above();
+            }
             target.merge(wp, lv, Math::max);
         }
         for (var entry : target.entrySet()) {

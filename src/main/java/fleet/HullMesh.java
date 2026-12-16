@@ -215,7 +215,8 @@ final class HullMesh {
                 for (var dir : DIRS) {
                     if (dir != null && pivot == null) {
                         var neighbor = ship.layout.at.get(pos.relative(dir));
-                        if (neighbor != null && (neighbor.seals() || neighbor.state().isSolidRender())) continue;
+                        // Only cull faces behind true full opaque cubes — never stairs, slabs, trapdoors, or glass (prevents visual holes!)
+                        if (neighbor != null && neighbor.state().isSolidRender()) continue;
                     }
                     var quads = mp.getQuads(dir);
                     for (int i = 0; i < quads.size(); i++) {

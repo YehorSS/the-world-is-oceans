@@ -939,6 +939,14 @@ public class FleetTests {
         if (Fleet.mast.defaultBlockState().getDestroySpeed(world, BlockPos.ZERO) < 5.0f
                 || Fleet.gaffMast.defaultBlockState().getDestroySpeed(world, BlockPos.ZERO) < 5.0f)
             throw new AssertionError("mast hardness too low");
+        // Verify long-range ship rendering (384 blocks) and helm relocation
+        if (!ship.shouldRenderAtSqrDistance(300.0 * 300.0))
+            throw new AssertionError("ship should render at 300-block naval battle distance");
+        int beforeMove = ship.parts.size();
+        ship.relocateHelm(new BlockPos(0, 0, -1), net.minecraft.core.Direction.SOUTH);
+        if (ship.parts.size() != beforeMove || ship.layout.at.get(BlockPos.ZERO) == null || !ship.layout.at.get(BlockPos.ZERO).state().is(Fleet.wheel))
+            throw new AssertionError("helm relocation failed");
+        ship.relocateHelm(new BlockPos(0, 0, 1), net.minecraft.core.Direction.NORTH);
 
         // Verify ballistic impact physics: grazing ricochet, kinetic headshot damage, and local hull destruction
         Vec3 graze = Ballistics.trySolidRicochet(new Vec3(1.5, -0.2, 0), new Vec3(0, 1, 0), 0, true);

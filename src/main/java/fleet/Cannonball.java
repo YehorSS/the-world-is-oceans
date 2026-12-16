@@ -211,6 +211,15 @@ public final class Cannonball extends ThrowableItemProjectile {
                 ship.bilge.puncture(part.pos());
                 ship.updateBilgeAfterHit();
             }
+            // Distinct naval hull crunch at impact + crisp ship-hit confirmation sound for the shooter
+            srv.playSound(null, hitWorld.x, hitWorld.y, hitWorld.z, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR,
+                SoundSource.BLOCKS, 1.5f, 0.72f);
+            if (getOwner() instanceof net.minecraft.server.level.ServerPlayer shooter) {
+                srv.playSound(null, shooter.getX(), shooter.getY(), shooter.getZ(), SoundEvents.BELL_BLOCK,
+                    SoundSource.PLAYERS, 0.75f, 1.35f);
+                srv.playSound(null, shooter.getX(), shooter.getY(), shooter.getZ(), SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR,
+                    SoundSource.PLAYERS, 0.45f, 0.85f);
+            }
 
             // Wooden splinter blast hurts crew/entities behind the hit bulwark
             double radius = (heavyShell ? 4.2 : 3.2) * Math.sqrt(powerMult);
@@ -354,6 +363,15 @@ public final class Cannonball extends ThrowableItemProjectile {
                         Vec3 away = victim.position().subtract(loc).normalize();
                         victim.push(away.x * 0.65, 0.3, away.z * 0.65);
                     }
+                }
+                // Distinct masonry/building impact rumble at impact + low stone thud confirmation for shooter
+                srv.playSound(null, loc.x, loc.y, loc.z, SoundEvents.DEEPSLATE_BRICKS_BREAK,
+                    SoundSource.BLOCKS, 1.6f, 0.62f);
+                srv.playSound(null, loc.x, loc.y, loc.z, SoundEvents.ANVIL_LAND,
+                    SoundSource.BLOCKS, 0.9f, 0.52f);
+                if (getOwner() instanceof net.minecraft.server.level.ServerPlayer shooter) {
+                    srv.playSound(null, shooter.getX(), shooter.getY(), shooter.getZ(), SoundEvents.BASALT_BREAK,
+                        SoundSource.PLAYERS, 0.70f, 0.55f);
                 }
                 // Punch through thin wooden walls if still moving fast
                 if (hardness >= 0f && hardness <= 2.2f && wallPenetrations == 0 && vel.length() > 1.25) {

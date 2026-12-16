@@ -42,6 +42,7 @@ public final class DeckClient {
                 }
             }
             while(key.consumeClick()) if(mc.screen==null) use(mc,true);
+            ShipAudio.tick(mc);
         });
     }
     public static boolean use(Minecraft mc,boolean remove) {

@@ -20,14 +20,14 @@ final class GuideScreen extends LetterScreen {
     @Override protected void init() {
         clearWidgets();
         int x = width / 2, y = height / 2;
-        addRenderableWidget(new InkButton(x - 110, y + 88, 92, Component.translatable("fleet.guidePrev"), false, b -> {
+        addRenderableWidget(new InkButton(x - 150, y + 86, 94, Component.translatable("fleet.guidePrev"), false, b -> {
             page = Math.floorMod(page - 1, PAGES);
         }));
-        addRenderableWidget(new InkButton(x + 110, y + 88, 92, Component.translatable("fleet.guideNext"), false, b -> {
+        addRenderableWidget(new InkButton(x - 50, y + 86, 100, Component.translatable("gui.back"), false,
+            b -> minecraft.setScreen(parent)));
+        addRenderableWidget(new InkButton(x + 56, y + 86, 94, Component.translatable("fleet.guideNext"), false, b -> {
             page = Math.floorMod(page + 1, PAGES);
         }));
-        addRenderableWidget(new InkButton(x, y + 88, 108, Component.translatable("gui.back"), false,
-            b -> minecraft.setScreen(parent)));
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
