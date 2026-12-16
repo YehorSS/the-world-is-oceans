@@ -1,5 +1,6 @@
 package fleet.mixin;
 
+import fleet.CannonScreen;
 import fleet.FirearmClient;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,6 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class FirearmAttackMixin {
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void fleetFirearmShoot(CallbackInfoReturnable<Boolean> cir) {
+        if (CannonScreen.isManningAny()) {
+            CannonScreen.handleClick(true);
+            cir.setReturnValue(false);
+            return;
+        }
         if (FirearmClient.handleLeftClick((Minecraft) (Object) this)) {
             cir.setReturnValue(false);
         }
@@ -19,7 +25,7 @@ abstract class FirearmAttackMixin {
 
     @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
     private void fleetFirearmNoBreak(boolean leftClick, CallbackInfo ci) {
-        if (FirearmClient.isHoldingFirearm((Minecraft) (Object) this)) {
+        if (CannonScreen.isManningAny() || FirearmClient.isHoldingFirearm((Minecraft) (Object) this)) {
             ci.cancel();
         }
     }

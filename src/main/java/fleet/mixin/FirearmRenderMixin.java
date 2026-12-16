@@ -1,6 +1,7 @@
 package fleet.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import fleet.CannonScreen;
 import fleet.FirearmClient;
 import fleet.Firearms;
 import net.minecraft.client.renderer.ItemInHandRenderer;
@@ -15,6 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemInHandRenderer.class)
 abstract class FirearmRenderMixin {
+    @Inject(method = "renderHandsWithItems", at = @At("HEAD"), cancellable = true)
+    private void fleetHideHandsOnCannon(float delta, PoseStack poses, SubmitNodeCollector collector,
+                                        net.minecraft.client.player.LocalPlayer player, int light, CallbackInfo ci) {
+        if (CannonScreen.isManningAny()) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "renderItem", at = @At("HEAD"), cancellable = true)
     private void fleetFirearmAdsStart(LivingEntity entity, ItemStack stack, ItemDisplayContext ctx,
                                       PoseStack poses, SubmitNodeCollector collector, int light, CallbackInfo ci) {

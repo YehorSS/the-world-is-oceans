@@ -98,6 +98,10 @@ public final class FirearmClient {
         return mc.player != null && mc.player.getMainHandItem().getItem() instanceof Firearms.FirearmItem;
     }
 
+    public static float cannonZoomProgress() {
+        return smoothstep(cannonZoom);
+    }
+
     /** Hide vanilla Minecraft crosshair whenever aiming down sights or manning a cannon. */
     public static boolean hideCrosshair() {
         if (CannonScreen.manning) return true;
