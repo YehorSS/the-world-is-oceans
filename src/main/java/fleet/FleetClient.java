@@ -368,24 +368,37 @@ public class FleetClient implements ClientModInitializer {
                     state.rudders.add(block);
                 }
             }
-            if (distSq <= 64 * 64 && !mesh.entities.isEmpty()) {
+            if (distSq <= 256 * 256 && !mesh.entities.isEmpty()) {
                 var dispatcher = net.minecraft.client.Minecraft.getInstance().getBlockEntityRenderDispatcher();
                 for (Part part : mesh.entities) {
                     var ps = part.state();
                     if (ps.getBlock() instanceof net.minecraft.world.level.block.EntityBlock provider) {
                         var be = beCache.computeIfAbsent(ps, s -> provider.newBlockEntity(net.minecraft.core.BlockPos.ZERO, s));
                         if (be != null) {
-                            be.setLevel(level);
-                            var data = dispatcher.tryExtractRenderState(be, delta, null);
-                            if (data != null) {
-                                state.entityPositions.add(part.pos());
-                                state.furniture.add(data);
-                            }
+                            extractBlockEntity(dispatcher, be, delta, cam, state.lightCoords, part.pos(), state);
                         }
                     }
                 }
             }
             PerfDebug.hullExtract(t0);
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private static void extractBlockEntity(
+                net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher dispatcher,
+                net.minecraft.world.level.block.entity.BlockEntity be, float delta, net.minecraft.world.phys.Vec3 cam, int light,
+                net.minecraft.core.BlockPos pos, State state) {
+            net.minecraft.client.renderer.blockentity.BlockEntityRenderer renderer = dispatcher.getRenderer(be);
+            if (renderer == null) return;
+            try {
+                // Bypass BlockPos.ZERO 64-block culling in tryExtractRenderState so beds, chests, banners, signs,
+                // skulls, shulker boxes, bells, etc. ALWAYS render anywhere in the world with the ship's lighting!
+                var data = renderer.createRenderState();
+                renderer.extractRenderState(be, data, delta, cam, null);
+                data.lightCoords = light;
+                state.entityPositions.add(pos);
+                state.furniture.add(data);
+            } catch (Throwable ignored) {}
         }
 
         @Override public void submit(State state, PoseStack poses, SubmitNodeCollector output, CameraRenderState camera) {

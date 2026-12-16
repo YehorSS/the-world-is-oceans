@@ -149,7 +149,11 @@ final class HullMesh {
             if (state.is(Fleet.spire)) { spires.add(part); continue; }
             if (Cannon.isCannon(state)) { cannons.add(part); continue; }
             if (state.is(Fleet.rudder)) { rudders.add(part); continue; }
-            if (state.getBlock() instanceof EntityBlock) { entities.add(part); continue; }
+            if (state.getBlock() instanceof EntityBlock) {
+                entities.add(part);
+                // Do NOT skip baked geometry: barrels, furnaces, brewing stands, campfires, bells, lecterns, etc.
+                // are EntityBlocks whose visual meshes live in their BlockState models (while beds/chests have 0 quads here).
+            }
 
             var pos = part.pos();
             float ox = pos.getX() - 0.5f, oy = pos.getY(), oz = pos.getZ() - 0.5f;
