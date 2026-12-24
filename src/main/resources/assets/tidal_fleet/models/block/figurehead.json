@@ -81,5 +81,42 @@
         "east": {"texture": "#gold"}, "west": {"texture": "#gold"}
       }
     }
-  ]
+  ],
+    "display": {
+    "gui": {
+      "rotation": [30, 225, 0],
+      "translation": [-0.31, -1.21, 0],
+      "scale": [0.73, 0.73, 0.73]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 3, 0.44],
+      "scale": [0.22, 0.22, 0.22]
+    },
+    "fixed": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 0, 0.8],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    "thirdperson_righthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0.42, 2.09, 0.11],
+      "scale": [0.3, 0.3, 0.3]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0.42, 2.09, 0.11],
+      "scale": [0.3, 0.3, 0.3]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 225, 0],
+      "translation": [0.02, 2.2, -0.48],
+      "scale": [0.34, 0.34, 0.34]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 225, 0],
+      "translation": [0.02, 2.2, -0.48],
+      "scale": [0.34, 0.34, 0.34]
+    }
+  }
 }

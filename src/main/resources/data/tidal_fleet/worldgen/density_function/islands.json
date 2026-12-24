@@ -6,7 +6,7 @@
     "max": 0.85,
     "input": {
       "type": "minecraft:add",
-      "argument1": -0.635,
+      "argument1": -0.988,
       "argument2": {
         "type": "minecraft:mul",
         "argument1": 1.19,

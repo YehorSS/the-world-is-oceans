@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/admiral_saber",
+                  "type":  "minecraft:model"
+              }
+}

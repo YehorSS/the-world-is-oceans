@@ -491,6 +491,10 @@ final class Economy extends SavedData {
                 if (world.getGameTime() < city.next) continue;
                 city.next = world.getGameTime() + 1200;
                 city.cycle(new Random(world.getSeed() ^ pos.asLong() ^ world.getGameTime()), rivals);
+                if (Kingdoms.hasBuilding(world, pos, 2)) city.treasury += 5; // Bank dividend
+                if (Kingdoms.hasBuilding(world, pos, 4)) { // Manor boosts all offices in city by +50%
+                    for (var off : city.offices.values()) off.income = Math.min(192, off.income + 2 + off.staff);
+                }
                 if (city.trade >= city.goal() && city.stage < 4 && city.cycles >= 4
                         && HarborGrowth.extend(world, pos, city)) {
                     city.stage++;

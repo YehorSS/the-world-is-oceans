@@ -1,0 +1,18 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " C ",
+                    "IMI",
+                    " C "
+                ],
+    "key":  {
+                "C":  "minecraft:copper_ingot",
+                "M":  "minecraft:hopper",
+                "I":  "minecraft:iron_ingot"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:upg_fuel_injector",
+                   "count":  1
+               }
+}

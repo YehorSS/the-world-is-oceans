@@ -1,0 +1,17 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " M ",
+                    "MIM",
+                    " M "
+                ],
+    "key":  {
+                "I":  "tidal_fleet:propeller",
+                "M":  "minecraft:iron_block"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:heavy_propeller",
+                   "count":  1
+               }
+}

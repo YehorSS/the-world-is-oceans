@@ -1,52 +1,90 @@
 package fleet;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.*;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.saveddata.*;
 import net.minecraft.world.phys.*;
 
 public final class Berths {
-    private record RespawnAnchor(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim,
-                                 UUID shipId, BlockPos lastShipPos, BlockPos bedPos) {}
-    private static final Map<UUID, RespawnAnchor> shipRespawns = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Set<UUID> pendingRespawns = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    record RespawnAnchor(ResourceKey<Level> dim, UUID shipId, BlockPos lastShipPos, BlockPos bedPos) {
+        static final Codec<RespawnAnchor> CODEC = RecordCodecBuilder.create(i -> i.group(
+            Level.RESOURCE_KEY_CODEC.fieldOf("dim").forGetter(RespawnAnchor::dim),
+            UUIDUtil.STRING_CODEC.fieldOf("ship").forGetter(RespawnAnchor::shipId),
+            BlockPos.CODEC.fieldOf("pos").forGetter(RespawnAnchor::lastShipPos),
+            BlockPos.CODEC.fieldOf("bed").forGetter(RespawnAnchor::bedPos)
+        ).apply(i, RespawnAnchor::new));
+    }
+
+    /** Persistent saved data so ship bed respawn points survive server and client restarts! */
+    static final class Store extends SavedData {
+        static final SavedDataType<Store> TYPE = new SavedDataType<>(Fleet.id("berths"), Store::new,
+            Codec.unboundedMap(UUIDUtil.STRING_CODEC, RespawnAnchor.CODEC).xmap(Store::new, s -> s.anchors), null);
+        final Map<UUID, RespawnAnchor> anchors = new HashMap<>();
+        Store() {}
+        Store(Map<UUID, RespawnAnchor> loaded) { anchors.putAll(loaded); }
+        static Store get(ServerLevel level) {
+            return level.getServer().overworld().getDataStorage().computeIfAbsent(TYPE);
+        }
+    }
+
+    private static final Map<UUID, Integer> pendingRespawns = new java.util.concurrent.ConcurrentHashMap<>();
 
     static void setup() {
         net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             if (alive) return;
-            if (shipRespawns.containsKey(newPlayer.getUUID())) {
-                pendingRespawns.add(newPlayer.getUUID());
+            var store = Store.get(newPlayer.level());
+            var anchor = store.anchors.get(newPlayer.getUUID());
+            if (anchor != null) {
+                ServerLevel targetLevel = newPlayer.level().getServer().getLevel(anchor.dim());
+                if (targetLevel != null) {
+                    targetLevel.getChunkSource().addTicketWithRadius(TicketType.PORTAL, new ChunkPos(anchor.lastShipPos().getX() >> 4, anchor.lastShipPos().getZ() >> 4), 2);
+                }
+                pendingRespawns.put(newPlayer.getUUID(), 40);
             }
         });
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (pendingRespawns.isEmpty()) return;
-            var it = pendingRespawns.iterator();
+            var store = Store.get(server.overworld());
+            var it = pendingRespawns.entrySet().iterator();
             while (it.hasNext()) {
-                UUID uid = it.next();
-                it.remove();
+                var pending = it.next();
+                UUID uid = pending.getKey();
+                int triesLeft = pending.getValue() - 1;
                 ServerPlayer player = server.getPlayerList().getPlayer(uid);
-                RespawnAnchor anchor = shipRespawns.get(uid);
-                if (player == null || anchor == null) continue;
+                RespawnAnchor anchor = store.anchors.get(uid);
+                if (player == null || anchor == null) { it.remove(); continue; }
                 ServerLevel targetLevel = server.getLevel(anchor.dim());
-                if (targetLevel == null) continue;
-                // Force-load the ship's chunk so the Ship entity is guaranteed loaded even 5,000 blocks from world spawn!
-                targetLevel.getChunk(anchor.lastShipPos().getX() >> 4, anchor.lastShipPos().getZ() >> 4);
+                if (targetLevel == null) { it.remove(); continue; }
+                targetLevel.getChunkSource().addTicketWithRadius(TicketType.PORTAL, new ChunkPos(anchor.lastShipPos().getX() >> 4, anchor.lastShipPos().getZ() >> 4), 2);
                 Entity e = targetLevel.getEntity(anchor.shipId());
                 if (e instanceof Ship ship && ship.isAlive() && !ship.parts.isEmpty()) {
-                    // Respawn at the bed if intact, otherwise right behind the helm so destroyed ship beds still respawn aboard!
                     BlockPos target = ship.layout.at.containsKey(anchor.bedPos()) ? anchor.bedPos() : new BlockPos(0, 0, -1);
                     Vec3 dest = ship.point(target).add(0, 0.75, 0);
                     player.teleportTo(targetLevel, dest.x, dest.y, dest.z, java.util.Set.of(), ship.getYRot(), 0f, false);
                     player.setDeltaMovement(Vec3.ZERO);
                     player.resetFallDistance();
-                    // Refresh anchor with latest ship position
-                    shipRespawns.put(uid, new RespawnAnchor(anchor.dim(), anchor.shipId(), ship.blockPosition(), anchor.bedPos()));
+                    store.anchors.put(uid, new RespawnAnchor(anchor.dim(), anchor.shipId(), ship.blockPosition(), anchor.bedPos()));
+                    store.setDirty();
+                    it.remove();
+                } else if (triesLeft <= 0) {
+                    // Entity section finished loading and ship is gone (sunk/sold) -> clear stale anchor
+                    store.anchors.remove(uid);
+                    store.setDirty();
+                    it.remove();
+                } else {
+                    pending.setValue(triesLeft);
                 }
             }
         });
@@ -54,14 +92,30 @@ public final class Berths {
 
     /** Keep saved ship respawn coordinates fresh as the ship sails across chunks. */
     static void trackShip(Ship ship) {
-        if (shipRespawns.isEmpty() || ship.tickCount % 40 != 0) return;
+        if (!(ship.level() instanceof ServerLevel srv) || ship.tickCount % 40 != 0) return;
+        var store = Store.get(srv);
+        if (store.anchors.isEmpty()) return;
         UUID sid = ship.getUUID();
-        for (var entry : shipRespawns.entrySet()) {
+        boolean dirty = false;
+        for (var entry : store.anchors.entrySet()) {
             var a = entry.getValue();
             if (a.shipId().equals(sid) && !a.lastShipPos().equals(ship.blockPosition())) {
                 entry.setValue(new RespawnAnchor(ship.level().dimension(), sid, ship.blockPosition(), a.bedPos()));
+                dirty = true;
             }
         }
+        if (dirty) store.setDirty();
+    }
+
+    static void bindRespawn(ServerPlayer player, Ship ship, BlockPos bedLocal) {
+        var store = Store.get(player.level());
+        store.anchors.put(player.getUUID(), new RespawnAnchor(player.level().dimension(), ship.getUUID(), ship.blockPosition(), bedLocal));
+        store.setDirty();
+    }
+
+    static boolean hasRespawn(ServerPlayer player, Ship ship) {
+        var a = Store.get(player.level()).anchors.get(player.getUUID());
+        return a != null && a.shipId().equals(ship.getUUID());
     }
 
     private final Ship ship;
@@ -77,8 +131,7 @@ public final class Berths {
         var world=player.level();
         var p=head(bed);
         var pos=BlockPos.containing(ship.point(p));
-        // Always bind ship respawn point when using a bed aboard (persists even if the bed is later destroyed!)
-        shipRespawns.put(player.getUUID(), new RespawnAnchor(world.dimension(), ship.getUUID(), ship.blockPosition(), p));
+        bindRespawn(player, ship, p);
         if(!world.environmentAttributes().getValue(EnvironmentAttributes.BED_RULE,pos).canSleep(world) ||
             !world.canSleepThroughNights() || player.isPassenger() || player.isSleeping() ||
             !world.getEntitiesOfClass(Monster.class,new AABB(pos).inflate(8,5,8)).isEmpty()) {
@@ -108,8 +161,6 @@ public final class Berths {
         sleepers.clear();
         for(var id:tag.keySet()) sleepers.put(UUID.fromString(id),HullData.unpack(tag.getIntOr(id,0)));
     }
-    // Vanilla wakes at an absolute position. Rejoin the same bunk in the
-    // local hull frame, even when the displayed vessel trails the server.
     private void wake(LivingEntity who,BlockPos p) {
         if(who==null || !who.isAlive() || who.level()!=ship.level() || who.isPassenger() || who.isSpectator()) return;
         var at=ship.point(p).add(0,.5625,0);

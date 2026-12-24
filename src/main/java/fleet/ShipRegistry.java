@@ -343,17 +343,25 @@ final class ShipRegistry extends SavedData {
         if (idx < 0) return false;
         var rec = reg.records.get(idx);
 
-        // Prevent duplicating a vessel that is still alive and loaded in the world
+        // Prevent duplicating ANY vessel that has not been marked lost — even when its chunk is unloaded!
         if (!rec.lost) {
+            Ship alive = null;
             try {
                 var existing = world.getEntity(UUID.fromString(rec.id));
-                if (existing instanceof Ship alive && alive.isAlive()) {
-                    guide(player, alive);
-                    player.sendSystemMessage(Component.translatable("fleet.shipStillAlive",
-                        rec.code, alive.blockPosition().getX(), alive.blockPosition().getZ()));
-                    return false;
-                }
+                if (existing instanceof Ship s && s.isAlive()) alive = s;
             } catch (IllegalArgumentException ignored) {}
+            if (alive != null) {
+                guide(player, alive);
+                player.sendSystemMessage(Component.translatable("fleet.shipStillAlive",
+                    rec.code, alive.blockPosition().getX(), alive.blockPosition().getZ()));
+            } else {
+                if (ServerPlayNetworking.canSend(player, Beacon.TYPE)) {
+                    ServerPlayNetworking.send(player, new Beacon(rec.code, rec.lastX, world.getSeaLevel() + 1, rec.lastZ));
+                }
+                player.sendSystemMessage(Component.translatable("fleet.shipStillAlive",
+                    rec.code, rec.lastX, rec.lastZ));
+            }
+            return false;
         }
 
         int cost = rec.restoreCost();

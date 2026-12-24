@@ -1,0 +1,57 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "0": "tidal_fleet:block/cannon",
+    "particle": "tidal_fleet:block/cannon"
+  },
+  "elements": [
+    {
+      "from": [7.2, 11.8, 7.5],
+      "to": [8.8, 15.3, 11.5],
+      "faces": {
+        "north": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "east":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "west":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "up":    { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "down":  { "uv": [8, 0, 16, 8], "texture": "#0" }
+      }
+    },
+    {
+      "from": [6.9, 15.0, 3.0],
+      "to": [9.1, 17.0, 13.5],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "south": { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "east":  { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "west":  { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "up":    { "uv": [0, 0, 8, 8], "texture": "#0" },
+        "down":  { "uv": [0, 0, 8, 8], "texture": "#0" }
+      }
+    },
+    {
+      "from": [6.7, 14.8, 2.2],
+      "to": [9.3, 17.2, 3.4],
+      "faces": {
+        "north": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "east":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "west":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "up":    { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "down":  { "uv": [8, 0, 16, 8], "texture": "#0" }
+      }
+    },
+    {
+      "from": [6.7, 14.8, 13.1],
+      "to": [9.3, 17.2, 14.2],
+      "faces": {
+        "north": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "south": { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "east":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "west":  { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "up":    { "uv": [8, 0, 16, 8], "texture": "#0" },
+        "down":  { "uv": [8, 0, 16, 8], "texture": "#0" }
+      }
+    }
+  ]
+}

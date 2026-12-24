@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ICI",
+    "IPI",
+    "IBI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:copper_ingot",
+    "P": "minecraft:piston",
+    "B": "minecraft:bucket"
+  },
+  "result": { "id": "tidal_fleet:oil_pump", "count": 1 }
+}

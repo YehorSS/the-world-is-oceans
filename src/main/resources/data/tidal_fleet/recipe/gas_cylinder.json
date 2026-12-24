@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " C ",
+    "IQI",
+    " I "
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "I": "minecraft:iron_ingot",
+    "Q": "minecraft:charcoal"
+  },
+  "result": { "id": "tidal_fleet:gas_cylinder", "count": 2 }
+}

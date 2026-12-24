@@ -25,9 +25,12 @@ final class SeaVisuals {
     private static final Identifier WATER_TEX = Identifier.withDefaultNamespace("textures/block/water_still.png");
     private static final int HALF_CELLS = 12; // 24x24 grid * 2.0 blocks = 48x48 ocean swell field
     private static final int GRID = HALF_CELLS * 2 + 1; // 25 vertices per side
-    private static int cachedGx = Integer.MIN_VALUE, cachedGz = Integer.MIN_VALUE, cachedWaterY = Integer.MIN_VALUE;
-    private static final boolean[] cachedOpen = new boolean[GRID * GRID];
-    private static final float[] cachedDamp = new float[GRID * GRID];
+    private static final class GridCache {
+        int gx = Integer.MIN_VALUE, gz = Integer.MIN_VALUE, waterY = Integer.MIN_VALUE;
+        final boolean[] open = new boolean[GRID * GRID];
+        final float[] damp = new float[GRID * GRID];
+    }
+    private static final java.util.Map<Ship, GridCache> SHIP_GRIDS = new java.util.WeakHashMap<>();
 
     private static int blendColor(int a, int b, float t) {
         t = Mth.clamp(t, 0f, 1f);
@@ -87,8 +90,9 @@ final class SeaVisuals {
         double ox = gx * step - HALF_CELLS * step;
         double oz = gz * step - HALF_CELLS * step;
 
-        if (gx != cachedGx || gz != cachedGz || waterY != cachedWaterY) {
-            cachedGx = gx; cachedGz = gz; cachedWaterY = waterY;
+        GridCache gc = SHIP_GRIDS.computeIfAbsent(ship, k -> new GridCache());
+        if (gx != gc.gx || gz != gc.gz || waterY != gc.waterY) {
+            gc.gx = gx; gc.gz = gz; gc.waterY = waterY;
             var probe = new BlockPos.MutableBlockPos();
             for (int ix = 0; ix < GRID; ix++) {
                 double wx = ox + ix * step;
@@ -97,15 +101,16 @@ final class SeaVisuals {
                     int idx = ix * GRID + iz;
                     probe.set((int) Math.floor(wx), waterY, (int) Math.floor(wz));
                     boolean open = world.getFluidState(probe).is(FluidTags.WATER) && world.getBlockState(probe.above()).isAir();
-                    cachedOpen[idx] = open;
-                    cachedDamp[idx] = open ? (float) SeaState.damping(world, probe) : 0f;
+                    gc.open[idx] = open;
+                    gc.damp[idx] = open ? (float) SeaState.damping(world, probe) : 0f;
                 }
             }
         }
 
         float[] vy = new float[GRID * GRID];
         float[] vFoam = new float[GRID * GRID];
-        boolean[] vOpen = cachedOpen;
+        boolean[] vOpen = gc.open;
+        float[] vDamp = gc.damp;
 
         for (int ix = 0; ix < GRID; ix++) {
             double wx = ox + ix * step;
@@ -120,7 +125,7 @@ final class SeaVisuals {
                 double innerFade = Mth.clamp((dist - hullR) / 3.5, 0.0, 1.0);
                 double outerFade = Mth.clamp((outerR - dist) / 5.0, 0.0, 1.0);
                 double env = innerFade * outerFade;
-                double raw = sea.height(wx, wz) * cachedDamp[idx];
+                double raw = sea.height(wx, wz) * vDamp[idx];
                 double h = (raw * stormBoost * 1.85) * env - (1.0 - env) * 0.14;
                 vy[idx] = (float) (baseY + h);
                 vFoam[idx] = (float) Mth.clamp((h - 0.28) / 0.55, 0.0, 1.0);
@@ -150,7 +155,9 @@ final class SeaVisuals {
                 int i01 = ix * GRID + (iz + 1);
                 if (!vOpen[i00] && !vOpen[i10] && !vOpen[i11] && !vOpen[i01]) continue;
                 float y00 = vy[i00], y10 = vy[i10], y11 = vy[i11], y01 = vy[i01];
-                float floorCut = (float) (baseY + 0.02);
+                // Slightly higher floor cut during fast travel avoids shader water z-fighting / TAA flicker
+                double shipSpeed = Math.hypot(ship.getX() - ship.xOld, ship.getZ() - ship.zOld);
+                float floorCut = (float) (baseY + (shipSpeed > 0.18 ? 0.07 : 0.025));
                 // Only emit quads that actually rise above the water plane (smoothly clipped by sea surface)
                 if (y00 <= floorCut && y10 <= floorCut && y11 <= floorCut && y01 <= floorCut) continue;
 

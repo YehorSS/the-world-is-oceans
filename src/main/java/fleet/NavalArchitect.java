@@ -17,16 +17,16 @@ import net.minecraft.world.level.block.state.properties.*;
  *  - Helm always placed at local (0, 0, 0) with guaranteed dry standing clearance at (0, 0, -1..-2)
  */
 final class NavalArchitect {
-    static final int COUNT = 15;
+    static final int COUNT = 17;
     static final String[] KEYS = {
         "skiff", "sloop", "cutter", "proa", "yacht",
         "schooner", "longship", "xebec", "caravel", "bomb_ketch",
-        "brig", "fluyt", "junk", "frigate", "liner"
+        "brig", "fluyt", "junk", "frigate", "liner", "steam_corvette", "motor_launch"
     };
     private static final int[] PRICES = {
         12, 32, 54, 72, 92,
         115, 138, 162, 188, 215,
-        245, 275, 315, 385, 495
+        245, 275, 315, 385, 495, 440, 340
     };
     private static final Map<Integer, List<Part>> CACHE = new ConcurrentHashMap<>();
 
@@ -46,9 +46,9 @@ final class NavalArchitect {
     /** Exact local Y of the walking surface of the lowest main waist deck for dry-freeboard verification. */
     static double mainDeckTopY(int cls) {
         return switch (Math.clamp(cls, 1, COUNT)) {
-            case 6, 8, 10, 11, 14 -> -2.0; // poopDecks == 1 (mainFloorY = -3 -> top = -2.0)
-            case 9, 12, 13, 15 -> -4.0;    // poopDecks == 2 (mainFloorY = -5 -> top = -4.0)
-            default -> 0.0;                // poopDecks == 0 (mainFloorY = -1 -> top = 0.0)
+            case 6, 8, 10, 11, 14, 16 -> -2.0; // poopDecks == 1 (mainFloorY = -3 -> top = -2.0)
+            case 9, 12, 13, 15 -> -4.0;        // poopDecks == 2 (mainFloorY = -5 -> top = -4.0)
+            default -> 0.0;                    // poopDecks == 0 (mainFloorY = -1 -> top = 0.0)
         };
     }
 
@@ -66,6 +66,7 @@ final class NavalArchitect {
 
     private static List<Part> construct(int cls) {
         if (cls == 4) return buildCatamaran();
+        if (cls == 17) return buildMotorLaunch();
         Blueprint bp = switch (cls) {
             // 1: Fishing Skiff (8x3 compact workboat with 3D cutwater prow, sprit sail & catch barrel)
             case 1 -> new Blueprint(4, 1, 1, false, false, 0, false, 0,
@@ -133,12 +134,101 @@ final class NavalArchitect {
                 Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_SLAB, Blocks.DARK_OAK_FENCE,
                 6, Fleet.sail, Fleet.gaffSail, Fleet.jibSail, 3, 2, Fleet.longCannon, false, 3);
             // 15: First-Rate Ship of the Line (43x13, multi-deck flagship, 2 gun tiers + bow mortars = 16 guns, 2-story gold gallery)
-            default -> new Blueprint(21, 6, 4, true, true, 2, true, 7,
+            case 15 -> new Blueprint(21, 6, 4, true, true, 2, true, 7,
                 Blocks.DARK_OAK_PLANKS, Blocks.DARK_OAK_LOG, Blocks.STRIPPED_SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.CRIMSON_PLANKS,
                 Blocks.DARK_OAK_STAIRS, Blocks.DARK_OAK_SLAB, Blocks.DARK_OAK_FENCE,
                 7, Fleet.sail, Fleet.studdingSail, Fleet.spinnakerSail, 4, 3, Fleet.longCannon, true, 3);
+            // 16: Armored Steam Paddle-Screw Corvette (35x9, twin boilers + twin steam engines, twin funnels, side paddlewheels + stern propellers, auxiliary storm sails, 6 long culverins)
+            default -> new Blueprint(17, 4, 3, false, true, 1, true, 4,
+                Blocks.DARK_OAK_PLANKS, Blocks.DARK_OAK_LOG, Blocks.SPRUCE_LOG, Blocks.SPRUCE_PLANKS, Blocks.WAXED_COPPER_BLOCK,
+                Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_SLAB, Blocks.DARK_OAK_FENCE,
+                1, Fleet.stormSail, Fleet.gaffSail, Fleet.staysail, 3, 0, Fleet.longCannon, false, 3);
         };
         return loftMonohull(cls, bp);
+    }
+
+    /**
+     * Class 17: Patrol Motor Launch (Моторный патрульный катер, 21x7, pure internal-combustion vessel):
+     * Built directly around the Bridge Helm Console + Fuel Tank -> Fuel Pipe -> Petrol Engine ->
+     * 90-degree vertical Drive Shaft drop -> underwater Screw Propeller + slim Exhaust Pipe!
+     */
+    private static List<Part> buildMotorLaunch() {
+        Map<BlockPos, BlockState> b = new LinkedHashMap<>();
+        var hull = Blocks.SPRUCE_PLANKS.defaultBlockState();
+        var keel = Blocks.DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Z);
+        var deck = Blocks.BIRCH_PLANKS.defaultBlockState();
+        var trim = Blocks.WAXED_COPPER_BLOCK.defaultBlockState();
+        var glass = Blocks.GLASS_PANE.defaultBlockState();
+        var cut = Fleet.cutwater.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH);
+
+        // Watertight hull from z = -7..+10, y = -3 (keel/bottom) .. -1 (main deck, top = 0.0!)
+        for (int z = -7; z <= 10; z++) {
+            int hw = z >= 9 ? 1 : (z >= 7 || z <= -6 ? 2 : 3);
+            b.put(new BlockPos(0, -3, z), keel);
+            for (int x = -hw; x <= hw; x++) {
+                if (x != 0) b.put(new BlockPos(x, -3, z), hull);
+                // Sealed hollow air hold at y = -2!
+                if (Math.abs(x) == hw || z == -7 || z == 10 || z == 1) {
+                    b.put(new BlockPos(x, -2, z), hull);
+                }
+                b.put(new BlockPos(x, -1, z), Math.abs(x) == hw ? trim : deck);
+            }
+            if (z > -7 && z < 9 && (z < -2 || z > 3)) {
+                b.put(new BlockPos(-hw, 0, z), Fleet.rail.defaultBlockState());
+                b.put(new BlockPos(hw, 0, z), Fleet.rail.defaultBlockState());
+            }
+        }
+        // Raked 3D cutwater bow stem
+        b.put(new BlockPos(0, -2, 11), cut);
+        b.put(new BlockPos(0, -1, 11), hull);
+        b.put(new BlockPos(0, -1, 12), cut);
+        b.put(new BlockPos(0, 0, 12), cut);
+
+        // Glazed wheelhouse bridge cabin around (0, 0, 0) with Modern Bridge Helm Console!
+        for (int x = -2; x <= 2; x++) {
+            b.put(new BlockPos(x, 0, 2), glass);
+            b.put(new BlockPos(x, 1, 2), glass);
+            for (int z = -2; z <= 2; z++) {
+                if (Math.abs(x) == 2 && z >= -1) {
+                    b.put(new BlockPos(x, 0, z), glass);
+                    b.put(new BlockPos(x, 1, z), glass);
+                }
+                b.put(new BlockPos(x, 2, z), Blocks.DARK_OAK_SLAB.defaultBlockState());
+            }
+        }
+        b.put(new BlockPos(0, 2, 1), Blocks.LANTERN.defaultBlockState());
+        b.put(BlockPos.ZERO, Fleet.bridgeHelm.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+
+        // Exact Schematic Powertrain aft of wheelhouse:
+        // Fuel Tank (z=7..bow tank at x=0, y=0, z=5) -> Fuel Pipe (z=4 -> z=-3? Wait: keep wheelhouse clear at z=-2..0!)
+        // Place Fuel Tank at (-2, 0, -4), Fuel Pipes (-1, 0, -4) -> Petrol Engine at (0, 0, -4),
+        // Slim Exhaust Pipe rising from Petrol Engine (0, 1..3, -4),
+        // Drive Shaft going aft from Petrol Engine (0, 0, -5) -> (0, 0, -6) -> turning 90-deg DOWN (-1,-2,-3 at z=-6..z=-8) -> Underwater Propeller at (0, -2, -8)!
+        b.put(new BlockPos(-2, 0, -4), Fleet.fuelTank.defaultBlockState().setValue(Furniture.FACING, Direction.EAST));
+        b.put(new BlockPos(2, 0, -4), Fleet.fuelTank.defaultBlockState().setValue(Furniture.FACING, Direction.WEST));
+        b.put(new BlockPos(-1, 0, -4), Fleet.fuelPipe.defaultBlockState());
+        b.put(new BlockPos(1, 0, -4), Fleet.fuelPipe.defaultBlockState());
+        b.put(new BlockPos(0, 0, -4), Fleet.petrolEngine.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH));
+        for (int ey = 1; ey <= 3; ey++) {
+            b.put(new BlockPos(0, ey, -4), Fleet.exhaustPipe.defaultBlockState());
+        }
+        // Horizontal Drive Shaft aft from engine -> 90-deg elbow downward through stern -> underwater Propeller!
+        b.put(new BlockPos(0, 0, -5), Fleet.driveShaft.defaultBlockState());
+        b.put(new BlockPos(0, 0, -6), Fleet.driveShaft.defaultBlockState());
+        b.put(new BlockPos(0, 0, -7), Fleet.driveShaft.defaultBlockState());
+        b.put(new BlockPos(0, 0, -8), Fleet.driveShaft.defaultBlockState());
+        b.put(new BlockPos(0, -1, -8), Fleet.driveShaft.defaultBlockState());
+        b.put(new BlockPos(0, -2, -8), Fleet.propeller.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+        // Twin offset stern rudders flanking the central propeller shaft
+        b.put(new BlockPos(-1, -2, -8), Fleet.rudder.defaultBlockState().setValue(Rudder.FACING, Direction.SOUTH));
+        b.put(new BlockPos(1, -2, -8), Fleet.rudder.defaultBlockState().setValue(Rudder.FACING, Direction.SOUTH));
+
+        // Bow patrol culverins & deck pump
+        b.put(new BlockPos(-2, 0, 5), Fleet.longCannon.defaultBlockState().setValue(Furniture.FACING, Direction.WEST));
+        b.put(new BlockPos(2, 0, 5), Fleet.longCannon.defaultBlockState().setValue(Furniture.FACING, Direction.EAST));
+        b.put(new BlockPos(0, 0, 7), Fleet.pump.defaultBlockState());
+
+        return finalizeParts(b);
     }
 
     /** Class 4: Twin-Hull Polynesian Ocean Catamaran / Proa with bridged deck and twin Crab-Claw sails. */
@@ -468,6 +558,26 @@ final class NavalArchitect {
         } else if (cls == 1) {
             b.put(new BlockPos(-1, mainFloorY + 1, 2), Blocks.BARREL.defaultBlockState());
             b.put(new BlockPos(1, mainFloorY + 1, 2), Blocks.LANTERN.defaultBlockState());
+        } else if (cls == 16) {
+            // Steam Corvette machinery: coal bunkers -> fuel pipes -> twin boilers & steam engines -> drive shafts -> twin stern screws & side paddlewheels!
+            b.put(new BlockPos(-1, mainFloorY + 1, midZ), Fleet.steamBoiler.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH));
+            b.put(new BlockPos(1, mainFloorY + 1, midZ), Fleet.steamBoiler.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH));
+            b.put(new BlockPos(-1, mainFloorY + 1, midZ + 1), Fleet.steamEngine.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH));
+            b.put(new BlockPos(1, mainFloorY + 1, midZ + 1), Fleet.steamEngine.defaultBlockState().setValue(Furniture.FACING, Direction.SOUTH));
+            b.put(new BlockPos(-2, mainFloorY + 1, midZ + 2), Fleet.coalBunker.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+            b.put(new BlockPos(2, mainFloorY + 1, midZ + 2), Fleet.coalBunker.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+            b.put(new BlockPos(-2, mainFloorY + 1, midZ + 1), Fleet.fuelPipe.defaultBlockState());
+            b.put(new BlockPos(-2, mainFloorY + 1, midZ), Fleet.fuelPipe.defaultBlockState());
+            b.put(new BlockPos(2, mainFloorY + 1, midZ + 1), Fleet.fuelPipe.defaultBlockState());
+            b.put(new BlockPos(2, mainFloorY + 1, midZ), Fleet.fuelPipe.defaultBlockState());
+            for (int fy = mainFloorY + 2; fy <= mainFloorY + 4; fy++) {
+                b.put(new BlockPos(-1, fy, midZ), Fleet.smokestack.defaultBlockState());
+                b.put(new BlockPos(1, fy, midZ), Fleet.smokestack.defaultBlockState());
+            }
+            b.put(new BlockPos(-bp.maxBeam - 1, mainFloorY - 1, midZ), Fleet.paddleWheel.defaultBlockState().setValue(Furniture.FACING, Direction.WEST));
+            b.put(new BlockPos(bp.maxBeam + 1, mainFloorY - 1, midZ), Fleet.paddleWheel.defaultBlockState().setValue(Furniture.FACING, Direction.EAST));
+            b.put(new BlockPos(-1, keelY + 1, sternPostZ), Fleet.propeller.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
+            b.put(new BlockPos(1, keelY + 1, sternPostZ), Fleet.propeller.defaultBlockState().setValue(Furniture.FACING, Direction.NORTH));
         }
 
         // 9. Masts, Shrouds, Crow's Nests & Diverse Sail Rigs

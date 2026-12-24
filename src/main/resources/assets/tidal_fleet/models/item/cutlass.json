@@ -196,11 +196,7 @@
       "translation": [0.0, 3.8, 0.5],
       "scale": [0.88, 0.88, 0.88]
     },
-    "gui": {
-      "rotation": [0, 90, -42],
-      "translation": [-1.8, -1.8, 0],
-      "scale": [0.56, 0.56, 0.56]
-    },
+    "gui": { "rotation": [0, 90, -42], "translation": [-0.53, -3.45, 0], "scale": [0.62, 0.62, 0.62] },
     "ground": {
       "rotation": [0, 0, 45],
       "translation": [0, 2.5, 0],

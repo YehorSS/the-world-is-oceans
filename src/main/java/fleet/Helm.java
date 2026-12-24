@@ -12,8 +12,12 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 
-final class Helm extends Furniture {
+class Helm extends Furniture {
     Helm(Properties properties) { super(properties); }
+
+    static boolean isHelm(BlockState state) {
+        return state != null && state.getBlock() instanceof Helm;
+    }
 
     static InteractionResult fail(Player player, String key) {
         player.sendSystemMessage(Component.translatable("fleet." + key));
@@ -34,7 +38,7 @@ final class Helm extends Furniture {
     }
 
     static InteractionResult launch(ServerLevel level, Player player, BlockPos origin) {
-        if (player.isPassenger() || !level.getBlockState(origin).is(Fleet.wheel))
+        if (player.isPassenger() || !isHelm(level.getBlockState(origin)))
             return fail(player, "base");
         if (!level.getBlockState(origin.above()).isAir() || !level.getBlockState(origin.above(2)).isAir())
             return fail(player, "space");
@@ -53,7 +57,7 @@ final class Helm extends Furniture {
             if (state.hasBlockEntity() && !Part.allowed(state) || state.is(BlockTags.BEDS) &&
                 state.getValue(BedBlock.OCCUPIED)) return fail(player,"attached");
             if (!Part.allowed(state)) continue;
-            if (state.is(Fleet.wheel) && !p.equals(origin)) return fail(player, "size");
+            if (isHelm(state) && !p.equals(origin)) return fail(player, "size");
             BlockPos offset = p.subtract(origin);
             if(hull.size()>=HullData.LIMIT || !HullData.fits(offset)) return fail(player,"size");
             if (!editable(level, player, p)) return fail(player, "space");

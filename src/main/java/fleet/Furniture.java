@@ -60,7 +60,13 @@ class Furniture extends Block {
         if(this==Fleet.anchor) return box(1,0,1,15,16,15);
         if(this==Fleet.harborSign) return state.getValue(FACING).getAxis()==Direction.Axis.X ?
                 box(5.5,2,.5,10.5,16,15.5) : box(.5,2,5.5,15.5,16,10.5);
-        if(this==Fleet.gallery || this==Fleet.wheel || this==Fleet.winch || this==Fleet.cutwater) return Shapes.block();
+        if(this==Fleet.gallery || this==Fleet.winch || this==Fleet.cutwater
+                || this==Fleet.cargoCrate || this==Fleet.fuelTank || this==Fleet.coalBunker
+                || this==Fleet.oilPump || this==Fleet.fuelRefinery
+                || this==Fleet.steamBoiler || Machinery.isEngine(state))
+            return Shapes.block();
+        if(this==Fleet.smokestack) return box(3,0,3,13,16,13);
+        if(this==Fleet.exhaustPipe) return box(5.5,0,5.5,10.5,16,10.5);
         if(this==Fleet.figurehead) return box(2,0,0,14,16,16);
         return state.getValue(FACING).getAxis()==Direction.Axis.X ? box(5,0,0,11,16,16) : box(0,0,5,16,16,11);
     }

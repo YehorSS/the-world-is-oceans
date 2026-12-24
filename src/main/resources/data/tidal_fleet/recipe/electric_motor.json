@@ -1,0 +1,19 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "redstone",
+    "pattern":  [
+                    "ICI",
+                    "IMI",
+                    "IFI"
+                ],
+    "key":  {
+                "C":  "minecraft:copper_ingot",
+                "F":  "minecraft:blast_furnace",
+                "M":  "minecraft:redstone_block",
+                "I":  "minecraft:iron_block"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:electric_motor",
+                   "count":  1
+               }
+}

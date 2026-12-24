@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/upg_fuel_injector",
+                  "type":  "minecraft:model"
+              }
+}

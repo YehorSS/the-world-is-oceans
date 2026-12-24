@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:block/electric_motor",
+                  "type":  "minecraft:model"
+              }
+}

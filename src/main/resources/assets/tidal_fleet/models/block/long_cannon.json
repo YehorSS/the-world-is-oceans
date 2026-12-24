@@ -1093,5 +1093,42 @@
         }
       }
     }
-  ]
+  ],
+    "display": {
+    "gui": {
+      "rotation": [30, 225, 0],
+      "translation": [-1.4, 1.27, 0],
+      "scale": [0.65, 0.65, 0.65]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 3.31, 0.68],
+      "scale": [0.18, 0.18, 0.18]
+    },
+    "fixed": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 0.56, 1.25],
+      "scale": [0.33, 0.33, 0.33]
+    },
+    "thirdperson_righthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0.64, 1.98, 0.56],
+      "scale": [0.24, 0.24, 0.24]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0.64, 1.98, 0.56],
+      "scale": [0.24, 0.24, 0.24]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 225, 0],
+      "translation": [-0.25, 2.68, -0.75],
+      "scale": [0.28, 0.28, 0.28]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 225, 0],
+      "translation": [-0.25, 2.68, -0.75],
+      "scale": [0.28, 0.28, 0.28]
+    }
+  }
 }

@@ -9,7 +9,7 @@ import net.minecraft.world.phys.*;
 
 final class Voyages {
     static final String[] NAMES = NavalArchitect.KEYS;
-    private static final int[] LENGTH = {6, 8, 10, 11, 12, 13, 15, 15, 15, 15, 16, 17, 18, 20, 22};
+    private static final int[] LENGTH = {6, 8, 10, 11, 12, 13, 15, 15, 15, 15, 16, 17, 18, 20, 22, 18, 12};
 
     private static final double[] FLOAT_OFFSET = new double[NAMES.length];
 
@@ -54,19 +54,24 @@ final class Voyages {
             int kind = random.nextInt(NAMES.length);
             float yaw = (float) Math.toDegrees(Math.atan2(-(destPort.getX() - p.getX()), destPort.getZ() - p.getZ()));
             if (!navigable(level, p.getCenter(), yaw, kind)) continue;
+            boolean pirateSpawn = random.nextInt(4) == 0;
             Ship s = new Ship(Fleet.ship, level);
             s.setVoyage(kind);
+            s.pirate = pirateSpawn;
+            s.hostileToPlayers = pirateSpawn;
             s.setPos(p.getX() + 0.5, p.getY() + floatOffset(kind), p.getZ() + 0.5);
             s.setYRot(yaw);
-            // Populate NPC vessel with a visible living crew (Captain + Sailors)
+            // Populate NPC vessel with a visible living crew (Captain + Sailors + Gunner)
             s.crew.add(Crew.Member.hire(s, Crew.Role.CAPTAIN, 0));
             s.crew.add(Crew.Member.hire(s, Crew.Role.SAILOR, 1));
             s.crew.add(Crew.Member.hire(s, Crew.Role.GUNNER, 2));
             s.caravanDest = destPort;
-            s.caravanId = "trader:" + cargoGood;
-            s.setCustomName(Component.translatable("fleet.traderName",
-                Component.translatable("fleet." + NAMES[kind]),
-                Component.translatable("fleet.good" + cargoGood)));
+            s.caravanId = pirateSpawn ? "pirate" : ("trader:" + cargoGood);
+            s.setCustomName(pirateSpawn
+                ? Component.translatable("fleet.pirateShipName", Component.translatable("fleet." + NAMES[kind]))
+                : Component.translatable("fleet.traderName",
+                    Component.translatable("fleet." + NAMES[kind]),
+                    Component.translatable("fleet.good" + cargoGood)));
             level.addFreshEntity(s);
             return;
         }
@@ -190,22 +195,18 @@ final class Voyages {
             ship.setYRot(yaw + 1.5f);
             return;
         }
-        if (ship.npcBoarded) {
-            ship.setDeltaMovement(Vec3.ZERO);
-            ship.trim(0, 0);
-            return;
-        }
         if (!ship.caravanId.isEmpty() && ship.caravanDest != null) {
             float targetYaw = (float) Math.toDegrees(Math.atan2(-(ship.caravanDest.getX() - pos.x), ship.caravanDest.getZ() - pos.z));
             float diff = net.minecraft.util.Mth.wrapDegrees(targetYaw - yaw);
             ship.setYRot(yaw + Math.clamp(diff, -2.0f, 2.0f));
-        } else {
+        } else if (!ship.hasSteamPropulsion()) {
             var offWind = wind.relative(yaw + 180d);
             if (Math.abs(offWind) > 115) ship.setYRot(yaw + Math.copySign(1.25f, (float) offWind));
         }
         int yard = wind.bestYard(ship.bearing());
         ship.trim(4, yard);
         double goal = wind.speedPerTick(ship.bearing(), yard, ship.area(ship.drop()), ship.mass());
+        if (ship.hasSteamPropulsion()) goal = Math.max(goal, 0.22);
         double speed = ship.getDeltaMovement().horizontalDistance();
         speed += (goal * sea.resistance(pos, Math.toRadians(yaw)) - speed) * Sailing.response(ship.mass(), 3);
         var movement = forward.scale(speed);

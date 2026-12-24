@@ -28,9 +28,10 @@ public final class Cargo {
             for(int i=0;i<box.getContainerSize();i++) {
                 var stack=box.getItem(i);
                 if(stack.isEmpty()) continue;
-                double weight=stack.getItem() instanceof net.minecraft.world.item.BlockItem item ?
-                    new Part(p,item.getBlock().defaultBlockState()).mass():.25;
-                load+=weight*stack.getCount()/stack.getMaxStackSize();
+                double weight = Fleet.cargoCrate != null && stack.is(Fleet.cargoCrate.asItem()) ? 3.5 * stack.getCount()
+                    : (stack.getItem() instanceof net.minecraft.world.item.BlockItem item ?
+                        new Part(p,item.getBlock().defaultBlockState()).mass():.25) * stack.getCount()/stack.getMaxStackSize();
+                load+=weight;
             }
             mass+=load;
             momentX+=load*p.getX();
@@ -41,12 +42,18 @@ public final class Cargo {
     private final Map<ServerPlayer,AbstractContainerMenu> viewers=new HashMap<>();
     Cargo(Ship ship) { this.ship=ship; }
 
+    static boolean isCustomTank(BlockState s) {
+        return s != null && ((Fleet.fuelTank != null && s.is(Fleet.fuelTank))
+            || (Fleet.coalBunker != null && s.is(Fleet.coalBunker)));
+    }
+
     static boolean holds(BlockState s) {
         return s.is(Blocks.CHEST) || s.is(Blocks.TRAPPED_CHEST) || s.is(Blocks.BARREL)
             || s.is(Blocks.FURNACE) || s.is(Blocks.SMOKER) || s.is(Blocks.BLAST_FURNACE)
             || s.is(Blocks.BREWING_STAND) || s.is(Blocks.HOPPER)
             || s.is(Blocks.DISPENSER) || s.is(Blocks.DROPPER)
-            || s.getBlock() instanceof ShulkerBoxBlock;
+            || s.getBlock() instanceof ShulkerBoxBlock
+            || isCustomTank(s);
     }
 
     static boolean interactive(BlockState s) {
@@ -119,7 +126,7 @@ public final class Cargo {
             @Override public void startOpen(ContainerUser who) {}
             @Override public void stopOpen(ContainerUser who) {}
         };
-        else box=new BarrelBlockEntity(p,s) {
+        else box=new BarrelBlockEntity(p, isCustomTank(s) ? Blocks.BARREL.defaultBlockState() : s) {
             @Override public boolean stillValid(Player player) { return valid(player,p,this); }
             @Override public void setChanged() {}
             @Override public void startOpen(ContainerUser who) {}
@@ -135,6 +142,7 @@ public final class Cargo {
     boolean capture(ServerLevel world,BlockPos base,int turns,Player player) {
         for(var part:ship.parts) {
             if(!holds(part.state())) continue;
+            if (isCustomTank(part.state())) { create(part); continue; }
             var at=base.offset(part.rotate(turns).pos());
             if(!(world.getBlockEntity(at) instanceof BaseContainerBlockEntity original) ||
                     original instanceof RandomizableContainerBlockEntity loot && loot.getLootTable()!=null ||
@@ -152,6 +160,11 @@ public final class Cargo {
             var box=boxes.get(part.pos());
             if(box==null) continue;
             var at=base.offset(part.rotate(turns).pos());
+            if (isCustomTank(part.state())) {
+                if (!box.isEmpty()) Containers.dropContents(world, at, box);
+                box.clearContent();
+                continue;
+            }
             if(!(world.getBlockEntity(at) instanceof BaseContainerBlockEntity target) ||
                     target.getType()!=box.getType()) return false;
             copyInto(target,box.saveWithoutMetadata(world.registryAccess()));
@@ -159,6 +172,82 @@ public final class Cargo {
         }
         return true;
     }
+    void dropAt(ServerLevel world, BlockPos localPos) {
+        var box = boxes.remove(localPos);
+        if (box == null || box.isEmpty()) return;
+        Containers.dropContents(world, BlockPos.containing(ship.point(localPos)), box);
+        box.clearContent();
+    }
+
+    void dropAll(ServerLevel world) {
+        if (boxes.isEmpty()) return;
+        for (var p : new ArrayList<>(boxes.keySet())) dropAt(world, p);
+    }
+
+    /** Re-key all detached containers by -delta when the helm is relocated so zero items are lost. */
+    void shiftAll(BlockPos delta) {
+        if (boxes.isEmpty()) return;
+        record SavedBox(BlockPos newPos, BlockState state, CompoundTag tag) {}
+        var saved = new ArrayList<SavedBox>(boxes.size());
+        boxes.forEach((pos, box) -> {
+            Part existing = ship.layout.at.get(pos);
+            BlockState origState = existing != null ? existing.state() : box.getBlockState();
+            saved.add(new SavedBox(pos.subtract(delta), origState, box.saveWithoutMetadata(ship.registryAccess())));
+        });
+        boxes.clear();
+        for (var sb : saved) {
+            if (holds(sb.state())) {
+                copyInto(create(new Part(sb.newPos(), sb.state())), sb.tag());
+            }
+        }
+    }
+
+    net.minecraft.world.item.ItemStack consumePrioritized(List<BlockPos> priority,
+            java.util.function.Predicate<net.minecraft.world.item.ItemStack> pred) {
+        for (BlockPos p : priority) {
+            var box = boxes.get(p);
+            if (box == null) continue;
+            for (int i = 0; i < box.getContainerSize(); i++) {
+                var st = box.getItem(i);
+                if (!st.isEmpty() && pred.test(st)) {
+                    var taken = st.copyWithCount(1);
+                    st.shrink(1);
+                    return taken;
+                }
+            }
+        }
+        return consumeMatching(pred);
+    }
+
+    net.minecraft.world.item.ItemStack consumeMatching(java.util.function.Predicate<net.minecraft.world.item.ItemStack> pred) {
+        for (var box : boxes.values()) {
+            for (int i = 0; i < box.getContainerSize(); i++) {
+                var st = box.getItem(i);
+                if (!st.isEmpty() && pred.test(st)) {
+                    var taken = st.copyWithCount(1);
+                    st.shrink(1);
+                    return taken;
+                }
+            }
+        }
+        return net.minecraft.world.item.ItemStack.EMPTY;
+    }
+
+    int removeMatching(java.util.function.Predicate<net.minecraft.world.item.ItemStack> pred, int maxCount) {
+        int removed = 0;
+        for (var box : boxes.values()) {
+            for (int i = 0; i < box.getContainerSize() && removed < maxCount; i++) {
+                var st = box.getItem(i);
+                if (!st.isEmpty() && pred.test(st)) {
+                    int take = Math.min(st.getCount(), maxCount - removed);
+                    st.shrink(take);
+                    removed += take;
+                }
+            }
+        }
+        return removed;
+    }
+
     void save(ValueOutput out) {
         var list=out.childrenList("Cargo");
         boxes.forEach((p,box)->{
@@ -189,7 +278,7 @@ public final class Cargo {
         if(box==null || !box.stillValid(player) || !box.canOpen(player)) return;
         MenuProvider provider=box;
         var state=box.getBlockState();
-        if(state.is(Blocks.CHEST)) {
+        if(state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)) {
             if(ship.layout.at.containsKey(p.above())) { Helm.fail(player,"space"); return; }
             var side=state.getValue(ChestBlock.TYPE);
             if(side!=ChestType.SINGLE) {
@@ -304,8 +393,28 @@ public final class Cargo {
         return false;
     }
 
+    void syncTankLevels() {
+        for (var e : boxes.entrySet()) {
+            Part part = ship.layout.at.get(e.getKey());
+            if (part == null || !part.state().hasProperty(Machinery.FuelTankBlock.LEVEL)) continue;
+            var box = e.getValue();
+            double fill = 0.0;
+            for (int i = 0; i < box.getContainerSize(); i++) {
+                var st = box.getItem(i);
+                if (!st.isEmpty()) fill += st.getCount() / (double) Math.max(1, st.getMaxStackSize());
+            }
+            int lv = fill <= 0.0 ? 0 : Math.min(4, 1 + (int) Math.floor((fill / 8.0) * 3.999));
+            if (part.state().getValue(Machinery.FuelTankBlock.LEVEL) != lv) {
+                ship.changeState(e.getKey(), part.state().setValue(Machinery.FuelTankBlock.LEVEL, lv));
+            }
+        }
+    }
+
     void tick(ServerLevel world) {
-        if(ship.tickCount<=1 || ship.tickCount%10==0) weigh();
+        if(ship.tickCount<=1 || ship.tickCount%10==0) {
+            weigh();
+            syncTankLevels();
+        }
         if(boxes.isEmpty()) return;
         for(var box:boxes.values()) if(box instanceof AbstractFurnaceBlockEntity stove) {
             var s=stove.getBlockState();

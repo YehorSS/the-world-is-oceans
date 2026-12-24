@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:block/diesel_engine",
+                  "type":  "minecraft:model"
+              }
+}

@@ -224,8 +224,9 @@ public class UnderwayTests {
     @GameTest public void sailAreaAndDisplacement(GameTestHelper t) {
         var world=t.getLevel();
         var o=t.absolutePos(new BlockPos(2,175,2));
-        for (int z = -16; z <= 128; z += 16) world.getChunkAt(o.offset(0, 0, z));
-        fill(world,o.offset(-5,-3,-5),o.offset(5,-1,116),Blocks.WATER);
+        for (int x = -16; x <= 16; x += 16) for (int z = -16; z <= 144; z += 16) world.getChunkAt(o.offset(x, 0, z));
+        fill(world,o.offset(-5,-3,-5),o.offset(5,-1,132),Blocks.WATER);
+        fill(world,o.offset(-5,0,-5),o.offset(5,7,132),Blocks.AIR);
         var small=trial(world,o,5,4,false,false);
         var full=trial(world,o,20,4,false,false);
         var reefed=trial(world,o,20,1,false,false);

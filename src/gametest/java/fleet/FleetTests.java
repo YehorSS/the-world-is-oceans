@@ -200,8 +200,8 @@ public class FleetTests {
                 else land++;
             }
             double percent=100.0*ocean/(ocean+land);
-            System.out.printf("Archipelago seed %d: %.2f%% beneath sea level%n",seed,percent);
-            if(percent<58 || percent>93) throw new AssertionError("ocean coverage "+percent);
+            System.out.printf("Archipelago seed %d: %.2f%% beneath sea level (%.2f%% islands)%n",seed,percent,100.0-percent);
+            if(percent<98.5 || percent>99.8) throw new AssertionError("ocean coverage "+percent);
         }
         test.succeed();
     }
@@ -300,6 +300,7 @@ public class FleetTests {
             var plan=i<=5?HarborPlan.port(i):HarborPlan.district(i-5);
             for(var p:plan.blocks.keySet()) if(p.getY()==0)
                 world.setBlock(origin.offset(p).below(),Blocks.WATER.defaultBlockState(),2);
+            for(var p:plan.blocks.keySet()) if(p.getY()>=0) world.setBlock(origin.offset(p),Blocks.AIR.defaultBlockState(),2);
             if(!plan.place(world,origin,false)) {
                 var why = plan.blocks.keySet().stream().filter(r -> r.getY() >= 0 && !world.getBlockState(origin.offset(r)).isAir())
                     .map(r -> r + "=" + world.getBlockState(origin.offset(r))).findFirst().orElse("water?");
@@ -581,9 +582,9 @@ public class FleetTests {
         for (var p : BlockPos.betweenClosed(base.offset(-16, -2, -16), base.offset(16, 8, 16)))
             world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
 
-        // Verify all 15 NavalArchitect Shipyard & NPC classes float with a DRY MAIN DECK and have 3D bow cutwaters!
-        if (Shipyard.CLASSES != 15 || Voyages.NAMES.length != 15)
-            throw new AssertionError("Expected 15 ship classes, got " + Shipyard.CLASSES + " / " + Voyages.NAMES.length);
+        // Verify all 17 NavalArchitect Shipyard & NPC classes float with a DRY MAIN DECK and have 3D bow cutwaters!
+        if (Shipyard.CLASSES != 17 || Voyages.NAMES.length != 17)
+            throw new AssertionError("Expected 17 ship classes, got " + Shipyard.CLASSES + " / " + Voyages.NAMES.length);
         int figureheadShips = 0;
         for (int cls = 1; cls <= Shipyard.CLASSES; cls++) {
             var hull = Shipyard.design(cls);
@@ -943,14 +944,15 @@ public class FleetTests {
         var npcSailTypes = new java.util.HashSet<net.minecraft.world.level.block.Block>();
         for (int vi = 0; vi < Voyages.NAMES.length; vi++) {
             var m = Voyages.model(vi);
-            boolean hasWheel = false, hasSail = false, helmBlocked = false;
+            boolean hasWheel = false, hasSail = false, hasMotor = false, helmBlocked = false;
             for (var p : m) {
-                if (p.pos().equals(BlockPos.ZERO) && p.state().is(Fleet.wheel)) hasWheel = true;
+                if (p.pos().equals(BlockPos.ZERO) && Helm.isHelm(p.state())) hasWheel = true;
                 if (p.pos().equals(new BlockPos(0, 0, -1))) helmBlocked = true;
                 if (Sail.isSail(p.state())) { hasSail = true; npcSailTypes.add(p.state().getBlock()); }
+                if (Machinery.isBoilerOrEngine(p.state())) hasMotor = true;
             }
-            if (m.size() < 30 || !hasWheel || !hasSail || helmBlocked)
-                throw new AssertionError("NPC ship invalid: " + Voyages.NAMES[vi] + " parts=" + m.size() + " wheel=" + hasWheel + " sail=" + hasSail + " blocked=" + helmBlocked);
+            if (m.size() < 30 || !hasWheel || (!hasSail && !hasMotor) || helmBlocked)
+                throw new AssertionError("NPC ship invalid: " + Voyages.NAMES[vi] + " parts=" + m.size() + " wheel=" + hasWheel + " sail=" + hasSail + " motor=" + hasMotor + " blocked=" + helmBlocked);
         }
         if (Voyages.NAMES.length < 13 || npcSailTypes.size() < 8)
             throw new AssertionError("NPC fleet diversity too low: classes=" + Voyages.NAMES.length + " sailTypes=" + npcSailTypes.size());
@@ -1207,6 +1209,188 @@ public class FleetTests {
         ship.discard();
         for (var p : BlockPos.betweenClosed(origin.offset(-6, -2, -6), origin.offset(6, -1, 6)))
             world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        test.succeed();
+    }
+
+    @GameTest
+    public void modularCannonsPiracyAndAuditFixes(GameTestHelper test) {
+        var world = test.getLevel();
+        var owner = test.makeMockServerPlayerInLevel();
+        var origin = test.absolutePos(new BlockPos(5, 50, 5));
+        for (var p : BlockPos.betweenClosed(origin.offset(-5, -5, -9), origin.offset(5, -1, 16)))
+            world.setBlock(p, Blocks.WATER.defaultBlockState(), 2);
+        for (var p : BlockPos.betweenClosed(origin.offset(-5, 0, -9), origin.offset(5, 7, 16)))
+            world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+
+        Ship ship = null, pirate = null, motorLaunch = null;
+        try {
+            // 1. Range-dependent cannon traverse (wider on long-range barrels, narrower on short-range) & 3D BlockState modules
+            float stdArc = Cannon.maxTraverseDeg(0, 0);
+            float mortarArc = Cannon.maxTraverseDeg(2, 0);
+            float culverinArc = Cannon.maxTraverseDeg(1, 0);
+            if (!(culverinArc > stdArc && stdArc > mortarArc))
+                throw new AssertionError("Traverse arc must increase with cannon range: culv=" + culverinArc + " std=" + stdArc + " mortar=" + mortarArc);
+            int allMods = Cannon.MOD_BARREL | Cannon.MOD_BREECH | Cannon.MOD_CHAMBER;
+            var moddedState = Cannon.withModMask(Fleet.cannon.defaultBlockState(), allMods);
+            if (Cannon.modMask(moddedState) != allMods)
+                throw new AssertionError("Cannon BlockState module properties roundtrip failed");
+            if (Cannon.maxTraverseDeg(0, allMods) <= stdArc
+                    || Cannon.effectiveMuzzleSpeed(3.0, allMods) <= 3.7
+                    || Cannon.effectiveSpread(0.01, allMods) >= 0.005
+                    || Cannon.effectivePower(1.0, allMods) <= 1.3)
+                throw new AssertionError("Modular cannon stat modifiers invalid");
+            Vec3 clamped = Cannon.clampAimToSector(new Vec3(0, 0, -1), 0f, 1, Cannon.MOD_BARREL);
+            if (clamped.z <= 0.25)
+                throw new AssertionError("Cannon traverse clamp allowed backward firing! clamped=" + clamped);
+
+            // 2. Ship cargo retention on relocateHelm, cargo drop on breakPart, and anti-dupe unloaded restore
+            var parts = new java.util.ArrayList<Part>();
+            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++)
+                parts.add(new Part(new BlockPos(x, -1, z), Blocks.SPRUCE_PLANKS.defaultBlockState()));
+            parts.add(new Part(BlockPos.ZERO, Fleet.wheel.defaultBlockState()));
+            BlockPos chest1 = new BlockPos(1, 0, 1);
+            BlockPos chest2 = new BlockPos(-2, 0, 0);
+            parts.add(new Part(chest1, Blocks.CHEST.defaultBlockState()));
+            parts.add(new Part(chest2, Blocks.CHEST.defaultBlockState()));
+            parts.add(new Part(new BlockPos(-1, 0, 1), Fleet.steamBoiler.defaultBlockState()));
+            parts.add(new Part(new BlockPos(0, 0, 1), Fleet.steamEngine.defaultBlockState()));
+            parts.add(new Part(new BlockPos(-1, 1, 1), Fleet.smokestack.defaultBlockState()));
+            parts.add(new Part(new BlockPos(-3, -1, 0), Fleet.paddleWheel.defaultBlockState().setValue(Furniture.FACING, net.minecraft.core.Direction.WEST)));
+            parts.add(new Part(new BlockPos(3, -1, 0), Fleet.paddleWheel.defaultBlockState().setValue(Furniture.FACING, net.minecraft.core.Direction.EAST)));
+            parts.add(new Part(new BlockPos(0, -1, -2), Fleet.propeller.defaultBlockState().setValue(Furniture.FACING, net.minecraft.core.Direction.NORTH)));
+            parts.add(new Part(new BlockPos(2, 0, 2), moddedState.setValue(Furniture.FACING, net.minecraft.core.Direction.SOUTH)));
+
+            ship = new Ship(Fleet.ship, world);
+            ship.owner = owner.getStringUUID();
+            ship.setHull(parts);
+            ship.setPos(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5);
+            ship.setYRot(0f);
+            world.addFreshEntity(ship);
+
+            var box1 = ship.cargo.create(ship.layout.at.get(chest1));
+            box1.setItem(0, new net.minecraft.world.item.ItemStack(Fleet.ancientDoubloon, 5));
+            box1.setItem(1, new net.minecraft.world.item.ItemStack(Fleet.cannonball, 4));
+            box1.setItem(2, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 2));
+            var box2 = ship.cargo.create(ship.layout.at.get(chest2));
+            box2.setItem(0, new net.minecraft.world.item.ItemStack(Fleet.seaPearl, 3));
+
+            ship.relocateHelm(new BlockPos(0, 0, -1), net.minecraft.core.Direction.NORTH);
+            BlockPos shiftedChest1 = new BlockPos(1, 0, 2);
+            if (ship.cargo.boxes.get(shiftedChest1) == null || ship.cargo.boxes.get(shiftedChest1).getItem(0).getCount() != 5)
+                throw new AssertionError("relocateHelm lost chest cargo!");
+            if (!ship.breakPart(new BlockPos(-2, 0, 1)))
+                throw new AssertionError("breakPart on chest2 failed");
+            var droppedPearls = world.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                ship.getBoundingBox().inflate(8), ie -> ie.getItem().is(Fleet.seaPearl));
+            if (droppedPearls.isEmpty())
+                throw new AssertionError("Combat chest destruction destroyed items instead of dropping them!");
+            droppedPearls.forEach(net.minecraft.world.entity.Entity::discard);
+
+            // 3. Gunner crew auto-fire against nearby Pirate Raider along +Z + Kraken spawn
+            ship.crew.add(Crew.Member.hire(ship, Crew.Role.GUNNER, 0));
+            pirate = new Ship(Fleet.ship, world);
+            pirate.setVoyage(1);
+            pirate.pirate = true;
+            pirate.setPos(ship.getX(), ship.getY(), ship.getZ() + 16.0);
+            world.addFreshEntity(pirate);
+
+            ship.combatCooldown = 0;
+            ship.tickCount = 24 - Math.floorMod(ship.getId(), 12);
+            Piracy.tickCrewAutoFire(world, ship);
+            if (ship.cargo.boxes.get(shiftedChest1).getItem(1).getCount() != 3)
+                throw new AssertionError("Gunner auto-fire did not consume cannonball from ship chest!");
+            var firedBalls = world.getEntitiesOfClass(Cannonball.class, ship.getBoundingBox().inflate(22));
+            if (firedBalls.isEmpty())
+                throw new AssertionError("Gunner auto-fire did not spawn ballistic Cannonball!");
+            firedBalls.forEach(Cannonball::discard);
+            pirate.discard();
+            pirate = null;
+
+            int tentacles = SeaMonsters.spawnKraken(world, ship);
+            if (tentacles != 4)
+                throw new AssertionError("Expected 4 Kraken tentacles, got " + tentacles);
+            world.getEntitiesOfClass(SeaMonsters.Tentacle.class, ship.getBoundingBox().inflate(24))
+                .forEach(net.minecraft.world.entity.Entity::discard);
+            ship.krakenDragTicks = 0;
+
+            // 3b. Full Steam Propulsion Chain
+            if (!ship.hasSteamPropulsion() || ship.engineParts.size() != 1 || ship.paddleParts.size() != 2 || ship.propellerParts.size() != 1)
+                throw new AssertionError("Steam propulsion parts not indexed on ship!");
+            var coalStack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 4);
+            if (!ship.stokeBoiler(owner, coalStack) || ship.steamTicks <= 450)
+                throw new AssertionError("stokeBoiler failed or missed engine efficiency bonus: ticks=" + ship.steamTicks);
+            double startZ = ship.getZ();
+            ship.setTelegraph(3);
+            for (int t = 0; t < 24; t++) { ship.tickCount++; ship.tick(); }
+            if (ship.steamPressure() < 40 || ship.steamRpm() <= 5.0f || ship.getZ() <= startZ + 0.35)
+                throw new AssertionError("Steam engine failed to build pressure, spin wheels, or propel ship! p="
+                    + ship.steamPressure() + " rpm=" + ship.steamRpm() + " dz=" + (ship.getZ() - startZ));
+            var corvetteParts = Shipyard.design(16);
+            long cEngines = corvetteParts.stream().filter(p -> p.state().is(Fleet.steamEngine)).count();
+            long cPaddles = corvetteParts.stream().filter(p -> p.state().is(Fleet.paddleWheel)).count();
+            long cProps = corvetteParts.stream().filter(p -> p.state().is(Fleet.propeller)).count();
+            if (cEngines < 2 || cPaddles < 2 || cProps < 2)
+                throw new AssertionError("Class 16 Steam Corvette missing steam machinery!");
+            ship.setTelegraph(0);
+
+            // 4. Anti-dupe unloaded ship restore check (discards `ship` first so water channel is free for motorLaunch!)
+            owner.setPos(ship.getX(), ship.getY() + 1, ship.getZ());
+            if (!ShipRegistry.registerFromUi(owner, "Аврора"))
+                throw new AssertionError("Failed to register test ship");
+            ship.discard();
+            ship = null;
+            if (ShipRegistry.restore(owner, "Аврора"))
+                throw new AssertionError("Anti-dupe failed: restored a non-lost unloaded ship!");
+            ShipRegistry.get(world).records.removeIf(r -> "Аврора".equals(r.code()));
+
+            // 5. Verify Class 17 Patrol Motor Launch: Bridge Helm + Fuel Tank -> Fuel Pipe -> Petrol Engine -> 90-deg Drive Shaft -> Propeller + Exhaust Pipe!
+            motorLaunch = new Ship(Fleet.ship, world);
+            motorLaunch.owner = owner.getStringUUID();
+            motorLaunch.setHull(Shipyard.design(17));
+            motorLaunch.setPos(origin.getX() + 0.5, origin.getY() + 1.5, origin.getZ() + 0.5);
+            motorLaunch.setYRot(0f);
+            world.addFreshEntity(motorLaunch);
+            if (!motorLaunch.hasBridgeHelm()
+                    || motorLaunch.powertrain.petrolEngines() < 1
+                    || motorLaunch.powertrain.pipedEngines() < 1
+                    || motorLaunch.powertrain.shaftCoupledPropulsors().isEmpty()
+                    || motorLaunch.powertrain.matchedExhausts() < 1)
+                throw new AssertionError("Motor Launch schematic powertrain incomplete: " + motorLaunch.powertrain);
+            BlockPos tankPos = motorLaunch.powertrain.pipedFuelContainers().getFirst();
+            motorLaunch.cargo.create(motorLaunch.layout.at.get(tankPos)).setItem(0, new net.minecraft.world.item.ItemStack(Fleet.fuelCanister, 2));
+            motorLaunch.cargo.syncTankLevels();
+            if (motorLaunch.layout.at.get(tankPos).state().getValue(Machinery.FuelTankBlock.LEVEL) < 1)
+                throw new AssertionError("Fuel tank visual gauge did not update when fuel was added");
+            double mStartZ = motorLaunch.getZ();
+            motorLaunch.setTelegraph(3);
+            if (Fleet.engineGuide == null || Fleet.oilDeposit == null || Fleet.oilPump == null || Fleet.fuelRefinery == null
+                    || Fleet.crudeOilBucket == null || Fleet.gasCylinder == null)
+                throw new AssertionError("engine_guide or oil/refinery blocks/items not registered");
+            // Verify crude oil refining -> 2x petrol canisters + 1x gas cylinder
+            var oilStack = new net.minecraft.world.item.ItemStack(Fleet.crudeOilBucket, 1);
+            int beforePetrol = owner.getInventory().countItem(Fleet.fuelCanister);
+            int beforeGas = owner.getInventory().countItem(Fleet.gasCylinder);
+            if (!Machinery.useRefinery(world, origin, owner, oilStack)
+                    || owner.getInventory().countItem(Fleet.fuelCanister) < beforePetrol + 2
+                    || owner.getInventory().countItem(Fleet.gasCylinder) < beforeGas + 1)
+                throw new AssertionError("Fuel refinery did not refine crude oil into petrol & gas");
+            // Verify engine upgrades increase computed HP & dual merged drive shafts work
+            double baseHp = motorLaunch.computePowerHp();
+            motorLaunch.engineUpgrades.put(new BlockPos(0, 0, -4), new int[]{2, 9, 10, 0, 0, 0});
+            if (motorLaunch.computePowerHp() <= baseHp * 1.45)
+                throw new AssertionError("Engine upgrades did not boost ship power HP");
+            for (int t = 0; t < 12; t++) motorLaunch.tick();
+            if (motorLaunch.steamPressure() != 100 || motorLaunch.steamRpm() < 20.0f || motorLaunch.getZ() <= mStartZ + 0.4)
+                throw new AssertionError("Petrol engine failed instant start or shaft propulsion: p="
+                    + motorLaunch.steamPressure() + " rpm=" + motorLaunch.steamRpm() + " dz=" + (motorLaunch.getZ() - mStartZ)
+                    + " obs=" + motorLaunch.lastObstacle);
+        } finally {
+            if (ship != null) ship.discard();
+            if (pirate != null) pirate.discard();
+            if (motorLaunch != null) motorLaunch.discard();
+            for (var p : BlockPos.betweenClosed(origin.offset(-5, -5, -9), origin.offset(5, 7, 16)))
+                world.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        }
         test.succeed();
     }
 }

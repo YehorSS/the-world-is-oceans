@@ -26,6 +26,11 @@ final class Boarding {
     static final String DEFENDER_TAG_PREFIX = "fleet_defender:";
 
     static int aliveDefenders(ServerLevel world, Ship ship) {
+        String tag = DEFENDER_TAG_PREFIX + ship.getStringUUID();
+        for (var v : world.getEntitiesOfClass(Vindicator.class, ship.extent().inflate(6),
+                e -> e.isAlive() && e.entityTags().contains(tag))) {
+            ship.defenderIds.add(v.getUUID());
+        }
         if (ship.defenderIds.isEmpty()) return 0;
         int alive = 0;
         var it = ship.defenderIds.iterator();
@@ -45,8 +50,8 @@ final class Boarding {
         npcShip.npcBoarded = true;
         npcShip.trim(0, 0);
         npcShip.setDeltaMovement(Vec3.ZERO);
-
         if (firstEngage) {
+            Piracy.onAttackNpcShip(player, npcShip);
             srv.playSound(null, npcShip.getX(), npcShip.getY() + 1.5, npcShip.getZ(),
                 SoundEvents.FISHING_BOBBER_THROW, SoundSource.PLAYERS, 1.2f, 0.85f);
             srv.playSound(null, npcShip.getX(), npcShip.getY() + 1.5, npcShip.getZ(),
@@ -55,15 +60,15 @@ final class Boarding {
                 22, 2.0, 1.0, 2.0, 0.12);
         }
 
-        if (!npcShip.defendersSpawned) {
+        if (!npcShip.defendersSpawned && aliveDefenders(srv, npcShip) == 0) {
             npcShip.defendersSpawned = true;
             int cls = Math.clamp(npcShip.voyage + 1, 1, Shipyard.CLASSES);
             int count = cls <= 4 ? 2 : (cls <= 10 ? 3 : 4);
-            String tag = DEFENDER_TAG_PREFIX + npcShip.getId();
-            var rnd = srv.getRandom();
+            String tag = DEFENDER_TAG_PREFIX + npcShip.getStringUUID();
             for (int i = 0; i < count; i++) {
                 Vindicator guard = EntityType.VINDICATOR.create(srv, EntitySpawnReason.EVENT);
                 if (guard == null) continue;
+                guard.addTag(tag);
                 int lz = (i == 0) ? -1 : (2 + i * 2);
                 int lx = (i % 2 == 0) ? 0 : (i == 1 ? -1 : 1);
                 Vec3 spot = npcShip.point(new BlockPos(lx, 0, Math.min(lz, Math.max(1, (int) (npcShip.layout.radius / 2)))));
@@ -101,9 +106,9 @@ final class Boarding {
             return;
         }
         var state = part.state();
-        if (state.is(Fleet.wheel) && player.isShiftKeyDown()) {
+        if (Helm.isHelm(state) && player.isShiftKeyDown()) {
             capture(player, npcShip);
-        } else if (state.is(Fleet.wheel) || Cargo.holds(state)) {
+        } else if (Helm.isHelm(state) || Cargo.holds(state)) {
             npcShip.plunder(player);
         } else {
             player.sendSystemMessage(Component.translatable("fleet.boardingClearedHint"));
@@ -127,12 +132,18 @@ final class Boarding {
         Ship prize = new Ship(Fleet.ship, srv);
         prize.owner = player.getStringUUID();
         prize.registered = false; // Player can register it OR sail it to a shipyard & sell it immediately!
+        prize.plundered = npcShip.plundered; // Stripped prize ships appraise at 55% scrap value instead of full 100% double-dip
         prize.setPos(pos.x, pos.y, pos.z);
         prize.setYRot(yaw);
         prize.setHull(hull);
         if (!srv.addFreshEntity(prize)) return false;
 
-        // Credit the player's own ship (if nearby) with a captured/defeated vessel and discard the NPC shell
+        if (!npcShip.caravanId.isEmpty() && !npcShip.caravanId.startsWith("trader:")) {
+            Economy.get(srv).routes.stream().filter(r -> npcShip.caravanId.equals(r.id)).findFirst().ifPresent(r -> {
+                r.inTransit = false;
+                r.shipUuid = "";
+            });
+        }
         npcShip.discard();
         srv.playSound(null, pos.x, pos.y + 1.5, pos.z, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0f, 1.0f);
         srv.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, pos.x, pos.y + 2.0, pos.z, 30, 2.0, 1.2, 2.0, 0.15);

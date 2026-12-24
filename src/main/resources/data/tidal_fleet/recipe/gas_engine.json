@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CPC",
+    "CBC",
+    "IRI"
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "P": "minecraft:piston",
+    "B": "minecraft:blast_furnace",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone"
+  },
+  "result": { "id": "tidal_fleet:gas_engine", "count": 1 }
+}

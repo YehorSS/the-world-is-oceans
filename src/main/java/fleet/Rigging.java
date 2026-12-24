@@ -49,6 +49,7 @@ final class Mast extends RotatedPillarBlock {
             BlockState s = entry.getValue();
             if (s.is(Fleet.rail)) entry.setValue(Rail.connect(s, d -> blocks.get(p.relative(d))));
             else if (isMast(s)) entry.setValue(Mast.connect(s, d -> blocks.get(p.relative(d))));
+            else if (s.getBlock() instanceof Machinery.ConduitBlock cb) entry.setValue(cb.connect(s, d -> blocks.get(p.relative(d))));
         }
     }
 
@@ -61,6 +62,7 @@ final class Mast extends RotatedPillarBlock {
             BlockState updated = s;
             if (s.is(Fleet.rail)) updated = Rail.connect(s, d -> map.get(part.pos().relative(d)));
             else if (isMast(s)) updated = Mast.connect(s, d -> map.get(part.pos().relative(d)));
+            else if (s.getBlock() instanceof Machinery.ConduitBlock cb) updated = cb.connect(s, d -> map.get(part.pos().relative(d)));
             else if (Sail.isSail(s)) {
                 var f = s.getValue(Sail.FACING);
                 var up = map.get(part.pos().above());

@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/upg_ecu_chip",
+                  "type":  "minecraft:model"
+              }
+}

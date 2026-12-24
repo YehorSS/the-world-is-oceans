@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/upg_spark_plugs",
+                  "type":  "minecraft:model"
+              }
+}

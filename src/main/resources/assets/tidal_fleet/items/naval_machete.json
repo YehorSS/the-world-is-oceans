@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/naval_machete",
+                  "type":  "minecraft:model"
+              }
+}

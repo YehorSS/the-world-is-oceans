@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "P P",
+    "PBP"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "B": "minecraft:oak_boat"
+  },
+  "result": {
+    "id": "tidal_fleet:ship_dinghy",
+    "count": 1
+  }
+}

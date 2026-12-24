@@ -162,11 +162,20 @@ public class FleetClient implements ClientModInitializer {
             }
         });
         EntityRendererRegistry.register(Fleet.cannonballEntity, ThrownItemRenderer::new);
+        EntityRendererRegistry.register(Fleet.krakenTentacle, TentacleRenderer::new);
         CrewScreen.initNetwork();
+        SeaMapScreen.initNetwork();
+        EngineUpgradeScreen.initNetwork();
+        ShipBlueprintScreen.setup();
         Fleet.openGuideClient = () -> {
             var mc = net.minecraft.client.Minecraft.getInstance();
             mc.setScreen(new GuideScreen(mc.screen));
         };
+        Fleet.openEngineGuideClient = () -> {
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            mc.setScreen(new EngineGuideScreen(mc.screen));
+        };
+        Fleet.openAtlasClient = () -> SeaMapScreen.requestOpen();
         CostumeLayer.setup();
         var perfKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
             new net.minecraft.client.KeyMapping("key.tidal_fleet.perf", org.lwjgl.glfw.GLFW.GLFW_KEY_F8,
@@ -174,13 +183,24 @@ public class FleetClient implements ClientModInitializer {
         var modKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
             new net.minecraft.client.KeyMapping("key.tidal_fleet.customize", org.lwjgl.glfw.GLFW.GLFW_KEY_M,
                 net.minecraft.client.KeyMapping.Category.GAMEPLAY));
+        var mapKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
+            new net.minecraft.client.KeyMapping("key.tidal_fleet.atlas", org.lwjgl.glfw.GLFW.GLFW_KEY_N,
+                net.minecraft.client.KeyMapping.Category.GAMEPLAY));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (mc.level != null && mc.player != null && !mc.isPaused()) {
                 SeaVisuals.tickOcean(mc.level, mc.player.position());
             }
             while (perfKey.consumeClick()) PerfDebug.enabled = !PerfDebug.enabled;
+            while (mapKey.consumeClick()) {
+                if (mc.screen == null) SeaMapScreen.requestOpen();
+                else if (mc.screen instanceof SeaMapScreen) mc.setScreen(null);
+            }
             while (modKey.consumeClick()) {
-                if (mc.screen == null && FirearmClient.isHoldingFirearm(mc)) {
+                if (mc.screen == null && CannonScreen.manning) {
+                    mc.setScreen(new CannonModScreen());
+                } else if (mc.screen instanceof CannonModScreen) {
+                    mc.setScreen(null);
+                } else if (mc.screen == null && FirearmClient.isHoldingFirearm(mc)) {
                     mc.setScreen(new FirearmModScreen());
                 } else if (mc.screen instanceof FirearmModScreen) {
                     mc.setScreen(null);
@@ -279,8 +299,8 @@ public class FleetClient implements ClientModInitializer {
 
     static class State extends EntityRenderState {
         int shipId;
-        float yaw, angle, boomAngle, drop, pennant, roll, pitch, rudderAngle, billow, delta;
-        boolean far;
+        float yaw, angle, boomAngle, drop, pennant, roll, pitch, rudderAngle, billow, wheelPhase, delta;
+        boolean far, veryFar;
         Ship shipRef;
         HullMesh mesh;
         final List<MovingBlockRenderState> spires = new ArrayList<>();
@@ -317,6 +337,7 @@ public class FleetClient implements ClientModInitializer {
             state.drop=net.minecraft.util.Mth.lerp(delta,ship.prevVisualDrop,ship.visualDrop);
             state.rudderAngle=net.minecraft.util.Mth.lerp(delta,ship.prevVisualRudder,ship.visualRudder);
             state.billow=net.minecraft.util.Mth.lerp(delta,ship.prevVisualBillow,ship.visualBillow);
+            state.wheelPhase=ship.renderWheelPhase(delta);
             state.spires.clear();
             state.cannons.clear();
             state.rudders.clear();
@@ -329,6 +350,7 @@ public class FleetClient implements ClientModInitializer {
             // Smooth GPU LOD: full ultra-detailed mesh within 48 blocks, axis-aligned lightweight sails & hull beyond 48m
             // (cuts 115k quads/f down to ~15k with shaders while keeping the entire ship 100% visible up to 384m!)
             state.far = distSq > 48 * 48;
+            state.veryFar = distSq > 72 * 72;
             // Warm interior/deck glow whenever lanterns or torches are mounted aboard the ship
             if (!ship.lightParts.isEmpty()) {
                 int blockL = Math.max(13, (state.lightCoords >> 4) & 0xF);
@@ -336,7 +358,8 @@ public class FleetClient implements ClientModInitializer {
                 state.lightCoords = (skyL << 20) | (blockL << 4);
             }
             var mesh = state.mesh = HullMesh.get(ship);
-            if (distSq <= 256 * 256 && (!mesh.spires.isEmpty() || !mesh.cannons.isEmpty() || !mesh.rudders.isEmpty())) {
+            // Within 72m render animated 3D cannons/rudders/spires; beyond 72m out to 384m they are pre-baked in farSolid (1 draw call)!
+            if (!state.veryFar && (!mesh.spires.isEmpty() || !mesh.cannons.isEmpty() || !mesh.rudders.isEmpty())) {
                 var biome = level.getBiome(ship.blockPosition());
                 for (Part part : mesh.spires) {
                     var block = new MovingBlockRenderState();
@@ -369,7 +392,7 @@ public class FleetClient implements ClientModInitializer {
                     state.rudders.add(block);
                 }
             }
-            if (distSq <= 256 * 256 && !mesh.entities.isEmpty()) {
+            if (distSq <= 96 * 96 && !mesh.entities.isEmpty()) {
                 var dispatcher = net.minecraft.client.Minecraft.getInstance().getBlockEntityRenderDispatcher();
                 for (Part part : mesh.entities) {
                     var ps = part.state();
@@ -412,7 +435,7 @@ public class FleetClient implements ClientModInitializer {
             poses.mulPose(Axis.ZP.rotation(state.roll));
             poses.mulPose(Axis.XP.rotation(state.pitch));
             if (state.mesh != null) {
-                state.mesh.submit(poses, output, state.angle, state.boomAngle, state.drop, state.billow, state.rudderAngle, state.lightCoords, state.far);
+                state.mesh.submit(poses, output, state.angle, state.boomAngle, state.drop, state.billow, state.rudderAngle, state.wheelPhase, state.lightCoords, state.far, state.veryFar);
             }
             for (var block : state.spires) {
                 var p = block.randomSeedPos;
@@ -429,9 +452,11 @@ public class FleetClient implements ClientModInitializer {
                 poses.pushPose();
                 if (CannonScreen.isManning(state.shipId, p) && mc.player != null) {
                     var facing = block.blockState.getValue(Furniture.FACING);
+                    float maxArc = Cannon.maxTraverseDeg(Cannon.kindOf(block.blockState), Cannon.modMask(block.blockState));
+                    float maxEl = Cannon.maxElevationDeg(Cannon.kindOf(block.blockState));
                     float aimYaw = net.minecraft.util.Mth.clamp(
-                        net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - (state.yaw + facing.toYRot())), -55f, 55f);
-                    float elev = net.minecraft.util.Mth.clamp(-mc.player.getXRot(), -22f, 35f);
+                        net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - (state.yaw + facing.toYRot())), -maxArc, maxArc);
+                    float elev = net.minecraft.util.Mth.clamp(-mc.player.getXRot(), -20f, maxEl);
                     float rec = CannonScreen.sampleRecoil() * 0.22f;
                     poses.translate(p.getX(), p.getY() + 0.62, p.getZ());
                     poses.mulPose(Axis.YP.rotationDegrees(-aimYaw));
@@ -474,6 +499,52 @@ public class FleetClient implements ClientModInitializer {
             state.details.draw(poses,output,state.lightCoords);
             poses.popPose();
             super.submit(state, poses, output, camera);
+        }
+    }
+
+    static final class TentacleState extends EntityRenderState {
+        float swayPhase;
+        final MovingBlockRenderState segBase = new MovingBlockRenderState();
+        final MovingBlockRenderState segTip = new MovingBlockRenderState();
+    }
+
+    static final class TentacleRenderer extends EntityRenderer<SeaMonsters.Tentacle, TentacleState> {
+        TentacleRenderer(EntityRendererProvider.Context ctx) { super(ctx); }
+        @Override public TentacleState createRenderState() { return new TentacleState(); }
+        @Override public void extractRenderState(SeaMonsters.Tentacle e, TentacleState s, float delta) {
+            super.extractRenderState(e, s, delta);
+            s.swayPhase = (e.tickCount + delta) * 0.16f + e.getId();
+            var level = (net.minecraft.client.multiplayer.ClientLevel) e.level();
+            var bp = e.blockPosition();
+            var biome = level.getBiome(bp);
+            for (int i = 0; i < 2; i++) {
+                var mb = i == 0 ? s.segBase : s.segTip;
+                mb.blockPos = bp;
+                mb.randomSeedPos = bp;
+                mb.blockState = (i == 0
+                    ? net.minecraft.world.level.block.Blocks.DARK_PRISMARINE
+                    : net.minecraft.world.level.block.Blocks.PRISMARINE_BRICKS).defaultBlockState();
+                mb.biome = biome;
+                mb.cardinalLighting = level.cardinalLighting();
+                mb.lightEngine = level.getLightEngine();
+            }
+        }
+        @Override public void submit(TentacleState s, PoseStack poses, SubmitNodeCollector out, CameraRenderState cam) {
+            poses.pushPose();
+            for (int seg = 0; seg < 4; seg++) {
+                float scale = 0.92f - seg * 0.16f;
+                float tilt = (float) Math.sin(s.swayPhase + seg * 0.65f) * (10f + seg * 5f);
+                poses.mulPose(Axis.ZP.rotationDegrees(tilt));
+                poses.mulPose(Axis.XP.rotationDegrees(tilt * 0.6f));
+                poses.pushPose();
+                poses.scale(scale, 0.95f, scale);
+                poses.translate(-0.5f, 0f, -0.5f);
+                out.submitMovingBlock(poses, seg < 2 ? s.segBase : s.segTip);
+                poses.popPose();
+                poses.translate(0f, 0.86f, 0f);
+            }
+            poses.popPose();
+            super.submit(s, poses, out, cam);
         }
     }
 }

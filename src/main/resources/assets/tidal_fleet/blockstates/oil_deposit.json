@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "tidal_fleet:block/oil_deposit" }
+  }
+}

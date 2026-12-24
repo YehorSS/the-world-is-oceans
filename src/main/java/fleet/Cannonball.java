@@ -18,7 +18,7 @@ public final class Cannonball extends ThrowableItemProjectile {
     private int ricochets;
     private boolean submerged;
     private float customDamage = -1f;
-    private int sourceShipId = -1;
+    int sourceShipId = -1;
     private float powerMult = 1.0f;
     private int wallPenetrations = 0;
 
@@ -210,6 +210,7 @@ public final class Cannonball extends ThrowableItemProjectile {
                 attackerShip = shooterPlayer.getVehicle() instanceof Ship v ? v : Course.aboard(shooterPlayer);
             }
             ship.recordCombatHit(attackerShip, shooterPlayer, spec.breaches() || k == Ballistics.CHAIN_SHOT);
+            if (ship.voyage >= 0) Piracy.onAttackNpcShip(shooterPlayer, ship);
 
             // Real visible hull breach crater on the struck ship (scales with shell & cannon caliber)
             double holeR = (heavyShell ? 2.25 : k == Ballistics.CHAIN_SHOT ? 1.1 : 1.55) * Math.sqrt(powerMult);

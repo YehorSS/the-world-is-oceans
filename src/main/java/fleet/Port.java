@@ -68,12 +68,18 @@ final class Port extends Block {
             if (Cannon.isCannon(st)) score += st.is(Fleet.heavyMortar) ? 9.0 : st.is(Fleet.longCannon) ? 7.5 : 5.5;
             else if (st.is(Fleet.figurehead)) score += 6.0;
             else if (st.is(Fleet.cutwater) || st.is(Fleet.gallery)) score += 1.6;
-            else if (st.is(Fleet.pump) || st.is(Fleet.winch) || st.is(Fleet.anchor)) score += 2.8;
+            else if (st.is(Fleet.pump) || st.is(Fleet.winch) || st.is(Fleet.anchor) || (Fleet.bridgeHelm != null && st.is(Fleet.bridgeHelm))) score += 3.4;
+            else if (Machinery.isBoilerOrEngine(st)) score += 6.5;
+            else if (Machinery.isPropulsor(st)) score += 4.0;
+            else if (Machinery.isFuelTankOrBunker(st)) score += 3.0;
+            else if (Machinery.isConduit(st) || (Fleet.exhaustPipe != null && st.is(Fleet.exhaustPipe))
+                    || (Fleet.smokestack != null && st.is(Fleet.smokestack)) || (Fleet.oarlock != null && st.is(Fleet.oarlock))) score += 1.2;
             else if (Sail.isSail(st)) score += 1.0;
             else if (Mast.isMast(st)) score += 0.75;
             else if (st.is(Blocks.IRON_BLOCK)) score += 1.5;
             else score += 0.22;
         }
+        if (ship.plundered) score *= 0.55; // Already stripped of cargo/fittings during boarding
         return Math.max(4, (int) Math.round(score));
     }
 
@@ -82,6 +88,10 @@ final class Port extends Block {
     }
 
     static void open(ServerPlayer player, BlockPos pos,int speaker) {
+        if (Kingdoms.hasBuilding(player.level(), pos, 1)) { // Inn heals & feeds tired sailors visiting port!
+            if (player.getFoodData().needsFood()) player.getFoodData().eat(4, 0.5f);
+            if (player.getHealth() < player.getMaxHealth()) player.heal(4.0f);
+        }
         Ship s = nearest(player,pos);
         int tier = Math.min(3,player.level().getBlockState(pos).getValue(SIZE));
         var eco = Economy.get(player.level());
@@ -112,6 +122,14 @@ final class Port extends Block {
         economy.ensureRivals();
         var city=economy.town(player.level(),pos);
         String id=player.getStringUUID();
+        int rel = Kingdoms.playerRelation(player.level(), player, pos);
+        int stars = Piracy.wantedStars(player);
+        boolean corsairHaven = Piracy.isCorsairPort(player.level(), pos, id);
+        if (action != 94 && action != 60 && !corsairHaven) {
+            if (rel == Kingdoms.WAR) { Helm.fail(player, "atWarPort"); return; }
+            if (stars >= 2) { Helm.fail(player, "wantedEmbargo"); return; }
+        }
+        double allyDiscount = rel == Kingdoms.ALLY ? 0.85 : 1.0;
         Ship near=nearest(player,pos);
         if (!city.snapshot(id,economy,near).equals(order.market) && !city.snapshot(id).equals(order.market)) {
             Helm.fail(player,"changed"); return;
@@ -146,12 +164,27 @@ final class Port extends Block {
             if (size > Shipyard.maxClassForTier(tier)) { Helm.fail(player,"changed"); return; }
             Ship ship = Shipyard.prepare(player,pos,size);
             if (ship==null) { Helm.fail(player,"berth"); return; }
-            int cost = price(size);
+            int cost = Math.max(4, (int) Math.round(price(size) * allyDiscount));
             if (!Wallet.change(player,-cost)) { Helm.fail(player,"payment"); return; }
             if (!player.level().addFreshEntity(ship)) {
                 Wallet.change(player,cost);
                 Helm.fail(player,"berth"); return;
             }
+            if (ship.powertrain.hasAnyPower()) {
+                ship.steamTicks = 4400;
+                ItemStack starterFuel = ship.powertrain.petrolEngines() > 0 || ship.powertrain.gasEngines() > 0
+                    ? new ItemStack(Fleet.fuelCanister, 8)
+                    : new ItemStack(Items.COAL, 24);
+                for (var p : ship.parts) {
+                    if (Machinery.isFuelTankOrBunker(p.state()) || Cargo.holds(p.state())) {
+                        ship.cargo.create(p).setItem(0, starterFuel);
+                        ship.cargo.weigh();
+                        break;
+                    }
+                }
+            }
+            city.trade++;
+            city.collectTax(cost);
             ShipRegistry.registerOrUpdate(player.level(), ship);
             ShipRegistry.guide(player, ship);
             player.sendSystemMessage(Component.translatable("fleet.delivery",ship.number(),
@@ -166,10 +199,11 @@ final class Port extends Block {
                 Wallet.change(player,city.price(good));
                 city.stock[good]++;
             } else {
-                if (city.stock[good]<=0 || !Wallet.change(player,-city.buy(good))) { Helm.fail(player,"payment"); return; }
+                int buyPrice = Math.max(1, (int) Math.round(city.buy(good) * allyDiscount));
+                if (city.stock[good]<=0 || !Wallet.change(player,-buyPrice)) { Helm.fail(player,"payment"); return; }
                 player.getInventory().placeItemBackInInventory(new ItemStack(item,count));
                 city.stock[good]--;
-                city.collectTax(city.buy(good));
+                city.collectTax(buyPrice);
             }
         } else if (action==12) {
             if (city.stock[2]<=0 || city.stock[1]>=city.cap() || !pay(player,Items.OAK_LOG,16)) { Helm.fail(player,"payment"); return; }
@@ -205,6 +239,10 @@ final class Port extends Block {
             if(ship==null || !ship.getStringUUID().equals(order.ship) || ship.crew.size()>=Crew.MAX_CREW ||
                 !Wallet.change(player,-role.hireCost)) { Helm.fail(player,"payment"); return; }
             var member = Crew.Member.hire(ship, role, ship.crew.size());
+            if (Kingdoms.hasBuilding(player.level(), pos, 0)) { // Tavern bonus: veteran recruits with high morale!
+                member.gainXp(105);
+                member.mood = 95;
+            }
             ship.crew.add(member);
             ship.syncCrewMirror();
             Crew.syncEntities(player.level(), ship);
@@ -221,7 +259,8 @@ final class Port extends Block {
             if(ship==null || !ship.getStringUUID().equals(order.ship) || !ship.registered || ship.insured) {
                 Helm.fail(player,"changed"); return;
             }
-            int cost=Math.max(3, value(ship)*15/100);
+            int baseInsure = Math.max(3, value(ship)*15/100);
+            int cost = Kingdoms.hasBuilding(player.level(), pos, 5) ? Math.max(2, baseInsure * 70 / 100) : baseInsure; // Temple -30% insurance!
             if(!Wallet.change(player,-cost)) { Helm.fail(player,"payment"); return; }
             ship.insured=true;
             ship.insuredValue=value(ship);
@@ -235,7 +274,8 @@ final class Port extends Block {
             city.taxRate = city.taxRate==5 ? 10 : city.taxRate==10 ? 15 : 5;
         } else if(action==25) {
             int debt = economy.loans.getOrDefault(id, 0);
-            if(economy.isBankrupt(id) || debt + Economy.LOAN_STEP > Economy.LOAN_MAX) { Helm.fail(player,"loanLimit"); return; }
+            int maxLoan = Kingdoms.hasBuilding(player.level(), pos, 2) ? Economy.LOAN_MAX * 3 / 2 : Economy.LOAN_MAX; // Bank +50% credit limit!
+            if(economy.isBankrupt(id) || debt + Economy.LOAN_STEP > maxLoan) { Helm.fail(player,"loanLimit"); return; }
             economy.loans.put(id, debt + Economy.LOAN_STEP);
             Wallet.change(player, Economy.LOAN_STEP);
             player.sendSystemMessage(Component.translatable("fleet.loanTaken", Economy.LOAN_STEP, debt + Economy.LOAN_STEP));
@@ -280,15 +320,76 @@ final class Port extends Block {
             player.sendSystemMessage(Component.translatable("fleet.fleetRecalled"));
         } else if(action==60 && city.governor.equals(id)) {
             var kd = Kingdoms.get(player.level());
-            int rel = kd.cycleDiplomacy(kd.realmForPort(pos));
+            int nextRel = kd.cycleDiplomacy(kd.realmForPort(pos));
             player.sendSystemMessage(Component.translatable("fleet.diplomacyChanged",
-                Component.translatable("fleet.rel" + rel)));
+                Component.translatable("fleet.rel" + nextRel)));
         } else if(action>=61 && action<=66) {
             Kingdoms.buildCivic(player, pos, action - 61);
+        } else if (action == 90) { // Charter 4 physical heavy cargo crates
+            var piracy = Piracy.get(player.level());
+            if (piracy.freights.containsKey(id)) { Helm.fail(player, "freightActive"); return; }
+            if (!Wallet.change(player, -Piracy.FREIGHT_DEPOSIT)) { Helm.fail(player, "payment"); return; }
+            piracy.freights.put(id, new Piracy.Freight(pos.asLong(), 4));
+            piracy.setDirty();
+            player.getInventory().placeItemBackInInventory(new ItemStack(Fleet.cargoCrate, 4));
+            player.sendSystemMessage(Component.translatable("fleet.freightTaken", 4));
+        } else if (action == 91) { // Deliver heavy cargo crates from ship hold or inventory to another port
+            var piracy = Piracy.get(player.level());
+            var fr = piracy.freights.get(id);
+            if (fr == null) { Helm.fail(player, "noFreight"); return; }
+            BlockPos orig = BlockPos.of(fr.originPort());
+            double dist = Math.sqrt(orig.distSqr(pos));
+            if (dist < 100.0) { Helm.fail(player, "freightTooClose"); return; }
+            int delivered = 0;
+            if (near != null) {
+                delivered += near.cargo.removeMatching(st -> st.is(Fleet.cargoCrate.asItem()), 16);
+            }
+            while (delivered < 16 && pay(player, Fleet.cargoCrate.asItem(), 1)) delivered++;
+            if (delivered <= 0) { Helm.fail(player, "noFreight"); return; }
+            int perCrate = Math.clamp(18 + (int) (dist / 22.0), 22, 60);
+            int payout = delivered * perCrate;
+            Wallet.change(player, payout);
+            city.trade += 2;
+            city.collectTax(payout);
+            if (delivered >= fr.crates()) piracy.freights.remove(id);
+            else piracy.freights.put(id, new Piracy.Freight(fr.originPort(), fr.crates() - delivered));
+            piracy.setDirty();
+            player.sendSystemMessage(Component.translatable("fleet.freightDelivered", delivered, payout));
+        } else if (action == 92) { // Buy contraband chest (requires Corsair cove or Pirate office)
+            if (!corsairHaven) { Helm.fail(player, "needPiratePort"); return; }
+            if (!Wallet.change(player, -Piracy.CONTRABAND_BUY)) { Helm.fail(player, "payment"); return; }
+            player.getInventory().placeItemBackInInventory(new ItemStack(Fleet.contrabandChest, 1));
+            player.sendSystemMessage(Component.translatable("fleet.contrabandBought"));
+        } else if (action == 93) { // Smuggle & sell contraband chest
+            if (corsairHaven) { Helm.fail(player, "smuggleOtherPort"); return; }
+            boolean took = near != null && near.cargo.removeMatching(st -> st.is(Fleet.contrabandChest), 1) > 0;
+            if (!took && !pay(player, Fleet.contrabandChest, 1)) { Helm.fail(player, "payment"); return; }
+            if (player.level().getRandom().nextInt(5) == 0) { // 20% customs patrol bust!
+                var piracy = Piracy.get(player.level());
+                int nextStars = Math.min(5, piracy.wanted.getOrDefault(id, 0) + 1);
+                piracy.wanted.put(id, nextStars);
+                piracy.setDirty();
+                player.sendSystemMessage(Component.translatable("fleet.contrabandCaught", "★".repeat(nextStars)));
+            } else {
+                Wallet.change(player, Piracy.CONTRABAND_SELL);
+                player.sendSystemMessage(Component.translatable("fleet.contrabandSold", Piracy.CONTRABAND_SELL));
+            }
+        } else if (action == 94) { // Pay amnesty fine / bribe to clear Wanted level
+            var piracy = Piracy.get(player.level());
+            int cur = piracy.wanted.getOrDefault(id, 0);
+            if (cur <= 0) { player.sendSystemMessage(Component.translatable("fleet.wantedClean")); return; }
+            int fine = cur * (corsairHaven ? 12 : 20);
+            if (!Wallet.change(player, -fine)) { Helm.fail(player, "payment"); return; }
+            piracy.wanted.remove(id);
+            piracy.setDirty();
+            player.sendSystemMessage(Component.translatable("fleet.wantedCleared", fine));
+        } else if (action == 95) { // Buy Royal Letter of Marque (legal privateering against WAR kingdoms)
+            if (!Wallet.change(player, -Piracy.MARQUE_COST)) { Helm.fail(player, "payment"); return; }
+            player.getInventory().placeItemBackInInventory(new ItemStack(Fleet.letterOfMarque, 1));
+            player.sendSystemMessage(Component.translatable("fleet.marqueBought"));
         } else return;
-        if (action<13 || (action>=50 && action<=55)) {
+        if (action == 1 || action == 2 || (action >= 6 && action <= 12) || (action >= 50 && action <= 55)) {
             city.trade++;
-            if(action>=3 && action<=5) city.collectTax(price(action-2));
         }
         economy.setDirty();
         ShipRegistry.sync(player);

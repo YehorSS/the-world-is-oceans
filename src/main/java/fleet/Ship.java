@@ -58,6 +58,8 @@ public final class Ship extends Entity {
     private static final EntityDataAccessor<Integer> ANGLE=SynchedEntityData.defineId(Ship.class,EntityDataSerializers.INT);
     final Map<BlockPos,Vec3> pivots=new HashMap<>();
     float visualAngle, prevVisualAngle, visualBoom, prevVisualBoom, visualDrop=.08f, prevVisualDrop=.08f, visualRudder, prevVisualRudder, visualBillow, prevVisualBillow;
+    float wheelPhase, prevWheelPhase;
+    float renderWheelPhase(float delta) { return prevWheelPhase + delta * (wheelPhase - prevWheelPhase); }
     boolean hasWinch(){ return parts.stream().anyMatch(p->p.state().is(Fleet.winch)); }
     int drop(){ return entityData.get(DROP); }
     int angle(){ return entityData.get(ANGLE); }
@@ -75,12 +77,39 @@ public final class Ship extends Entity {
     void sailDamage(int pct) { entityData.set(SAIL_DAMAGE, Math.clamp(pct, 0, 100)); }
     double area(int quarters) { return entityData.get(EXPOSED)*quarters/4d*(1.0 - sailDamage()*0.007); }
     boolean hasSails() { return hydro!=null && hydro.canvas>0; }
+    Machinery.Powertrain powertrain = Machinery.Powertrain.EMPTY;
+    final Map<BlockPos, int[]> engineUpgrades = new HashMap<>();
+
+    /** Total effective mechanical power (in HP) including all 8 engine types, merged drive shafts, exhausts, and upgrades. */
+    double computePowerHp() {
+        var pt = powertrain;
+        if (!pt.hasAnyPower()) return 0.0;
+        var upg = Machinery.summarizeUpgrades(engineUpgrades);
+        double exhaustBonus = 1.0 + Math.min(0.36, pt.matchedExhausts() * 0.12);
+        double boilerCap = Math.min(8.0, pt.boilers() * exhaustBonus);
+        double steamEnginesPower = pt.steamEngines() * 1.25 + pt.steamTurbines() * 2.30;
+        double steamMech = steamEnginesPower <= 0
+            ? boilerCap * 0.55
+            : boilerCap * 0.45 + Math.min(boilerCap * 1.4, steamEnginesPower) * 0.92;
+        double icMech = (pt.gasEngines() * 1.35 + pt.petrolEngines() * 1.65 + pt.dieselEngines() * 2.10
+            + pt.v8Engines() * 2.45 + pt.electricMotors() * 1.80 + pt.radialEngines() * 2.85) * exhaustBonus;
+        double mergedBonus = 1.0 + Math.min(0.75, pt.mergedShaftEngines() * 0.15);
+        double shaftBonus = !pt.shaftCoupledPropulsors().isEmpty() ? (1.28 * mergedBonus) : 1.0;
+        return (steamMech + icMech) * shaftBonus * upg.powerMult() * 100.0;
+    }
+    boolean hasBridgeHelm() {
+        Part h = layout.at.get(BlockPos.ZERO);
+        return h != null && Fleet.bridgeHelm != null && h.state().is(Fleet.bridgeHelm);
+    }
+    boolean hasSteamPropulsion() { return powertrain.hasAnyPower() || !boilerParts.isEmpty() || !engineParts.isEmpty(); }
     boolean canTrim(Player p) {
-        return (level().isClientSide() || canUse(p)) && hasSails() && !p.isSleeping() && !p.isSpectator() &&
-            (getFirstPassenger()==p || hasWinch() && Course.aboard(p)==this);
+        return (level().isClientSide() || canUse(p)) && (hasSails() || hasSteamPropulsion() || hasBridgeHelm()) && !p.isSleeping() && !p.isSpectator() &&
+            (getFirstPassenger()==p || (hasWinch() || hasSteamPropulsion() || hasBridgeHelm()) && Course.aboard(p)==this);
     }
     void stop() {
         trim(0,angle());
+        if (telegraph() != 0) entityData.set(STEAM_TELEGRAPH, 0);
+        if (Math.abs(steamRpm()) > 0.01f) entityData.set(STEAM_RPM, 0f);
         course(-1);
         turnRate=0;
     }
@@ -167,6 +196,18 @@ public final class Ship extends Entity {
     private static final EntityDataAccessor<Float> PITCH = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> HELM_ANGLE = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> EDITING = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> STEAM_TELEGRAPH = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> STEAM_PRESSURE = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> STEAM_RPM = SynchedEntityData.defineId(Ship.class, EntityDataSerializers.FLOAT);
+    int telegraph() { return entityData.get(STEAM_TELEGRAPH); }
+    int steamPressure() { return entityData.get(STEAM_PRESSURE); }
+    float steamRpm() { return entityData.get(STEAM_RPM); }
+    void setTelegraph(int order) {
+        int clamped = Math.clamp(order, -1, 4);
+        entityData.set(STEAM_TELEGRAPH, clamped);
+        if (clamped != 0 && !holding()) course(bearing());
+        else if (clamped == 0 && !hasSails()) course(-1);
+    }
     record Carry(Entity entity, int entityTick, double dx, double dy, double dz, float dYaw) {}
     static final List<Carry> clientCarries = new ArrayList<>();
     private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
@@ -229,6 +270,13 @@ public final class Ship extends Entity {
     List<Part> lightParts = List.of();
     private List<Part> rudderParts = List.of();
     private List<Part> pumpParts = List.of();
+    List<Part> oarParts = List.of();
+    List<Part> boilerParts = List.of();
+    List<Part> engineParts = List.of();
+    List<Part> paddleParts = List.of();
+    List<Part> propellerParts = List.of();
+    List<Part> smokestackParts = List.of();
+    List<Part> cannonParts = List.of();
     private Vec3 lastLightOrigin = Vec3.ZERO;
     private Vec3 lastPumpOrigin = Vec3.ZERO;
     int sailors;
@@ -236,10 +284,15 @@ public final class Ship extends Entity {
     final List<Crew.Member> crew = new ArrayList<>();
     final Map<String, Integer> members = new HashMap<>();
     boolean publicAccess;
+    boolean autoFire = true;
+    boolean dinghy;
+    int steamTicks;
+    int krakenDragTicks;
     int voyage=-1, stuck;
     int sunkCount;
     int npcInitialParts, npcHits;
-    boolean npcSinking, plundered, npcBoarded, defendersSpawned;
+    boolean npcSinking, plundered, npcBoarded, defendersSpawned, pirate, hostileToPlayers;
+    int combatCooldown;
     final Set<UUID> defenderIds = new HashSet<>();
     double npcSinkDepth;
     UUID lastAttackerShip, lastAttackerPlayer;
@@ -330,6 +383,9 @@ public final class Ship extends Entity {
         builder.define(PITCH, 0f);
         builder.define(HELM_ANGLE, 0f);
         builder.define(EDITING, false);
+        builder.define(STEAM_TELEGRAPH, 0);
+        builder.define(STEAM_PRESSURE, 0);
+        builder.define(STEAM_RPM, 0f);
     }
 
     void setHull(List<Part> hull) {
@@ -384,6 +440,7 @@ public final class Ship extends Entity {
             ? srv.getServer().getPlayerList().getPlayer(lastAttackerPlayer) : null;
         if (shooter != null) {
             if (bounty > 0) Wallet.change(shooter, bounty);
+            if (pirate) Piracy.onPirateDefeated(srv, shooter);
             int kills = killer != null ? killer.sunkCount : 1;
             String shipTitle = hasCustomName() ? getCustomName().getString() : number();
             shooter.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
@@ -450,19 +507,41 @@ public final class Ship extends Entity {
 
     /** Relocate the helm to a new deck position without moving the physical hull in world space. */
     void relocateHelm(BlockPos newHelm, Direction facing) {
-        if (newHelm.equals(BlockPos.ZERO)) return;
+        Part cur = layout.at.get(BlockPos.ZERO);
+        Block helmBlock = cur != null && Helm.isHelm(cur.state()) ? cur.state().getBlock() : Fleet.wheel;
+        relocateHelm(newHelm, facing, helmBlock);
+    }
+
+    void relocateHelm(BlockPos newHelm, Direction facing, Block helmBlock) {
+        if (newHelm.equals(BlockPos.ZERO) || mooring.active() || !berths.empty() || cargo.busy()) return;
         Vec3 shiftWorld = frame().worldDir(newHelm.getX(), newHelm.getY(), newHelm.getZ());
         var moved = new ArrayList<Part>(parts.size());
         for (Part part : parts) {
-            if (part.pos().equals(BlockPos.ZERO) && part.state().is(Fleet.wheel)) continue;
+            if (part.pos().equals(BlockPos.ZERO) && Helm.isHelm(part.state())) continue;
             BlockPos np = part.pos().subtract(newHelm);
             if (!HullData.fits(np)) return;
             moved.add(new Part(np, part.state()));
         }
-        moved.add(new Part(BlockPos.ZERO, Fleet.wheel.defaultBlockState().setValue(Furniture.FACING, facing)));
+        Block hb = helmBlock instanceof Helm ? helmBlock : Fleet.wheel;
+        moved.add(new Part(BlockPos.ZERO, hb.defaultBlockState().setValue(Furniture.FACING, facing)));
         Mast.connectParts(moved);
+        if (!gaps.isEmpty()) {
+            var shiftedGaps = new LinkedHashSet<BlockPos>(gaps.size());
+            for (var g : gaps) shiftedGaps.add(g.subtract(newHelm));
+            gaps.clear();
+            gaps.addAll(shiftedGaps);
+        }
+        Set<BlockPos> shiftedHoles = new HashSet<>();
+        if (bilge != null && !bilge.holes.isEmpty()) {
+            for (var h : bilge.holes) shiftedHoles.add(h.subtract(newHelm));
+        }
+        cargo.shiftAll(newHelm);
         setPos(getX() + shiftWorld.x, getY() + shiftWorld.y, getZ() + shiftWorld.z);
         setHull(moved);
+        if (bilge != null && !shiftedHoles.isEmpty()) {
+            shiftedHoles.forEach(bilge::puncture);
+            updateBilgeAfterHit();
+        }
     }
 
     private final Map<BlockPos, Integer> mastHits = new HashMap<>();
@@ -471,11 +550,12 @@ public final class Ship extends Entity {
     boolean breakPart(BlockPos p) {
         if (parts.size() <= 4) return false;
         Part target = layout.at.get(p);
-        if (target == null || target.state().is(Fleet.wheel)) return false;
+        if (target == null || Helm.isHelm(target.state())) return false;
         if (Mast.isMast(target.state()) && mastHits.merge(p, 1, Integer::sum) < 3) return false;
         mastHits.remove(p);
         var updated = new ArrayList<>(parts);
         if (!updated.remove(target)) return false;
+        if (level() instanceof ServerLevel srv) cargo.dropAt(srv, p);
         setHull(updated, false);
         return true;
     }
@@ -487,15 +567,17 @@ public final class Ship extends Entity {
         var updated = new ArrayList<Part>(parts.size());
         int broken = 0;
         int minLeft = 4;
+        ServerLevel srvDrop = level() instanceof ServerLevel s ? s : null;
         for (Part part : parts) {
             BlockPos p = part.pos();
-            boolean protect = part.state().is(Fleet.wheel) || Cannon.isCannon(part.state())
+            boolean protect = Helm.isHelm(part.state()) || Cannon.isCannon(part.state())
                 || (sailsOnly && !Sail.isSail(part.state()));
             if (!protect && p.distSqr(center) <= r2 && (parts.size() - broken) > minLeft) {
                 if (Mast.isMast(part.state()) && mastHits.merge(p, 1, Integer::sum) < 3) {
                     updated.add(part);
                 } else {
                     mastHits.remove(p);
+                    if (srvDrop != null) cargo.dropAt(srvDrop, p);
                     broken++;
                 }
             } else {
@@ -567,11 +649,20 @@ public final class Ship extends Entity {
             out.putInt("Voyage",voyage);
             if(!caravanId.isEmpty()) out.putString("CaravanId",caravanId);
             if(caravanDest!=null) out.putLong("CaravanDest",caravanDest.asLong());
+            out.putBoolean("Plundered", plundered);
+            out.putBoolean("Boarded", npcBoarded);
+            out.putBoolean("DefendersSpawned", defendersSpawned);
+            out.putBoolean("Pirate", pirate);
+            out.putBoolean("Hostile", hostileToPlayers);
+            out.putInt("NpcHits", npcHits);
+            out.putBoolean("NpcSinking", npcSinking);
             return;
         }
         if (bilge!=null) bilge.save(out);
         cargo.save(out);
         out.store("Gaps",BlockPos.CODEC.listOf(),List.copyOf(gaps));
+        out.store("DrainedWater",BlockPos.CODEC.listOf(),List.copyOf(drainedWater));
+        out.store("PlacedLights",BlockPos.CODEC.listOf(),List.copyOf(placedLights));
         out.store("Lines",CompoundTag.CODEC,mooring.snapshot());
         out.putFloat("Roll",roll()); out.putFloat("Pitch",pitch());
         out.putDouble("RollRate",rollRate); out.putDouble("PitchRate",pitchRate);
@@ -585,6 +676,12 @@ public final class Ship extends Entity {
         out.store("Members",com.mojang.serialization.Codec.unboundedMap(
             com.mojang.serialization.Codec.STRING, com.mojang.serialization.Codec.INT), Map.copyOf(members));
         out.putBoolean("PublicAccess", publicAccess);
+        out.putBoolean("AutoFire", autoFire);
+        out.putBoolean("Dinghy", dinghy);
+        out.putBoolean("Plundered", plundered);
+        out.putInt("SteamTicks", steamTicks);
+        out.putInt("SteamTelegraph", telegraph());
+        out.putInt("SteamPressure", steamPressure());
         out.putInt("Course",target());
         out.putBoolean("HoldCourse",holding());
         out.putString("Owner", owner);
@@ -593,6 +690,9 @@ public final class Ship extends Entity {
         out.putBoolean("Insured", insured);
         out.putInt("InsuredValue", insuredValue);
         out.putBoolean("PumpActive", pumpActive);
+        var upgTag = new CompoundTag();
+        engineUpgrades.forEach((pos, arr) -> upgTag.putIntArray(pos.getX() + "," + pos.getY() + "," + pos.getZ(), arr));
+        out.store("EngineUpgrades", CompoundTag.CODEC, upgTag);
         out.store("Hull", Part.CODEC.listOf(), parts);
     }
 
@@ -602,6 +702,13 @@ public final class Ship extends Entity {
             setVoyage(kind);
             caravanId=in.getStringOr("CaravanId","");
             in.getLong("CaravanDest").ifPresent(d->caravanDest=BlockPos.of(d));
+            plundered = in.getBooleanOr("Plundered", false);
+            npcBoarded = in.getBooleanOr("Boarded", false);
+            defendersSpawned = in.getBooleanOr("DefendersSpawned", false);
+            pirate = in.getBooleanOr("Pirate", false);
+            hostileToPlayers = in.getBooleanOr("Hostile", false);
+            npcHits = in.getIntOr("NpcHits", 0);
+            npcSinking = in.getBooleanOr("NpcSinking", false);
             return;
         }
         // In 1.2 a stopped ship could still display fully open sails. Do not send it away on upgrade.
@@ -624,6 +731,10 @@ public final class Ship extends Entity {
         in.read("Members",com.mojang.serialization.Codec.unboundedMap(
             com.mojang.serialization.Codec.STRING, com.mojang.serialization.Codec.INT)).ifPresent(members::putAll);
         publicAccess = in.getBooleanOr("PublicAccess", false);
+        autoFire = in.getBooleanOr("AutoFire", true);
+        dinghy = in.getBooleanOr("Dinghy", false);
+        plundered = in.getBooleanOr("Plundered", false);
+        steamTicks = in.getIntOr("SteamTicks", 0);
         course(in.getBooleanOr("HoldCourse",legacy>0)?in.getIntOr("Course",bearing()):-1);
         owner = in.getStringOr("Owner", "");
         registered = in.getBooleanOr("Registered", false);
@@ -631,7 +742,25 @@ public final class Ship extends Entity {
         insured = in.getBooleanOr("Insured", false);
         insuredValue = in.getIntOr("InsuredValue", 0);
         pumpActive = in.getBooleanOr("PumpActive", false);
+        steamTicks = in.getIntOr("SteamTicks", 0);
+        entityData.set(STEAM_TELEGRAPH, Math.clamp(in.getIntOr("SteamTelegraph", 0), -1, 4));
+        entityData.set(STEAM_PRESSURE, Math.clamp(in.getIntOr("SteamPressure", 0), 0, 100));
         in.read("Gaps",BlockPos.CODEC.listOf()).ifPresent(gaps::addAll);
+        in.read("DrainedWater",BlockPos.CODEC.listOf()).ifPresent(drainedWater::addAll);
+        in.read("PlacedLights",BlockPos.CODEC.listOf()).ifPresent(placedLights::addAll);
+        engineUpgrades.clear();
+        in.read("EngineUpgrades", CompoundTag.CODEC).ifPresent(tag -> {
+            for (String key : tag.keySet()) {
+                String[] sp = key.split(",");
+                if (sp.length == 3) {
+                    tag.getIntArray(key).ifPresent(arr -> {
+                        if (arr.length == Machinery.UPGRADE_SLOTS) {
+                            engineUpgrades.put(new BlockPos(Integer.parseInt(sp[0]), Integer.parseInt(sp[1]), Integer.parseInt(sp[2])), arr.clone());
+                        }
+                    });
+                }
+            }
+        });
         in.read("Hull", Part.CODEC.listOf()).ifPresent(this::setHull);
         if (bilge!=null) { bilge.load(in); updateBilge(); syncWater(); }
         cargo.load(in);
@@ -828,6 +957,7 @@ public final class Ship extends Entity {
                     } catch (IllegalArgumentException ignored) {}
                 }
             }
+            cargo.dropAll(srv);
             creditKill(srv);
             discard();
             return;
@@ -875,7 +1005,10 @@ public final class Ship extends Entity {
         // Rudder bite scales with water flow past the hull, while oars allow turning in place near docks.
         double flowAuthority = 0.24 + 0.76 * Math.min(1.0, hSpeed / 0.22);
         if (oarTurn && rudder != 0) flowAuthority = Math.max(flowAuthority, 0.65);
-        double rudderPower = (submergedRudders > 0 ? (1.0 + Math.min(1.5, submergedRudders * 0.45)) : 0.72) * Crew.rudderBonus(this);
+        if (!paddleParts.isEmpty() && steamPressure() >= 15 && (telegraph() != 0 || piloted))
+            flowAuthority = Math.max(flowAuthority, 0.82);
+        double rudderPower = (submergedRudders > 0 ? (1.0 + Math.min(1.5, submergedRudders * 0.45)) : 0.72)
+            * Crew.rudderBonus(this) * (hasBridgeHelm() ? 1.18 : 1.0);
         double heavyFactor = 1.0 + Math.sqrt(inertia / 95.0) + Math.pow(effectiveMass / 90.0, 1.15);
         double acceleration = wet * flowAuthority * rudderPower * 0.92 / heavyFactor;
         double turnCarry = Math.clamp(0.80 + Math.min(0.16, effectiveMass / 260.0), 0.80, 0.96);
@@ -908,20 +1041,206 @@ public final class Ship extends Entity {
         double speed = wind().speedPerTick(getYRot() + 180d, angle(), sqPow, faPow, maxUp, mass) * Crew.speedBonus(this);
         // Rowing / oar maneuvering: works for oar boats AND for sailing ships when sails are furled (drop==0),
         // when holding Ctrl+W, or when stalled in a headwind so ships can always back out & turn in tight spaces.
+        // Oarlock blocks boost rowing speed proportionally to oars + crew!
+        double oarBoost = 1.0 + Math.min(1.25, oarParts.size() * 0.22 + Math.min(4, sailors) * 0.08);
         boolean rowing = false;
         if (piloted) {
             if (!hasSails()) {
-                speed = ((input.forward() ? 1 : 0) - (input.backward() ? .65 : 0)) * .24 / (1 + mass / 26);
+                speed = ((input.forward() ? 1 : 0) - (input.backward() ? .65 : 0)) * (.24 * oarBoost) / (1 + mass / 26);
                 rowing = input.forward() || input.backward() || rudder != 0;
             } else if (drop() == 0 && input.backward()) {
-                speed = -0.15 / (1 + mass / 55);
+                speed = (-0.15 * oarBoost) / (1 + mass / 55);
                 rowing = true;
             } else if ((drop() == 0 && input.forward() && input.sprint()) || (input.forward() && speed < 0.02)) {
-                speed = 0.16 / (1 + mass / 55);
+                speed = (0.16 * oarBoost) / (1 + mass / 55);
                 rowing = true;
             } else if (drop() == 0 && rudder != 0) {
                 rowing = true;
             }
+        }
+        // Modular Multi-Engine Powertrain: Fuel Tank / Coal Bunker -> Fuel Pipe -> Steam / Gas / Petrol Engine -> Drive Shaft -> Propeller / Paddlewheel + Exhaust!
+        boolean screwDriven = false;
+        if (hasSteamPropulsion() && !tied) {
+            int tg = telegraph();
+            double throttle = 0.0;
+            if (piloted && input.backward() && !input.forward()) throttle = -0.85;
+            else if (piloted && input.forward() && tg <= 0) throttle = 1.0;
+            else throttle = switch (tg) {
+                case -1 -> -0.75;
+                case 1 -> 0.35;
+                case 2 -> 0.68;
+                case 3 -> 1.00;
+                case 4 -> 1.25;
+                default -> 0.0;
+            };
+
+            var pt = powertrain;
+            var upg = Machinery.summarizeUpgrades(engineUpgrades);
+            boolean hasInstant = pt.hasInstantStart();
+            boolean hasGas = pt.gasEngines() > 0 || pt.dieselEngines() > 0;
+            boolean hasBoiler = pt.boilers() > 0;
+            double pipeBonus = pt.pipedEngines() > 0 ? 1.20 : 1.0;
+            double baseEcon = pt.electricMotors() > 0 ? 1.75 : (pt.dieselEngines() > 0 ? 1.55 : (pt.gasEngines() > 0 ? 1.45 : (pt.steamEngines() > 0 || pt.steamTurbines() > 0 ? 1.30 : 1.0)));
+            double engineEconomy = baseEcon * pipeBonus * upg.economyMult();
+            int curPressure = steamPressure();
+
+            if (pt.hasAnyPower() && Math.abs(throttle) > 0.01) {
+                if (steamTicks <= 0 && level() instanceof ServerLevel srv) {
+                    var burned = cargo.consumePrioritized(pt.pipedFuelContainers(), st -> steamFuelTicks(st) > 0);
+                    if (!burned.isEmpty()) {
+                        if (burned.is(net.minecraft.world.item.Items.LAVA_BUCKET) || (Fleet.crudeOilBucket != null && burned.is(Fleet.crudeOilBucket))) {
+                            for (var box : cargo.boxes.values()) {
+                                boolean placed = false;
+                                for (int si = 0; si < box.getContainerSize(); si++) {
+                                    if (box.getItem(si).isEmpty()) {
+                                        box.setItem(si, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BUCKET));
+                                        placed = true; break;
+                                    }
+                                }
+                                if (placed) break;
+                            }
+                        }
+                        steamTicks += (int) Math.round(steamFuelTicks(burned) * engineEconomy);
+                    } else if (getFirstPassenger() instanceof ServerPlayer pilot) {
+                        if (pilot.hasInfiniteMaterials()) steamTicks += 600;
+                        else if (Fleet.gasCylinder != null && Port.pay(pilot, Fleet.gasCylinder, 1))
+                            steamTicks += (int) Math.round(2600 * engineEconomy);
+                        else if (Fleet.fuelCanister != null && Port.pay(pilot, Fleet.fuelCanister, 1))
+                            steamTicks += (int) Math.round(2200 * engineEconomy);
+                        else if (Port.pay(pilot, net.minecraft.world.item.Items.COAL, 1) || Port.pay(pilot, net.minecraft.world.item.Items.CHARCOAL, 1))
+                            steamTicks += (int) Math.round(450 * engineEconomy);
+                    }
+                }
+                if (steamTicks > 0) {
+                    steamTicks = Math.max(0, steamTicks - (tg == 4 ? 2 : 1));
+                    if (hasInstant) {
+                        if (curPressure < 100) { curPressure = 100; entityData.set(STEAM_PRESSURE, 100); }
+                    } else if (tickCount % 2 == 0 && curPressure < 100) {
+                        int gain = hasGas ? (9 + (pt.gasEngines() + pt.dieselEngines()) * 4)
+                            : (1 + Math.min(3, pt.boilers()) + (pt.matchedExhausts() > 0 ? 1 : 0));
+                        curPressure = Math.min(100, curPressure + gain);
+                        entityData.set(STEAM_PRESSURE, curPressure);
+                    }
+                } else {
+                    int loss = hasInstant ? 10 : (hasGas ? 5 : 2);
+                    if (tickCount % 4 == 0 && curPressure > 0) {
+                        curPressure = Math.max(0, curPressure - loss);
+                        entityData.set(STEAM_PRESSURE, curPressure);
+                    }
+                    if (curPressure == 0 && tickCount % 80 == 0 && getFirstPassenger() instanceof ServerPlayer pilot) {
+                        pilot.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.steamNoFuel"));
+                    }
+                }
+            } else if (curPressure > 0 && tickCount % 12 == 0) {
+                int floor = (hasBoiler && steamTicks > 0) ? 25 : 0;
+                if (curPressure > floor) {
+                    curPressure = Math.max(floor, curPressure - (hasInstant ? 8 : 1));
+                    entityData.set(STEAM_PRESSURE, curPressure);
+                }
+            }
+
+            if (curPressure > 0 && Math.abs(throttle) > 0.01) {
+                double pFactor = curPressure / 100.0;
+                double exhaustBonus = 1.0 + Math.min(0.36, pt.matchedExhausts() * 0.12);
+                double boilerCap = Math.min(8.0, pt.boilers() * exhaustBonus);
+                double steamEngPow = pt.steamEngines() * 1.25 + pt.steamTurbines() * 2.30;
+                double steamMech = steamEngPow <= 0
+                    ? boilerCap * 0.55
+                    : boilerCap * 0.45 + Math.min(boilerCap * 1.4, steamEngPow) * 0.92;
+                double icMech = (pt.gasEngines() * 1.35 + pt.petrolEngines() * 1.65 + pt.dieselEngines() * 2.10
+                    + pt.v8Engines() * 2.45 + pt.electricMotors() * 1.80 + pt.radialEngines() * 2.85) * exhaustBonus;
+                double mechPower = Math.min(14.0, (steamMech + icMech) * upg.powerMult());
+
+                int wetPaddles = 0, coupledPaddles = 0;
+                for (Part pw : paddleParts) {
+                    if (sea.depth(level(), body.point(pw.pos()), false) > -0.45) {
+                        wetPaddles++;
+                        if (pt.shaftCoupledPropulsors().contains(pw.pos())) coupledPaddles++;
+                    }
+                }
+                int wetScrews = 0, coupledScrews = 0;
+                double screwBonusSum = 0.0;
+                for (Part pr : propellerParts) {
+                    if (sea.depth(level(), body.point(pr.pos()), false) > -0.15) {
+                        wetScrews++;
+                        screwBonusSum += Machinery.propellerThrustBonus(pr.state());
+                        if (pt.shaftCoupledPropulsors().contains(pr.pos())) coupledScrews++;
+                    }
+                }
+                screwDriven = wetScrews > 0;
+                double mergedBonus = 1.0 + Math.min(0.75, pt.mergedShaftEngines() * 0.15);
+                double shaftBonus = (coupledPaddles + coupledScrews) > 0 ? (1.28 * mergedBonus) : 1.0;
+                double propMult = (1.0
+                    + Math.min(0.85, wetPaddles * 0.32)
+                    + Math.min(1.45, screwBonusSum)) * shaftBonus;
+                if (paddleParts.isEmpty() && propellerParts.isEmpty()) propMult = 0.72;
+
+                double baseSteamSpeed = (0.20 + 0.085 * mechPower) * propMult / (1.0 + mass / 220.0);
+                double revScale = wetPaddles > 0 ? 0.85 : 0.65;
+                double steamDrive = baseSteamSpeed * pFactor * (throttle < 0 ? throttle * revScale : throttle);
+                speed = throttle < 0 ? steamDrive : Math.max(speed, speed * 0.35 + steamDrive);
+
+                float baseRpm = pt.v8Engines() > 0 ? 40.0f : (pt.petrolEngines() > 0 || pt.electricMotors() > 0 ? 32.0f : (pt.dieselEngines() > 0 || pt.radialEngines() > 0 ? 28.0f : 24.0f));
+                float maxRpm = (float) (baseRpm * upg.rpmMult());
+                float targetRpm = (float) (maxRpm * pFactor * throttle);
+                if (Math.abs(targetRpm - steamRpm()) > 0.35f) entityData.set(STEAM_RPM, targetRpm);
+
+                if (tickCount % 7 == 0 && level() instanceof ServerLevel srv) {
+                    boolean electricOnly = pt.electricMotors() > 0 && !pt.hasIcEngines() && pt.boilers() == 0;
+                    if (electricOnly) {
+                        srv.playSound(null, getX(), getY() + 1, getZ(), net.minecraft.sounds.SoundEvents.BEACON_AMBIENT,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.22f, 1.45f + 0.35f * (float) pFactor);
+                    } else if (pt.v8Engines() > 0 || pt.radialEngines() > 0) {
+                        float pSnd = (pt.v8Engines() > 0 ? 1.25f : 0.68f) + 0.30f * (float) pFactor;
+                        srv.playSound(null, getX(), getY() + 1, getZ(), net.minecraft.sounds.SoundEvents.MINECART_RIDING,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.42f, pSnd);
+                        srv.playSound(null, getX(), getY() + 1, getZ(), net.minecraft.sounds.SoundEvents.PISTON_EXTEND,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.32f, pSnd * 0.85f);
+                    } else if (pt.dieselEngines() > 0) {
+                        srv.playSound(null, getX(), getY() + 1, getZ(), net.minecraft.sounds.SoundEvents.PISTON_CONTRACT,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.45f, 0.52f + 0.18f * (float) pFactor);
+                    } else {
+                        float pitchSnd = (hasInstant ? 1.15f : hasGas ? 0.90f : 0.56f) + 0.25f * (float) pFactor + (tickCount % 14 == 0 ? 0.08f : 0f);
+                        srv.playSound(null, getX(), getY() + 1, getZ(), net.minecraft.sounds.SoundEvents.PISTON_EXTEND,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.38f, pitchSnd);
+                    }
+                    if ((upg.hasTurbo() || pt.steamTurbines() > 0) && tickCount % 14 == 0) {
+                        srv.playSound(null, getX(), getY() + 1, getZ(), net.minecraft.sounds.SoundEvents.BREEZE_IDLE_AIR,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.26f, 1.55f + 0.35f * (float) pFactor);
+                    }
+                    if (hasBoiler && tickCount % 21 == 0) {
+                        srv.playSound(null, getX(), getY() + 1, getZ(), net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.18f, 1.25f);
+                    }
+                    // Large heavy smoke from steam smokestacks
+                    for (BlockPos tip : pt.steamExhaustTips()) {
+                        Vec3 sp = body.point(tip);
+                        srv.sendParticles(net.minecraft.core.particles.ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                            sp.x, sp.y + 1.35, sp.z, tg == 4 ? 4 : 2, 0.14, 0.22, 0.14, 0.035);
+                    }
+                    // Slim fast exhaust puffs from gas / petrol / diesel / V8 exhaust_pipe stacks!
+                    for (BlockPos tip : pt.icExhaustTips()) {
+                        Vec3 sp = body.point(tip);
+                        srv.sendParticles(hasGas ? net.minecraft.core.particles.ParticleTypes.CLOUD : net.minecraft.core.particles.ParticleTypes.SMOKE,
+                            sp.x, sp.y + 1.15, sp.z, tg == 4 ? 5 : 3, 0.06, 0.14, 0.06, 0.045);
+                    }
+                    for (Part pw : paddleParts) {
+                        Vec3 wp = body.point(pw.pos());
+                        if (sea.depth(level(), wp, false) > -0.45) {
+                            srv.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                                wp.x, wp.y + 0.15, wp.z, 6, 0.28, 0.18, 0.28, 0.06);
+                        }
+                    }
+                }
+            } else if (Math.abs(steamRpm()) > 0.05f) {
+                entityData.set(STEAM_RPM, 0f);
+            }
+        } else if (Math.abs(steamRpm()) > 0.05f) {
+            entityData.set(STEAM_RPM, 0f);
+        }
+        if (krakenDragTicks > 0) {
+            krakenDragTicks--;
+            speed *= 0.28;
         }
         if (rowing && wet > 0.15 && tickCount % 14 == 0 && level() instanceof ServerLevel srv) {
             srv.playSound(null, getX(), getY(), getZ(), net.minecraft.sounds.SoundEvents.BOAT_PADDLE_WATER,
@@ -952,8 +1271,9 @@ public final class Ship extends Entity {
         double vx=v.x-currentX,vz=v.z-currentZ;
         double along=-sx*vx+czYaw*vz;
         double across=czYaw*vx+sx*vz;
-        double effectiveWet = rowing ? Math.max(wet, 0.45) : wet;
-        double drive=effectiveWet*speed*sea.resistance(position(),yawRadians);
+        double effectiveWet = (rowing || steamPressure() > 10) ? Math.max(wet, 0.45) : wet;
+        double waveRes = screwDriven ? Math.max(0.86, sea.resistance(position(), yawRadians)) : sea.resistance(position(), yawRadians);
+        double drive = effectiveWet * speed * waveRes;
         along+=(drive-along)*response;
         across*=1-Math.min(.45,response*3.5)*wet;
         Vec3 horizontal=new Vec3(currentX-sx*along+czYaw*across,0,currentZ+czYaw*along+sx*across);
@@ -1021,20 +1341,24 @@ public final class Ship extends Entity {
         float lastRoll=level().isClientSide()?prevRoll:roll();
         float lastPitch=level().isClientSide()?prevPitch:pitch();
         var before=new HullFrame(previous,yaw,lastRoll,lastPitch);
-        for(Entity e:level().getEntities(this,extent().inflate(1),e->(e instanceof LivingEntity && !(e instanceof Crew.Sailor)) ||
-                e instanceof net.minecraft.world.entity.item.ItemEntity)) {
-            if(e.isPassenger() || e.isSpectator() || e instanceof Player p && p.getAbilities().flying ||
-                e instanceof LivingEntity living && living.isSleeping()) {
-                footing.remove(e); continue;
+        boolean skipDeckScan = voyage >= 0 && !npcBoarded
+            && level().getNearestPlayer(getX(), getY(), getZ(), layout.radius + 10.0, false) == null;
+        if (!skipDeckScan) {
+            for(Entity e:level().getEntities(this,extent().inflate(1),e->(e instanceof LivingEntity && !(e instanceof Crew.Sailor)) ||
+                    e instanceof net.minecraft.world.entity.item.ItemEntity)) {
+                if(e.isPassenger() || e.isSpectator() || e instanceof Player p && p.getAbilities().flying ||
+                    e instanceof LivingEntity living && living.isSleeping()) {
+                    footing.remove(e); continue;
+                }
+                var lp=before.local(e.position());
+                double lf=DeckPhysics.localFloorY(layout,lp.x,lp.y,lp.z,e.getBbWidth()*0.5);
+                boolean airbornePlayer=e instanceof Player && !e.onGround() && !Double.isNaN(lf) && lp.y>lf+0.12;
+                if(!Double.isNaN(lf) && !airbornePlayer && e.getDeltaMovement().y<=.16) {
+                    standing.put(e,lf);
+                    footing.put(e,tickCount);
+                } else if(aboveDeck(e)) standing.put(e,Double.NaN);
+                else footing.remove(e);
             }
-            var lp=before.local(e.position());
-            double lf=DeckPhysics.localFloorY(layout,lp.x,lp.y,lp.z,e.getBbWidth()*0.5);
-            boolean airbornePlayer=e instanceof Player && !e.onGround() && !Double.isNaN(lf) && lp.y>lf+0.12;
-            if(!Double.isNaN(lf) && !airbornePlayer && e.getDeltaMovement().y<=.16) {
-                standing.put(e,lf);
-                footing.put(e,tickCount);
-            } else if(aboveDeck(e)) standing.put(e,Double.NaN);
-            else footing.remove(e);
         }
         if (level().isClientSide()) {
             prevVisualAngle = visualAngle;
@@ -1042,6 +1366,9 @@ public final class Ship extends Entity {
             prevVisualDrop = visualDrop;
             prevVisualRudder = visualRudder;
             prevVisualBillow = visualBillow;
+            prevWheelPhase = wheelPhase;
+            float clientRpm = (voyage >= 0 && hasSteamPropulsion() && !npcBoarded && !npcSinking) ? 18.0f : steamRpm();
+            wheelPhase += clientRpm;
             visualAngle+=(angle()-visualAngle)*0.2f;
             float targetBoom = editing() || drop() == 0
                 ? 0f
@@ -1065,11 +1392,13 @@ public final class Ship extends Entity {
             }
             if(voyage>=0) {
                 Voyages.advance(this,(ServerLevel)level());
+                Piracy.tickNpcCombat((ServerLevel) level(), this);
                 Crew.tickShip((ServerLevel) level(), this);
             }
             else {
                 simulate(getFirstPassenger() instanceof ServerPlayer pilot ? pilot.getLastClientInput() : Input.EMPTY);
                 Crew.tickShip((ServerLevel) level(), this);
+                Piracy.tickCrewAutoFire((ServerLevel) level(), this);
                 Berths.trackShip(this);
                 tickPump((ServerLevel) level());
                 if (tickCount % 2 == 0) tickLights((ServerLevel) level());
@@ -1093,6 +1422,11 @@ public final class Ship extends Entity {
                     .translatable("fleet.oarsHud").withColor(0xA6E3E9));
                 if(sailDamage()>0) panel.append(net.minecraft.network.chat.Component
                     .translatable("fleet.sailWearHud",sailDamage()).withColor(0xFFE082));
+            }
+            if (hasSteamPropulsion()) {
+                panel.append(net.minecraft.network.chat.Component.translatable("fleet.steamHud",
+                    steamPressure(), net.minecraft.network.chat.Component.translatable("fleet.telegraph." + telegraph()))
+                    .withColor(steamPressure() >= 50 ? 0xFFA5F2B2 : 0xFFFFCC80));
             }
             if (sunkCount > 0) panel.append(net.minecraft.network.chat.Component
                 .literal("  ☠ " + sunkCount).withColor(0xFFFFB74D));
@@ -1143,8 +1477,18 @@ public final class Ship extends Entity {
 
     @Override public InteractionResult interact(Player player, InteractionHand hand, Vec3 hit) {
         if (!level().isClientSide() && !canUse(player)) return Helm.fail(player, "owner");
-        if (player.isShiftKeyDown())
+        if (player.isShiftKeyDown()) {
+            if (dinghy && level() instanceof ServerLevel srv) {
+                if (isVehicle() || !berths.empty() || cargo.busy()) return Helm.fail(player, "busy");
+                cargo.dropAll(srv);
+                if (!player.hasInfiniteMaterials()) {
+                    player.getInventory().placeItemBackInInventory(new net.minecraft.world.item.ItemStack(Fleet.shipDinghy));
+                }
+                discard();
+                return InteractionResult.SUCCESS;
+            }
             return level() instanceof ServerLevel server ? dock(server, player) : InteractionResult.SUCCESS;
+        }
         if (isVehicle()) return InteractionResult.PASS;
         if (!level().isClientSide()) player.startRiding(this);
         return InteractionResult.SUCCESS;
@@ -1303,8 +1647,25 @@ public final class Ship extends Entity {
             if (!drainedWater.isEmpty()) restoreDrainedWater(srv);
             return;
         }
-        // Throttle world-water hold draining on big ships (every 4 ticks or when moved > 0.75 blocks)
-        if (tickCount % 4 != 0 && position().distanceToSqr(lastPumpOrigin) < 0.56) return;
+        // Avoid rapid water-chunk rebuilds during fast travel (prevents shader/Iris screen flicker)
+        // unless a player is actually below the waterline inside the hull or pumping.
+        double speedSq = getDeltaMovement().horizontalDistanceSqr();
+        int seaY = srv.getSeaLevel();
+        if (speedSq > 0.045 && !pumping) {
+            boolean playerInHold = false;
+            for (var pl : srv.players()) {
+                if (pl.getY() < seaY + 0.2 && pl.distanceToSqr(this) < (layout.bow + 6) * (layout.bow + 6)) {
+                    playerInHold = true;
+                    break;
+                }
+            }
+            if (!playerInHold) {
+                if (!drainedWater.isEmpty()) restoreDrainedWater(srv);
+                return;
+            }
+        }
+        // Throttle world-water hold draining on big ships (every 6 ticks or when moved > 1.2 blocks)
+        if (tickCount % 6 != 0 && position().distanceToSqr(lastPumpOrigin) < 1.44) return;
         lastPumpOrigin = position();
         if (pumping && bilge != null && (bilge.water > 0 || !bilge.holes.isEmpty())) {
             Arrays.fill(bilge.amounts, 0);
@@ -1313,7 +1674,6 @@ public final class Ship extends Entity {
             bilge.breach = null;
             syncWater();
         }
-        int seaY = srv.getSeaLevel();
         var nowInside = new HashSet<BlockPos>(holdInterior.size() * 2 + 16);
         var frame = frame();
         for (BlockPos cell : holdInterior) {
@@ -1368,15 +1728,100 @@ public final class Ship extends Entity {
         var foundLights = new ArrayList<Part>();
         var foundRudders = new ArrayList<Part>();
         var foundPumps = new ArrayList<Part>();
+        var foundOars = new ArrayList<Part>();
+        var foundBoilers = new ArrayList<Part>();
+        var foundEngines = new ArrayList<Part>();
+        var foundPaddles = new ArrayList<Part>();
+        var foundProps = new ArrayList<Part>();
+        var foundStacks = new ArrayList<Part>();
+        var foundCannons = new ArrayList<Part>();
         for (Part p : parts) {
-            if (p.state().getLightEmission() > 0) foundLights.add(p);
-            if (p.state().is(Fleet.rudder)) foundRudders.add(p);
-            if (p.state().is(Fleet.pump)) foundPumps.add(p);
+            var st = p.state();
+            if (st.getLightEmission() > 0) foundLights.add(p);
+            if (st.is(Fleet.rudder)) foundRudders.add(p);
+            if (st.is(Fleet.pump)) foundPumps.add(p);
+            if (Fleet.oarlock != null && st.is(Fleet.oarlock)) foundOars.add(p);
+            if (Fleet.steamBoiler != null && st.is(Fleet.steamBoiler)) foundBoilers.add(p);
+            if (Machinery.isEngine(st)) foundEngines.add(p);
+            if (Fleet.paddleWheel != null && st.is(Fleet.paddleWheel)) foundPaddles.add(p);
+            if (Machinery.isScrewPropeller(st)) foundProps.add(p);
+            if ((Fleet.smokestack != null && st.is(Fleet.smokestack)) || (Fleet.exhaustPipe != null && st.is(Fleet.exhaustPipe))) foundStacks.add(p);
+            if (Cannon.isCannon(st)) foundCannons.add(p);
         }
         lightParts = foundLights.isEmpty() ? List.of() : List.copyOf(foundLights);
         rudderParts = foundRudders.isEmpty() ? List.of() : List.copyOf(foundRudders);
         pumpParts = foundPumps.isEmpty() ? List.of() : List.copyOf(foundPumps);
+        oarParts = foundOars.isEmpty() ? List.of() : List.copyOf(foundOars);
+        boilerParts = foundBoilers.isEmpty() ? List.of() : List.copyOf(foundBoilers);
+        engineParts = foundEngines.isEmpty() ? List.of() : List.copyOf(foundEngines);
+        paddleParts = foundPaddles.isEmpty() ? List.of() : List.copyOf(foundPaddles);
+        propellerParts = foundProps.isEmpty() ? List.of() : List.copyOf(foundProps);
+        smokestackParts = foundStacks.isEmpty() ? List.of() : List.copyOf(foundStacks);
+        cannonParts = foundCannons.isEmpty() ? List.of() : List.copyOf(foundCannons);
+        powertrain = Machinery.analyze(parts, layout.at);
         lastLightOrigin = Vec3.ZERO; // force light refresh after hull edit
+    }
+
+    static int steamFuelTicks(net.minecraft.world.item.ItemStack st) {
+        if (st.isEmpty()) return 0;
+        if (Fleet.gasCylinder != null && st.is(Fleet.gasCylinder)) return 2600;
+        if (Fleet.fuelCanister != null && st.is(Fleet.fuelCanister)) return 2200;
+        if (Fleet.crudeOilBucket != null && st.is(Fleet.crudeOilBucket)) return 1400;
+        if (st.is(net.minecraft.world.item.Items.LAVA_BUCKET)) return 12000;
+        if (st.is(net.minecraft.world.item.Items.COAL_BLOCK)) return 3600;
+        if (st.is(net.minecraft.world.item.Items.BLAZE_ROD)) return 1200;
+        if (st.is(net.minecraft.world.item.Items.BLAZE_POWDER)) return 700;
+        if (st.is(net.minecraft.world.item.Items.DRIED_KELP_BLOCK)) return 1000;
+        if (st.is(net.minecraft.world.item.Items.COAL) || st.is(net.minecraft.world.item.Items.CHARCOAL)) return 450;
+        return 0;
+    }
+
+    boolean stokeBoiler(ServerPlayer player, net.minecraft.world.item.ItemStack hand) {
+        if (!canUse(player) || !powertrain.hasAnyPower()) return false;
+        int add = steamFuelTicks(hand);
+        if (add <= 0) return false;
+        boolean bucket = hand.is(net.minecraft.world.item.Items.LAVA_BUCKET) || (Fleet.crudeOilBucket != null && hand.is(Fleet.crudeOilBucket));
+        if (!player.hasInfiniteMaterials()) {
+            hand.shrink(1);
+            if (bucket) player.getInventory().placeItemBackInInventory(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BUCKET));
+        }
+        double eff = (powertrain.gasEngines() > 0 ? 1.45 : (powertrain.steamEngines() > 0 ? 1.30 : 1.0))
+            * (powertrain.pipedEngines() > 0 ? 1.20 : 1.0);
+        int cap = 36000 + (powertrain.fuelTanks() + powertrain.coalBunkers()) * 12000;
+        steamTicks = Math.min(cap, steamTicks + (int) Math.round(add * eff));
+        int boost = powertrain.hasInstantStart() ? 100 : Math.min(100, Math.max(25, steamPressure() + 25));
+        entityData.set(STEAM_PRESSURE, boost);
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+            net.minecraft.sounds.SoundEvents.FIRECHARGE_USE, net.minecraft.sounds.SoundSource.BLOCKS, 0.8f, 1.05f);
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.boilerStoked",
+            steamTicks / 20, steamPressure()));
+        return true;
+    }
+
+    void cycleTelegraph(ServerPlayer player, boolean reverseToggle) {
+        if (!canUse(player)) { Helm.fail(player, "owner"); return; }
+        if (!powertrain.hasAnyPower()) { Helm.fail(player, "needBoiler"); return; }
+        int cur = telegraph();
+        int next = reverseToggle ? (cur == -1 ? 0 : -1) : (cur >= 4 ? 0 : Math.max(0, cur) + 1);
+        setTelegraph(next);
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+            net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(), net.minecraft.sounds.SoundSource.BLOCKS, 0.9f, 1.2f + next * 0.1f);
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("fleet.telegraphSet",
+            net.minecraft.network.chat.Component.translatable("fleet.telegraph." + next),
+            steamPressure(), steamTicks / 20));
+    }
+
+    static void cleanAllServerShips(net.minecraft.server.MinecraftServer server) {
+        for (ServerLevel lvl : server.getAllLevels()) {
+            var set = ACTIVE.get(lvl);
+            if (set == null) continue;
+            synchronized (set) {
+                for (Ship s : set) {
+                    s.restoreDrainedWater(lvl);
+                    s.clearLights(lvl);
+                }
+            }
+        }
     }
 
     /** Emit real dynamic world light (minecraft:light) for lanterns, torches, glowstone, etc. placed on the ship. */
@@ -1385,8 +1830,14 @@ public final class Ship extends Entity {
             if (!placedLights.isEmpty()) clearLights(srv);
             return;
         }
-        // Only update chunk light blocks when ship actually moved >= 0.5 block (or every 10 ticks)
-        if (!placedLights.isEmpty() && position().distanceToSqr(lastLightOrigin) < 0.25 && tickCount % 10 != 0) return;
+        // Pause world minecraft:light block churn during fast travel so Iris/Sodium/shaders don't flicker
+        // from 20Hz chunk lightmap & shadowmap rebuilds; ship deck lights still render fullbright on the hull mesh.
+        if (getDeltaMovement().horizontalDistanceSqr() > 0.045) {
+            if (!placedLights.isEmpty()) clearLights(srv);
+            return;
+        }
+        // Only update chunk light blocks when ship moved >= 1.0 block (max once every 8 ticks)
+        if (!placedLights.isEmpty() && (tickCount % 8 != 0 || position().distanceToSqr(lastLightOrigin) < 1.0)) return;
         lastLightOrigin = position();
         var target = new HashMap<BlockPos, Integer>(16);
         var frame = frame();

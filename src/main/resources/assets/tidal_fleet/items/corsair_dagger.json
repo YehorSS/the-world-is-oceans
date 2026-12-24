@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/corsair_dagger",
+                  "type":  "minecraft:model"
+              }
+}

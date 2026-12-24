@@ -1,0 +1,20 @@
+{
+    "variants":  {
+                     "facing=north":  {
+                                          "model":  "tidal_fleet:block/heavy_propeller",
+                                          "y":  0
+                                      },
+                     "facing=east":  {
+                                         "model":  "tidal_fleet:block/heavy_propeller",
+                                         "y":  90
+                                     },
+                     "facing=south":  {
+                                          "model":  "tidal_fleet:block/heavy_propeller",
+                                          "y":  180
+                                      },
+                     "facing=west":  {
+                                         "model":  "tidal_fleet:block/heavy_propeller",
+                                         "y":  270
+                                     }
+                 }
+}

@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/boarding_axe",
+                  "type":  "minecraft:model"
+              }
+}

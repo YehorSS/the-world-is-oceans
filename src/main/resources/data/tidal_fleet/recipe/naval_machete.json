@@ -1,0 +1,17 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "equipment",
+    "pattern":  [
+                    " II",
+                    " II",
+                    " S "
+                ],
+    "key":  {
+                "S":  "minecraft:stick",
+                "I":  "minecraft:iron_ingot"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:naval_machete",
+                   "count":  1
+               }
+}

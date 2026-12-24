@@ -41,17 +41,18 @@ abstract class FirearmRenderMixin {
                                          PoseStack poses, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         if (!(stack.getItem() instanceof Firearms.FirearmItem gun)) return;
         ItemInHandRenderer self = (ItemInHandRenderer) (Object) this;
+        ItemDisplayContext mountCtx = ctx.firstPerson() ? ItemDisplayContext.HEAD : ctx;
         // Render attached 3D scope & 3D suppressor directly on the weapon's rail and muzzle node
         ItemStack scopeStack = FirearmClient.scopeRenderStack(stack, gun);
         if (!scopeStack.isEmpty()) {
-            self.renderItem(entity, scopeStack, ctx, poses, collector, light);
+            self.renderItem(entity, scopeStack, mountCtx, poses, collector, light);
         }
         ItemStack supStack = FirearmClient.suppressorRenderStack(stack);
         if (!supStack.isEmpty()) {
             poses.pushPose();
             float scaleZ = ctx.firstPerson() ? 1.04f : 0.90f;
             poses.translate(0.0f, 0.0f, gun.muzzleZ * scaleZ);
-            self.renderItem(entity, supStack, ctx, poses, collector, light);
+            self.renderItem(entity, supStack, mountCtx, poses, collector, light);
             poses.popPose();
         }
         poses.popPose();

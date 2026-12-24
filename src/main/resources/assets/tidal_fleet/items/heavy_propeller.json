@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:block/heavy_propeller",
+                  "type":  "minecraft:model"
+              }
+}

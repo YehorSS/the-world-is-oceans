@@ -88,6 +88,34 @@ final class Kingdoms extends SavedData {
         return state.diplomacy.getOrDefault(pairKey(a, b), PEACE);
     }
 
+    static boolean hasBuilding(ServerLevel world, BlockPos desk, int kind) {
+        var kd = get(world);
+        var realm = kd.state.realms.get(kd.realmForPort(desk));
+        return realm != null && (realm.builtMask & (1 << kind)) != 0;
+    }
+
+    static int playerRelation(ServerLevel world, ServerPlayer player, BlockPos desk) {
+        var kd = get(world);
+        String portRealm = kd.realmForPort(desk);
+        var r = kd.state.realms.get(portRealm);
+        if (r != null && player.getStringUUID().equals(r.founder)) return ALLY;
+        String playerRealm = "player_" + player.getStringUUID();
+        if (kd.state.realms.containsKey(playerRealm)) return kd.relation(playerRealm, portRealm);
+        return PEACE;
+    }
+
+    private static boolean siteReplaceable(ServerLevel world, ServerPlayer player, BlockPos min, BlockPos max, boolean allowGroundLayer) {
+        for (var p : BlockPos.betweenClosed(min, max)) {
+            if (!Helm.editable(world, player, p)) return false;
+            var st = world.getBlockState(p);
+            if (st.is(Fleet.port) || st.is(Blocks.BEDROCK) || world.getBlockEntity(p) != null) return false;
+            if (!allowGroundLayer || p.getY() > min.getY()) {
+                if (!st.isAir() && !st.is(Blocks.WATER) && !st.canBeReplaced()) return false;
+            }
+        }
+        return true;
+    }
+
     int cycleDiplomacy(String realmA) {
         String other = null;
         for (String id : state.realms.keySet()) {
@@ -202,7 +230,10 @@ final class Kingdoms extends SavedData {
         ServerLevel world = player.level();
         BlockPos base = player.blockPosition();
         BlockPos desk = base.offset(0, 1, 0);
-        if (!Helm.editable(world, player, desk)) { Helm.fail(player, "space"); return false; }
+        if (!siteReplaceable(world, player, base.offset(-4, 0, -4), base.offset(4, 4, 4), true)) {
+            Helm.fail(player, "space");
+            return false;
+        }
 
         // Build a neat stone quay & town hall desk, grounded with seabed pilings
         for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
@@ -254,12 +285,22 @@ final class Kingdoms extends SavedData {
         var realm = kd.state.realms.computeIfAbsent(rid, r -> new Realm(rid, NATION_KEYS[cultureAt(desk)], "", cultureAt(desk), desk.asLong()));
         int bit = 1 << kind;
         if ((realm.builtMask & bit) != 0) { Helm.fail(player, "alreadyBuilt"); return false; }
+        int height = kind == 1 || kind == 4 || kind == 5 ? 5 : 4;
+        BlockPos origin = null;
+        for (int radius : new int[]{12, 16, 20}) {
+            for (int step = 0; step < 12 && origin == null; step++) {
+                int angle = (kind * 60 + step * 30) % 360;
+                int ox = (int) Math.round(Math.cos(Math.toRadians(angle)) * radius);
+                int oz = (int) Math.round(Math.sin(Math.toRadians(angle)) * radius);
+                BlockPos cand = desk.offset(ox, -1, oz);
+                if (siteReplaceable(world, player, cand.offset(-2, 0, -2), cand.offset(2, height + 1, 2), true)) {
+                    origin = cand;
+                }
+            }
+            if (origin != null) break;
+        }
+        if (origin == null) { Helm.fail(player, "space"); return false; }
         if (!Wallet.change(player, -BUILDING_COST)) { Helm.fail(player, "payment"); return false; }
-
-        int angle = kind * 60;
-        int ox = (int) Math.round(Math.cos(Math.toRadians(angle)) * 12);
-        int oz = (int) Math.round(Math.sin(Math.toRadians(angle)) * 12);
-        BlockPos origin = desk.offset(ox, -1, oz);
 
         Block wall = switch (kind) {
             case 0 -> Blocks.SPRUCE_PLANKS;       // Tavern
@@ -277,7 +318,6 @@ final class Kingdoms extends SavedData {
             case 4 -> Blocks.WAXED_OXIDIZED_CUT_COPPER;
             default -> Blocks.DARK_PRISMARINE;
         };
-        int height = kind == 1 || kind == 4 || kind == 5 ? 5 : 4;
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
             var floorPos = origin.offset(dx, 0, dz);
             world.setBlock(floorPos, Blocks.STONE_BRICKS.defaultBlockState(), 2);

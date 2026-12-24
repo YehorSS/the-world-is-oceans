@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:block/brass_propeller",
+                  "type":  "minecraft:model"
+              }
+}

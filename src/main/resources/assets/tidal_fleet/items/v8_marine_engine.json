@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:block/v8_marine_engine",
+                  "type":  "minecraft:model"
+              }
+}

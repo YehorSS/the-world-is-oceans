@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " P ",
+    "PCP",
+    " P "
+  ],
+  "key": {
+    "P": "minecraft:paper",
+    "C": "minecraft:compass"
+  },
+  "result": {
+    "id": "tidal_fleet:sea_atlas",
+    "count": 1
+  }
+}

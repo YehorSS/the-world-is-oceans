@@ -20,6 +20,18 @@ record Part(BlockPos pos, BlockState state) {
 
     double volume() {
         if (state.is(Fleet.anchor)) return .32;
+        if (Fleet.oarlock != null && state.is(Fleet.oarlock)) return .18;
+        if (Fleet.steamBoiler != null && state.is(Fleet.steamBoiler)) return .85;
+        if (Machinery.isEngine(state)) return .76;
+        if (Fleet.fuelTank != null && state.is(Fleet.fuelTank)) return .80;
+        if (Fleet.coalBunker != null && state.is(Fleet.coalBunker)) return .82;
+        if (Fleet.fuelPipe != null && state.is(Fleet.fuelPipe)) return .12;
+        if (Fleet.driveShaft != null && state.is(Fleet.driveShaft)) return .18;
+        if (Fleet.paddleWheel != null && state.is(Fleet.paddleWheel)) return .48;
+        if (Machinery.isScrewPropeller(state)) return .28;
+        if (Fleet.smokestack != null && state.is(Fleet.smokestack)) return .30;
+        if (Fleet.exhaustPipe != null && state.is(Fleet.exhaustPipe)) return .14;
+        if (Fleet.cargoCrate != null && state.is(Fleet.cargoCrate)) return .90;
         if (state.is(Fleet.cutwater)) return .92;
         if (state.is(Fleet.figurehead)) return .55;
         if (Cannon.isCannon(state)) return .55;
@@ -53,6 +65,18 @@ record Part(BlockPos pos, BlockState state) {
 
     double mass() {
         if (state.is(Fleet.anchor)) return 1.35;
+        if (Fleet.oarlock != null && state.is(Fleet.oarlock)) return 0.14;
+        if (Fleet.steamBoiler != null && state.is(Fleet.steamBoiler)) return 1.45;
+        if (Machinery.isEngine(state)) return 1.05;
+        if (Fleet.fuelTank != null && state.is(Fleet.fuelTank)) return 0.55;
+        if (Fleet.coalBunker != null && state.is(Fleet.coalBunker)) return 0.65;
+        if (Fleet.fuelPipe != null && state.is(Fleet.fuelPipe)) return 0.08;
+        if (Fleet.driveShaft != null && state.is(Fleet.driveShaft)) return 0.16;
+        if (Fleet.paddleWheel != null && state.is(Fleet.paddleWheel)) return 0.38;
+        if (Machinery.isScrewPropeller(state)) return 0.36;
+        if (Fleet.smokestack != null && state.is(Fleet.smokestack)) return 0.20;
+        if (Fleet.exhaustPipe != null && state.is(Fleet.exhaustPipe)) return 0.10;
+        if (Fleet.cargoCrate != null && state.is(Fleet.cargoCrate)) return 1.60;
         if (state.is(Fleet.cutwater)) return 0.36;
         if (state.is(Fleet.figurehead)) return 0.24;
         if (Cannon.isCannon(state)) return 0.65;
@@ -95,7 +119,9 @@ record Part(BlockPos pos, BlockState state) {
         if(s.hasBlockEntity()) return Cargo.holds(s) || Cargo.interactive(s) || s.is(BlockTags.BEDS);
         return
             (s.is(net.minecraft.world.level.block.Blocks.IRON_BLOCK) || s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)
-            || s.getBlock() instanceof Furniture || Sail.isSail(s) || Mast.isMast(s) || s.is(Fleet.spire)
+            || s.is(net.minecraft.world.level.block.Blocks.COPPER_BLOCK) || s.is(net.minecraft.world.level.block.Blocks.WAXED_COPPER_BLOCK)
+            || s.is(net.minecraft.world.level.block.Blocks.IRON_BARS) || s.is(net.minecraft.world.level.block.Blocks.IRON_CHAIN)
+            || s.getBlock() instanceof Furniture || Machinery.isConduit(s) || Sail.isSail(s) || Mast.isMast(s) || s.is(Fleet.spire)
             || Cargo.interactive(s)
             || s.is(BlockTags.PLANKS) || s.is(BlockTags.LOGS) || s.is(BlockTags.WOOL) || s.is(BlockTags.WOOL_CARPETS)
             || s.is(BlockTags.WOODEN_FENCES) || s.is(BlockTags.WOODEN_SLABS) || s.is(BlockTags.WOODEN_STAIRS)

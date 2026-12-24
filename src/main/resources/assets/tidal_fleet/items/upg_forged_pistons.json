@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/upg_forged_pistons",
+                  "type":  "minecraft:model"
+              }
+}

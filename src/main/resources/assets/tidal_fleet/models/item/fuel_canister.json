@@ -1,0 +1,67 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": { "red": "minecraft:block/red_concrete", "brass": "minecraft:block/gold_block", "dark": "minecraft:block/polished_blackstone" },
+  "elements": [
+    {
+      "from": [4.5, 2.0, 3.5], "to": [11.5, 12.5, 12.5],
+      "faces": {
+        "north": { "texture": "#red" }, "south": { "texture": "#red" },
+        "east":  { "texture": "#red" }, "west":  { "texture": "#red" },
+        "up":    { "texture": "#red" }, "down":  { "texture": "#dark" }
+      }
+    },
+    {
+      "from": [6.5, 12.5, 5.0], "to": [9.5, 14.2, 11.0],
+      "faces": {
+        "north": { "texture": "#dark" }, "south": { "texture": "#dark" },
+        "east":  { "texture": "#dark" }, "west":  { "texture": "#dark" },
+        "up":    { "texture": "#dark" }
+      }
+    },
+    {
+      "from": [6.8, 12.5, 3.8], "to": [9.2, 14.6, 5.0],
+      "faces": {
+        "north": { "texture": "#brass" }, "south": { "texture": "#brass" },
+        "east":  { "texture": "#brass" }, "west":  { "texture": "#brass" },
+        "up":    { "texture": "#brass" }
+      }
+    }
+  ],
+    "display": {
+    "gui": {
+      "rotation": [30, 225, 0],
+      "translation": [0, 0.49, 0],
+      "scale": [0.92, 0.92, 0.92]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 2.89, 0],
+      "scale": [0.36, 0.36, 0.36]
+    },
+    "fixed": {
+      "rotation": [0, 0, 0],
+      "translation": [0, -0.19, 0],
+      "scale": [0.63, 0.63, 0.63]
+    },
+    "thirdperson_righthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0, 2.46, -0.14],
+      "scale": [0.48, 0.48, 0.48]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0, 2.46, -0.14],
+      "scale": [0.48, 0.48, 0.48]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 225, 0],
+      "translation": [0.5, 2.04, 0],
+      "scale": [0.54, 0.54, 0.54]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 225, 0],
+      "translation": [0.5, 2.04, 0],
+      "scale": [0.54, 0.54, 0.54]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "redstone",
+    "pattern":  [
+                    "ICI",
+                    "IMI",
+                    "IFI"
+                ],
+    "key":  {
+                "C":  "minecraft:copper_ingot",
+                "F":  "minecraft:blast_furnace",
+                "M":  "minecraft:copper_block",
+                "I":  "minecraft:iron_block"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:steam_turbine",
+                   "count":  1
+               }
+}

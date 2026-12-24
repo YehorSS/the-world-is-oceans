@@ -78,25 +78,30 @@ final class HullMesh {
 
     static final class SailGroup {
         final Vec3 pivot;
-        final Batch yards, cloth, farCloth;
+        final Batch yards, farYards, cloth, farCloth;
         boolean foreAft;
         SailGroup(Vec3 pivot) {
             this.pivot = pivot;
             this.yards = new Batch();
+            this.farYards = new Batch();
             this.cloth = new Batch();
             this.farCloth = new Batch();
         }
     }
 
+    record Rotator(Vec3 pivot, Direction.Axis axis, float speedMult, Batch batch) {}
+
     final List<Part> sourceParts;
     final boolean hugeHull;
     final Batch solid = new Batch();
-    final Batch farSolid = new Batch();
+    final Batch midFarSolid = new Batch(); // 48..72m: culled fine details, dynamic cannons/rudders still separate
+    final Batch farSolid = new Batch();    // 72..384m: 1-draw-call full ship including static cannons, rudders & spires!
     final Batch translucent = new Batch();
     final Batch helmWheel = new Batch();
     Vec3 helmPivot;
     Direction helmFacing = Direction.NORTH;
     final List<SailGroup> sails = new ArrayList<>();
+    final List<Rotator> rotators = new ArrayList<>();
     final List<Part> spires = new ArrayList<>();
     final List<Part> cannons = new ArrayList<>();
     final List<Part> rudders = new ArrayList<>();
@@ -144,6 +149,30 @@ final class HullMesh {
         }
     }
 
+    private static boolean hasCustomBeRenderer(net.minecraft.world.level.block.state.BlockState s) {
+        return !(s.is(net.minecraft.world.level.block.Blocks.BARREL)
+            || s.is(net.minecraft.world.level.block.Blocks.FURNACE)
+            || s.is(net.minecraft.world.level.block.Blocks.SMOKER)
+            || s.is(net.minecraft.world.level.block.Blocks.BLAST_FURNACE)
+            || s.is(net.minecraft.world.level.block.Blocks.BREWING_STAND)
+            || s.is(net.minecraft.world.level.block.Blocks.HOPPER)
+            || s.is(net.minecraft.world.level.block.Blocks.DROPPER)
+            || s.is(net.minecraft.world.level.block.Blocks.DISPENSER)
+            || s.is(net.minecraft.world.level.block.Blocks.LECTERN));
+    }
+
+    private static boolean isLargeQuad(BakedQuad q) {
+        float minX = 99f, maxX = -99f, minY = 99f, maxY = -99f, minZ = 99f, maxZ = -99f;
+        for (int i = 0; i < 4; i++) {
+            var p = q.position(i);
+            if (p.x() < minX) minX = p.x(); if (p.x() > maxX) maxX = p.x();
+            if (p.y() < minY) minY = p.y(); if (p.y() > maxY) maxY = p.y();
+            if (p.z() < minZ) minZ = p.z(); if (p.z() > maxZ) maxZ = p.z();
+        }
+        float sx = maxX - minX, sy = maxY - minY, sz = maxZ - minZ;
+        return Math.max(sx, Math.max(sy, sz)) >= 0.24f;
+    }
+
     private HullMesh(Ship ship) {
         this.sourceParts = ship.parts;
         this.hugeHull = ship.parts.size() > 450;
@@ -154,13 +183,55 @@ final class HullMesh {
 
         for (Part part : ship.parts) {
             var state = part.state();
-            if (state.is(Fleet.spire)) { spires.add(part); continue; }
-            if (Cannon.isCannon(state)) { cannons.add(part); continue; }
-            if (state.is(Fleet.rudder)) { rudders.add(part); continue; }
-            if (state.getBlock() instanceof EntityBlock) {
+            if ((Fleet.paddleWheel != null && state.is(Fleet.paddleWheel))
+                    || Machinery.isScrewPropeller(state)) {
+                var pos = part.pos();
+                float ox = pos.getX() - 0.5f, oy = pos.getY(), oz = pos.getZ() - 0.5f;
+                Direction f = state.getValue(Furniture.FACING);
+                Vec3 rPivot = new Vec3(pos.getX(), pos.getY() + 0.5, pos.getZ());
+                Batch rBatch = new Batch();
+                modelParts.clear();
+                rand.setSeed(pos.asLong());
+                models.get(state).collectParts(rand, modelParts);
+                float rx = ox - (float) rPivot.x, ry = oy - (float) rPivot.y, rz = oz - (float) rPivot.z;
+                for (var mp : modelParts) {
+                    for (var dir : DIRS) {
+                        var quads = mp.getQuads(dir);
+                        for (int i = 0; i < quads.size(); i++) {
+                            var q = quads.get(i);
+                            rBatch.add(q, rx, ry, rz);
+                            if (isLargeQuad(q)) farSolid.add(q, ox, oy, oz);
+                        }
+                    }
+                }
+                rotators.add(new Rotator(rPivot, f.getAxis(), Machinery.isScrewPropeller(state) ? Machinery.propellerSpinSpeed(state) : 1.0f, rBatch));
+                continue;
+            }
+            boolean dynamicPart = false;
+            if (state.is(Fleet.spire)) { spires.add(part); dynamicPart = true; }
+            else if (Cannon.isCannon(state)) { cannons.add(part); dynamicPart = true; }
+            else if (state.is(Fleet.rudder)) { rudders.add(part); dynamicPart = true; }
+
+            if (dynamicPart) {
+                // Pre-bake static pose into farSolid so ships 72..384m away render ALL cannons/rudders/spires in 1 single draw call!
+                var pos = part.pos();
+                float ox = pos.getX() - 0.5f, oy = pos.getY(), oz = pos.getZ() - 0.5f;
+                modelParts.clear();
+                rand.setSeed(pos.asLong());
+                models.get(state).collectParts(rand, modelParts);
+                for (var mp : modelParts) {
+                    for (var dir : DIRS) {
+                        var quads = mp.getQuads(dir);
+                        for (int i = 0; i < quads.size(); i++) {
+                            var q = quads.get(i);
+                            if (isLargeQuad(q)) farSolid.add(q, ox, oy, oz);
+                        }
+                    }
+                }
+                continue;
+            }
+            if (state.getBlock() instanceof EntityBlock && hasCustomBeRenderer(state)) {
                 entities.add(part);
-                // Do NOT skip baked geometry: barrels, furnaces, brewing stands, campfires, bells, lecterns, etc.
-                // are EntityBlocks whose visual meshes live in their BlockState models (while beds/chests have 0 quads here).
             }
 
             var pos = part.pos();
@@ -212,7 +283,7 @@ final class HullMesh {
             }
 
             boolean detail = pivot == null && isFineDetail(state);
-            boolean isHelm = state.is(Fleet.wheel);
+            boolean isHelm = Helm.isHelm(state);
             Direction hf = isHelm ? state.getValue(Furniture.FACING) : Direction.NORTH;
             if (isHelm) {
                 helmFacing = hf;
@@ -252,7 +323,13 @@ final class HullMesh {
                         if (trans) targetTrans.add(q, ox, oy, oz);
                         else {
                             targetCutout.add(q, ox, oy, oz);
-                            if (pivot == null && !detail) farSolid.add(q, ox, oy, oz);
+                            if (pivot == null && !detail) {
+                                midFarSolid.add(q, ox, oy, oz);
+                                farSolid.add(q, ox, oy, oz);
+                            }
+                            if (sailGroup != null && !Sail.isSail(state) && isLargeQuad(q)) {
+                                sailGroup.farYards.add(q, ox, oy, oz);
+                            }
                             if (sailGroup != null && Sail.isSail(state) && !simpleSailAdded) {
                                 boolean alongX = state.getValue(Sail.FACING).getAxis() == Direction.Axis.X;
                                 addSimpleSail(sailGroup.farCloth, q, ox, oy, oz, alongX);
@@ -276,14 +353,28 @@ final class HullMesh {
         return built;
     }
 
-    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float boomAngle, float drop, float billow, float rudderAngle, int light, boolean far) {
+    void submit(PoseStack poses, SubmitNodeCollector output, float angle, float boomAngle, float drop, float billow, float rudderAngle, float wheelPhase, int light, boolean far, boolean veryFar) {
         long t0 = PerfDebug.start();
-        Batch hull = far ? farSolid : solid;
-        int quads = (hull.count + translucent.count) / 4;
+        Batch hull = veryFar ? farSolid : (far ? midFarSolid : solid);
+        int quads = (hull.count + (veryFar ? 0 : translucent.count)) / 4;
         var cutoutType = RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS);
         hull.draw(poses, output, cutoutType, light);
-        translucent.draw(poses, output, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS), light);
-        if (helmWheel.count > 0 && helmPivot != null) {
+        if (!veryFar) translucent.draw(poses, output, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS), light);
+        if (!veryFar && !rotators.isEmpty()) {
+            for (var rot : rotators) {
+                if (rot.batch.count == 0) continue;
+                poses.pushPose();
+                poses.translate(rot.pivot.x, rot.pivot.y, rot.pivot.z);
+                float deg = wheelPhase * rot.speedMult;
+                poses.mulPose(rot.axis == Direction.Axis.X
+                    ? com.mojang.math.Axis.XP.rotationDegrees(deg)
+                    : com.mojang.math.Axis.ZP.rotationDegrees(deg));
+                rot.batch.draw(poses, output, cutoutType, light);
+                quads += rot.batch.count / 4;
+                poses.popPose();
+            }
+        }
+        if (!veryFar && helmWheel.count > 0 && helmPivot != null) {
             poses.pushPose();
             poses.translate(helmPivot.x, helmPivot.y, helmPivot.z);
             float spin = rudderAngle * 7.0f; // +-240 deg smooth wheel spin
@@ -304,9 +395,10 @@ final class HullMesh {
             // square yardarms brace to the manual/auto yard trim (+-55 deg).
             float swing = group.foreAft ? -boomAngle : Math.clamp(-angle * 0.85f, -55f, 55f);
             poses.mulPose(com.mojang.math.Axis.YP.rotationDegrees(swing));
-            group.yards.draw(poses, output, sailType, light);
-            quads += group.yards.count / 4;
-            Batch clothBatch = (far || hugeHull) ? group.farCloth : group.cloth;
+            Batch yardBatch = (far || veryFar) && group.farYards.count > 0 ? group.farYards : group.yards;
+            yardBatch.draw(poses, output, sailType, light);
+            quads += yardBatch.count / 4;
+            Batch clothBatch = (far || veryFar || hugeHull) ? group.farCloth : group.cloth;
             if (clothBatch.count > 0) {
                 poses.pushPose();
                 if (group.foreAft) {

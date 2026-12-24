@@ -53,13 +53,19 @@ public final class DeckClient {
         }
         var hit=DeckActions.aim(player);
         if(hit==null) return false;
+        if(!remove && hit.ship().voyage>=0) {
+            ClientPlayNetworking.send(new DeckActions(hit.ship().getId(),hit.part().pos(),false));
+            player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            return true;
+        }
         var state=hit.part().state();
         if(!remove && state.is(Fleet.winch) && !player.isShiftKeyDown()) {
             SailScreen.open(mc,hit.ship());
             return true;
         }
-        if(!remove && !state.is(Fleet.wheel) && !state.is(Fleet.anchor) && !state.is(Fleet.bollard)
-                && !state.is(Fleet.pump) && !Cannon.isCannon(state) && !state.is(net.minecraft.tags.BlockTags.BEDS) && !Cargo.interactive(state)
+        if(!remove && !Helm.isHelm(state) && !state.is(Fleet.anchor) && !state.is(Fleet.bollard)
+                && !state.is(Fleet.pump) && !Machinery.isBoilerOrEngine(state)
+                && !Cannon.isCannon(state) && !state.is(net.minecraft.tags.BlockTags.BEDS) && !Cargo.interactive(state)
                 && !(Sail.isSail(state) || Mast.isMast(state))
                 && !(player.getMainHandItem().getItem() instanceof net.minecraft.world.item.BlockItem)) return false;
         if(mc.hitResult instanceof EntityHitResult other && !(other.getEntity() instanceof Ship)

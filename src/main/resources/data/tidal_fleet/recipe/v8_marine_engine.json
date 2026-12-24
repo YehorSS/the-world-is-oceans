@@ -1,0 +1,19 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "redstone",
+    "pattern":  [
+                    "ICI",
+                    "IMI",
+                    "IFI"
+                ],
+    "key":  {
+                "C":  "minecraft:copper_ingot",
+                "F":  "minecraft:blast_furnace",
+                "M":  "minecraft:blaze_rod",
+                "I":  "minecraft:iron_block"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:v8_marine_engine",
+                   "count":  1
+               }
+}

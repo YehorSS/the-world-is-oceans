@@ -66,7 +66,7 @@ public final class FirearmClient {
         cannonZoom += (czTarget - cannonZoom) * (1.0f - (float) Math.exp(-dt * 12.0f));
         if (Math.abs(czTarget - cannonZoom) < 0.001f) cannonZoom = czTarget;
 
-        // Smoothly rotate gun sideways when M-key customization screen is open (MWC style)
+        // Track firearm M-key or cannon M-key inspect state
         float inspTarget = mc.screen instanceof FirearmModScreen ? 1.0f : 0.0f;
         inspectProgress += (inspTarget - inspectProgress) * (1.0f - (float) Math.exp(-dt * 10.0f));
         if (Math.abs(inspTarget - inspectProgress) < 0.001f) inspectProgress = inspTarget;
@@ -152,6 +152,7 @@ public final class FirearmClient {
                 case 2 -> 0.44f; // Heavy Bombard: ~2.3x siege zoom
                 default -> 0.36f; // Standard Cannon: ~2.8x naval sight zoom
             };
+            if ((CannonScreen.cannonMods & Cannon.MOD_BREECH) != 0) zoomed *= 0.72f; // Rifled Breech optic boost!
             return base + (zoomed - base) * smoothstep(cannonZoom);
         }
         if (adsProgress <= 0.001f) return 1.0f;

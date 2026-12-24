@@ -1,0 +1,97 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "wood": "minecraft:block/oak_planks",
+    "iron": "tidal_fleet:block/cannon",
+    "particle": "minecraft:block/oak_planks"
+  },
+  "elements": [
+    {
+      "from": [5, 0, 5],
+      "to": [11, 7, 11],
+      "faces": {
+        "north": { "uv": [4, 4, 12, 12], "texture": "#wood" },
+        "south": { "uv": [4, 4, 12, 12], "texture": "#wood" },
+        "east":  { "uv": [4, 4, 12, 12], "texture": "#wood" },
+        "west":  { "uv": [4, 4, 12, 12], "texture": "#wood" },
+        "up":    { "uv": [4, 4, 12, 12], "texture": "#wood" },
+        "down":  { "uv": [4, 4, 12, 12], "texture": "#wood" }
+      }
+    },
+    {
+      "from": [6, 7, 6.5],
+      "to": [10, 11, 9.5],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "south": { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "east":  { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "west":  { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "up":    { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "down":  { "uv": [0, 0, 8, 8], "texture": "#iron" }
+      }
+    },
+    {
+      "from": [7, 8.5, -10],
+      "to": [9, 10.5, 14],
+      "rotation": { "origin": [8, 9.5, 8], "axis": "x", "angle": 22.5 },
+      "faces": {
+        "north": { "uv": [0, 0, 4, 4], "texture": "#wood" },
+        "south": { "uv": [0, 0, 4, 4], "texture": "#wood" },
+        "east":  { "uv": [0, 0, 16, 4], "texture": "#wood" },
+        "west":  { "uv": [0, 0, 16, 4], "texture": "#wood" },
+        "up":    { "uv": [0, 0, 4, 16], "texture": "#wood" },
+        "down":  { "uv": [0, 0, 4, 16], "texture": "#wood" }
+      }
+    },
+    {
+      "from": [5.5, 8.8, -16],
+      "to": [10.5, 10.2, -9.5],
+      "rotation": { "origin": [8, 9.5, 8], "axis": "x", "angle": 22.5 },
+      "faces": {
+        "north": { "uv": [0, 0, 8, 4], "texture": "#wood" },
+        "south": { "uv": [0, 0, 8, 4], "texture": "#wood" },
+        "east":  { "uv": [0, 0, 12, 4], "texture": "#wood" },
+        "west":  { "uv": [0, 0, 12, 4], "texture": "#wood" },
+        "up":    { "uv": [0, 0, 8, 12], "texture": "#wood" },
+        "down":  { "uv": [0, 0, 8, 12], "texture": "#wood" }
+      }
+    }
+  ],
+    "display": {
+    "gui": {
+      "rotation": [30, 225, 0],
+      "translation": [-3.89, 1.59, 0],
+      "scale": [0.61, 0.61, 0.61]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 2.7, 1.49],
+      "scale": [0.18, 0.18, 0.18]
+    },
+    "fixed": {
+      "rotation": [0, 0, 0],
+      "translation": [0, -0.47, 2.31],
+      "scale": [0.28, 0.28, 0.28]
+    },
+    "thirdperson_righthand": {
+      "rotation": [75, 45, 0],
+      "translation": [1.28, 1.16, -0.02],
+      "scale": [0.22, 0.22, 0.22]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [75, 45, 0],
+      "translation": [1.28, 1.16, -0.02],
+      "scale": [0.22, 0.22, 0.22]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 225, 0],
+      "translation": [-0.9, 1.8, -1.4],
+      "scale": [0.24, 0.24, 0.24]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 225, 0],
+      "translation": [-0.9, 1.8, -1.4],
+      "scale": [0.24, 0.24, 0.24]
+    }
+  }
+}

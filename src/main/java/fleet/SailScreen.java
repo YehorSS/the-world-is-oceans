@@ -13,7 +13,8 @@ final class SailScreen extends LetterScreen {
     private final Ship ship;
     private int angle,drop;
     SailScreen(Ship ship) {
-        super(Component.translatable("block.tidal_fleet.winch"));
+        super(Component.translatable(ship.hasBridgeHelm() ? "block.tidal_fleet.bridge_helm"
+            : (ship.hasSails() ? "block.tidal_fleet.winch" : "fleet.steamTelegraphTitle")));
         this.ship=ship;
         angle=ship.angle();
         drop=ship.drop();
@@ -42,22 +43,40 @@ final class SailScreen extends LetterScreen {
     }
     @Override protected void init() {
         int x=width/2,y=height/2;
-        for(int sign:new int[]{-1,1}) {
-            int side=x+(sign<0?-41:111);
-            addRenderableWidget(new InkButton(side,y-49,31,Component.literal(sign<0?"−":"+"),false,
-                b->drop=Math.clamp(drop+sign,0,4)));
-            addRenderableWidget(new InkButton(side,y-23,31,Component.literal(sign<0?"<":">"),false,
-                b->angle=Math.clamp(angle+sign*15,-75,75)));
+        if (ship.hasSails()) {
+            for(int sign:new int[]{-1,1}) {
+                int side=x+(sign<0?-41:111);
+                addRenderableWidget(new InkButton(side,y-49,31,Component.literal(sign<0?"−":"+"),false,
+                    b->drop=Math.clamp(drop+sign,0,4)));
+                addRenderableWidget(new InkButton(side,y-23,31,Component.literal(sign<0?"<":">"),false,
+                    b->angle=Math.clamp(angle+sign*15,-75,75)));
+            }
+            addRenderableWidget(new InkButton(x-140,y+58,89,Component.translatable("fleet.catch"),false,b->{
+                if(ship.wind().headwind(ship.bearing())) return;
+                angle=ship.wind().bestYard(ship.bearing());
+                if(drop==0) drop=4;
+            }));
+            addRenderableWidget(new InkButton(x-46,y+58,94,Component.translatable("fleet.settrim"),true,b->send(drop)));
+            addRenderableWidget(new InkButton(x+53,y+58,87,Component.translatable("fleet.furl"),false,b->send(0)));
+            if(ship.sailDamage()>0)
+                addRenderableWidget(new InkButton(x-140,y+80,280,Component.translatable("fleet.repairSails",ship.sailDamage()),false,b->send(-1)));
         }
-        addRenderableWidget(new InkButton(x-140,y+58,89,Component.translatable("fleet.catch"),false,b->{
-            if(ship.wind().headwind(ship.bearing())) return;
-            angle=ship.wind().bestYard(ship.bearing());
-            if(drop==0) drop=4;
-        }));
-        addRenderableWidget(new InkButton(x-46,y+58,94,Component.translatable("fleet.settrim"),true,b->send(drop)));
-        addRenderableWidget(new InkButton(x+53,y+58,87,Component.translatable("fleet.furl"),false,b->send(0)));
-        if(ship.sailDamage()>0)
-            addRenderableWidget(new InkButton(x-140,y+80,280,Component.translatable("fleet.repairSails",ship.sailDamage()),false,b->send(-1)));
+        if (ship.hasSteamPropulsion()) {
+            int ty = ship.hasSails() ? y + 102 : y - 10;
+            int[] orders = {-1, 0, 1, 2, 3, 4};
+            int bw = 45;
+            for (int i = 0; i < orders.length; i++) {
+                int ord = orders[i];
+                int bx = x - 140 + i * 47;
+                addRenderableWidget(new InkButton(bx, ty, bw,
+                    Component.translatable("fleet.tgBtn." + ord), ship.telegraph() == ord,
+                    b -> ClientPlayNetworking.send(new Trim(ship.getId(), -10 + ord, angle))));
+            }
+        }
+        int bpY = ship.hasSails() ? (ship.hasSteamPropulsion() ? y + 124 : y + 82) : y + 74;
+        addRenderableWidget(new InkButton(x - 70, bpY, 140,
+            Component.translatable("fleet.blueprintBtn"), true,
+            b -> minecraft.setScreen(new ShipBlueprintScreen(ship, this))));
     }
     private static String decimal(double v) { return String.format(Locale.ROOT,"%.1f",v); }
     static Component windLabel(Sailing.Wind wind) {
@@ -109,11 +128,27 @@ final class SailScreen extends LetterScreen {
         int x=width/2,y=height/2;
         line(g,title,x,y-95,WINE);
         line(g,windLabel(ship.wind()),x,y-73,NAVY);
-        dial(g,x-94,y-15);
-        line(g,Component.translatable("fleet.drop",drop*25),x+50,y-43,INK);
-        line(g,Component.translatable("fleet.angle",angle),x+50,y-17,INK);
-        line(g,Component.translatable("fleet.load",decimal(ship.area(drop)),decimal(ship.mass())),x+50,y+7,NAVY);
-        line(g,forecast(ship,ship.bearing(),drop,angle),x,y+37,ship.wind().headwind(ship.bearing())?WINE:NAVY);
-        if(ship.sailDamage()==0) line(g,Component.translatable("fleet.dial",ship.bearing()),x,y+86,INK);
+        if (ship.hasSails()) {
+            dial(g,x-94,y-15);
+            line(g,Component.translatable("fleet.drop",drop*25),x+50,y-43,INK);
+            line(g,Component.translatable("fleet.angle",angle),x+50,y-17,INK);
+            line(g,Component.translatable("fleet.load",decimal(ship.area(drop)),decimal(ship.mass())),x+50,y+7,NAVY);
+            line(g,forecast(ship,ship.bearing(),drop,angle),x,y+37,ship.wind().headwind(ship.bearing())?WINE:NAVY);
+            if(ship.sailDamage()==0 && !ship.hasSteamPropulsion()) line(g,Component.translatable("fleet.dial",ship.bearing()),x,y+86,INK);
+        } else if (ship.hasSteamPropulsion()) {
+            var pt = ship.powertrain;
+            line(g,Component.translatable("fleet.steamPanelStatus",
+                ship.steamPressure(), Component.translatable("fleet.telegraph." + ship.telegraph())),x,y-46,INK);
+            line(g,Component.translatable("fleet.steamPanelParts",
+                pt.boilers(), pt.totalEngines(), ship.paddleParts.size(), ship.propellerParts.size()),x,y+20,NAVY);
+            line(g,Component.translatable("fleet.powertrainLinks",
+                pt.pipedEngines(), pt.shaftCoupledPropulsors().size(), pt.matchedExhausts()),x,y+38,
+                (pt.pipedEngines() > 0 && !pt.shaftCoupledPropulsors().isEmpty()) ? 0xFF1B6B3A : WINE);
+            line(g,Component.translatable("fleet.dial",ship.bearing()),x,y+58,INK);
+        }
+        if (ship.hasSails() && ship.hasSteamPropulsion()) {
+            line(g,Component.translatable("fleet.steamPanelStatus",
+                ship.steamPressure(), Component.translatable("fleet.telegraph." + ship.telegraph())),x,y+86,NAVY);
+        }
     }
 }

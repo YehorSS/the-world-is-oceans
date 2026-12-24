@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/upg_exhaust_manifold",
+                  "type":  "minecraft:model"
+              }
+}

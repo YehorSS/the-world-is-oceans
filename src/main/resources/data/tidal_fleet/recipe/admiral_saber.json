@@ -1,0 +1,18 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "equipment",
+    "pattern":  [
+                    "  I",
+                    " G ",
+                    "S  "
+                ],
+    "key":  {
+                "G":  "minecraft:gold_ingot",
+                "S":  "minecraft:stick",
+                "I":  "minecraft:iron_ingot"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:admiral_saber",
+                   "count":  1
+               }
+}

@@ -229,8 +229,14 @@ final class PortScreen extends LetterScreen {
         } else {
             button(25, x, y, 148, Component.translatable("fleet.loanTake", Economy.LOAN_STEP));
             if (m(17) > 0) button(26, x + 152, y, 148, Component.translatable("fleet.loanPay", Math.min(m(17), Economy.LOAN_STEP)));
-            if (m(18) < 3) button(27, x, y + 24, 148, Component.translatable("fleet.fleetSend", m(18), Economy.FLEET_CHARTER_COST));
-            if (m(18) > 0) button(28, x + 152, y + 24, 148, Component.translatable("fleet.fleetStop"));
+            if (m(18) < 3) button(27, x, y + 21, 148, Component.translatable("fleet.fleetSend", m(18), Economy.FLEET_CHARTER_COST));
+            if (m(18) > 0) button(28, x + 152, y + 21, 148, Component.translatable("fleet.fleetStop"));
+            button(90, x, y + 42, 148, Component.translatable("fleet.freightTakeBtn", Piracy.FREIGHT_DEPOSIT));
+            button(91, x + 152, y + 42, 148, Component.translatable("fleet.freightDeliverBtn"));
+            button(92, x, y + 63, 148, Component.translatable("fleet.contrabandBuyBtn", Piracy.CONTRABAND_BUY));
+            button(93, x + 152, y + 63, 148, Component.translatable("fleet.contrabandSellBtn", Piracy.CONTRABAND_SELL));
+            button(95, x, y + 84, 148, Component.translatable("fleet.marqueBtn", Piracy.MARQUE_COST));
+            button(94, x + 152, y + 84, 148, Component.translatable("fleet.clearWantedBtn"));
         }
         button(0, x + (page == 0 && selectedShip == 0 && (offer.quote() < 0 || m(20) == 0) ? 130 : 0),
             y + (page == 0 ? 109 : 120),
@@ -282,11 +288,11 @@ final class PortScreen extends LetterScreen {
                 line(graphics, Component.translatable("fleet.portTaxInfo", m(16), m(15)), x, y + 66, INK);
             }
         } else {
-            line(graphics, m(23) == 1
+            var stat = m(23) == 1
                 ? Component.translatable("fleet.bankruptStatus", m(17))
-                : Component.translatable("fleet.loanStatus", m(17), Economy.LOAN_MAX), x, y + 10, m(23) == 1 ? WINE : INK);
-            line(graphics, Component.translatable("fleet.routesStatus", m(18), m(19), m(22)), x, y + 26, NAVY);
-            if (m(24) == 0) line(graphics, Component.translatable("fleet.needPort"), x, y + 42, WINE);
+                : Component.translatable("fleet.loanStatus", m(17), Economy.LOAN_MAX)
+                    .append(" · ").append(Component.translatable("fleet.routesStatus", m(18), m(19), m(22)));
+            line(graphics, Component.literal(font.plainSubstrByWidth(stat.getString(), 296)), x, y + 58, m(23) == 1 ? WINE : NAVY);
         }
     }
 
@@ -392,7 +398,7 @@ final class PortScreen extends LetterScreen {
             if (st.is(Fleet.lateenSail) || st.is(Fleet.crabClawSail)) return 0xFFF2DFBA;
             return 0xFFF5F2E8;
         }
-        if (st.is(Fleet.figurehead) || st.is(Fleet.wheel)) return 0xFFFFD54F;
+        if (st.is(Fleet.figurehead) || Helm.isHelm(st)) return 0xFFFFD54F;
         if (st.is(Fleet.cutwater)) return 0xFFB87B3E;
         if (st.is(Fleet.gallery)) return 0xFFE6B85C;
         if (Cannon.isCannon(st)) return st.is(Fleet.longCannon) ? 0xFF546270 : st.is(Fleet.heavyMortar) ? 0xFF2B3038 : 0xFF3C444F;

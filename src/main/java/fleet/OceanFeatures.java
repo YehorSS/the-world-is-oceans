@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.feature.*;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
-    static final int TROPICAL = 0, VOLCANIC = 1, CORAL_REEF = 2, SUNKEN_CITY = 3;
+    static final int TROPICAL = 0, VOLCANIC = 1, CORAL_REEF = 2, SUNKEN_CITY = 3, OIL_FIELD = 4;
 
     OceanFeatures() { super(NoneFeatureConfiguration.CODEC); }
 
@@ -39,10 +39,10 @@ public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
 
         // Require open ocean water at center
         if (!level.getBlockState(center.below()).is(Blocks.WATER) || !level.getBlockState(center).isAir()) return false;
-        var harborSite = HarborFeature.site(level.getSeed(), Math.floorDiv(cx, 44), Math.floorDiv(cz, 44));
+        var harborSite = HarborFeature.site(level.getSeed(), Math.floorDiv(cx, HarborFeature.SECTOR), Math.floorDiv(cz, HarborFeature.SECTOR));
         if (Math.abs(harborSite.x() - cx) <= 2 && Math.abs(harborSite.z() - cz) <= 2) return false;
 
-        int kind = rng.nextInt(4);
+        int kind = rng.nextInt(5);
         return build(level, center, kind, rng);
     }
 
@@ -51,8 +51,36 @@ public final class OceanFeatures extends Feature<NoneFeatureConfiguration> {
             case TROPICAL -> buildTropical(level, center, rng);
             case VOLCANIC -> buildVolcanic(level, center, rng);
             case CORAL_REEF -> buildCoralReef(level, center, rng);
+            case OIL_FIELD -> buildOilField(level, center, rng);
             default -> buildSunkenCity(level, center, rng);
         };
+    }
+
+    /** Offshore seabed crude oil deposit with a small surface marker buoy so ships can spot & pump oil. */
+    private static boolean buildOilField(LevelAccessor level, BlockPos c, SplittableRandom rng) {
+        int bedY = -8;
+        for (int dy = -2; dy >= -28; dy--) {
+            if (!level.getBlockState(c.offset(0, dy, 0)).is(Blocks.WATER)) { bedY = dy; break; }
+        }
+        for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
+            double d = Math.hypot(dx, dz);
+            if (d > 4.2) continue;
+            Block b = (d <= 2.6 || rng.nextInt(3) == 0) ? Fleet.oilDeposit : Blocks.BLACKSTONE;
+            level.setBlock(c.offset(dx, bedY, dz), b.defaultBlockState(), 2);
+            level.setBlock(c.offset(dx, bedY - 1, dz), Blocks.BLACKSTONE.defaultBlockState(), 2);
+        }
+        // Small steel offshore marker buoy at waterline with a lantern & starter oil/fuel chest
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+            level.setBlock(c.offset(dx, 0, dz), Blocks.WAXED_COPPER_BLOCK.defaultBlockState(), 2);
+        level.setBlock(c.offset(0, 1, 0), Fleet.oilPump.defaultBlockState(), 2);
+        level.setBlock(c.offset(0, 2, 0), Blocks.LANTERN.defaultBlockState(), 2);
+        level.setBlock(c.offset(1, 1, 0), Blocks.CHEST.defaultBlockState(), 2);
+        if (level.getBlockEntity(c.offset(1, 1, 0)) instanceof ChestBlockEntity chest) {
+            chest.setItem(0, new ItemStack(Fleet.crudeOilBucket, 1));
+            chest.setItem(1, new ItemStack(Fleet.fuelCanister, 2));
+            chest.setItem(2, new ItemStack(Fleet.gasCylinder, 1));
+        }
+        return true;
     }
 
     private static boolean buildTropical(LevelAccessor level, BlockPos c, SplittableRandom rng) {

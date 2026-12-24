@@ -1,20 +1,23 @@
 {
-  "variants": {
-    "facing=north": {
-      "model": "tidal_fleet:block/long_cannon",
-      "y": 0
-    },
-    "facing=east": {
-      "model": "tidal_fleet:block/long_cannon",
-      "y": 90
-    },
-    "facing=south": {
-      "model": "tidal_fleet:block/long_cannon",
-      "y": 180
-    },
-    "facing=west": {
-      "model": "tidal_fleet:block/long_cannon",
-      "y": 270
-    }
-  }
+  "multipart": [
+    { "when": { "facing": "north" }, "apply": { "model": "tidal_fleet:block/long_cannon", "y": 0 } },
+    { "when": { "facing": "east" },  "apply": { "model": "tidal_fleet:block/long_cannon", "y": 90 } },
+    { "when": { "facing": "south" }, "apply": { "model": "tidal_fleet:block/long_cannon", "y": 180 } },
+    { "when": { "facing": "west" },  "apply": { "model": "tidal_fleet:block/long_cannon", "y": 270 } },
+
+    { "when": { "facing": "north", "long_barrel": "true" }, "apply": { "model": "tidal_fleet:block/mod_long_barrel", "y": 0 } },
+    { "when": { "facing": "east",  "long_barrel": "true" }, "apply": { "model": "tidal_fleet:block/mod_long_barrel", "y": 90 } },
+    { "when": { "facing": "south", "long_barrel": "true" }, "apply": { "model": "tidal_fleet:block/mod_long_barrel", "y": 180 } },
+    { "when": { "facing": "west",  "long_barrel": "true" }, "apply": { "model": "tidal_fleet:block/mod_long_barrel", "y": 270 } },
+
+    { "when": { "facing": "north", "rifled_breech": "true" }, "apply": { "model": "tidal_fleet:block/mod_rifled_breech", "y": 0 } },
+    { "when": { "facing": "east",  "rifled_breech": "true" }, "apply": { "model": "tidal_fleet:block/mod_rifled_breech", "y": 90 } },
+    { "when": { "facing": "south", "rifled_breech": "true" }, "apply": { "model": "tidal_fleet:block/mod_rifled_breech", "y": 180 } },
+    { "when": { "facing": "west",  "rifled_breech": "true" }, "apply": { "model": "tidal_fleet:block/mod_rifled_breech", "y": 270 } },
+
+    { "when": { "facing": "north", "heavy_chamber": "true" }, "apply": { "model": "tidal_fleet:block/mod_heavy_chamber", "y": 0 } },
+    { "when": { "facing": "east",  "heavy_chamber": "true" }, "apply": { "model": "tidal_fleet:block/mod_heavy_chamber", "y": 90 } },
+    { "when": { "facing": "south", "heavy_chamber": "true" }, "apply": { "model": "tidal_fleet:block/mod_heavy_chamber", "y": 180 } },
+    { "when": { "facing": "west",  "heavy_chamber": "true" }, "apply": { "model": "tidal_fleet:block/mod_heavy_chamber", "y": 270 } }
+  ]
 }

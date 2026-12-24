@@ -69,7 +69,8 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         }
         if(dismantle) { remove(ship,player,part); return; }
         if(player.isShiftKeyDown() && hand.getItem() instanceof BlockItem) { place(ship,player,hit);return; }
-        if(state.is(Fleet.wheel)) { ship.interact(player,InteractionHand.MAIN_HAND,Vec3.ZERO);return; }
+        if(Helm.isHelm(state)) { ship.interact(player,InteractionHand.MAIN_HAND,Vec3.ZERO);return; }
+        if(Machinery.isFuelTankOrBunker(state) && ship.stokeBoiler(player, hand)) return;
         if(Cargo.interactive(state)) { ship.cargo.useInteractive(player,part);return; }
         if(state.is(BlockTags.BEDS)) { ship.berths.sleep(player,part);return; }
         if(state.is(Fleet.anchor)) { ship.mooring.toggleAnchor(player,p);return; }
@@ -92,7 +93,22 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
             player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(next ? "fleet.pumpOn" : "fleet.pumpOff"));
             return;
         }
-        if(Cannon.isCannon(state)) { Cannon.openOnDeck(ship,player,part);return; }
+        if(state.is(Fleet.fuelRefinery) && Machinery.useRefinery(player.level(), BlockPos.containing(ship.point(p)), player, hand)) return;
+        if(state.is(Fleet.oilPump) && Machinery.useOilPump(player.level(), BlockPos.containing(ship.point(p)), player, hand)) return;
+        if(Machinery.isBoilerOrEngine(state)) {
+            if (ship.stokeBoiler(player, hand)) return;
+            if (Machinery.isEngine(state) && !player.isShiftKeyDown()) {
+                Machinery.sendUpgradeScreen(player, ship, p);
+                return;
+            }
+            ship.cycleTelegraph(player, player.isShiftKeyDown());
+            return;
+        }
+        if(Cannon.isCannon(state)) {
+            if (player.isShiftKeyDown() && Cannon.tryAttachModuleItem(ship, p, state, player, hand)) return;
+            Cannon.openOnDeck(ship,player,part);
+            return;
+        }
         if(hand.getItem() instanceof BlockItem) place(ship,player,hit);
     }
 
@@ -108,9 +124,10 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
     }
     static void place(Ship ship,ServerPlayer player,DeckLayout.Hit hit) {
         var stack=player.getMainHandItem();
+        boolean isShulker = stack.getItem() instanceof BlockItem bi && bi.getBlock() instanceof ShulkerBoxBlock;
         if(!(stack.getItem() instanceof BlockItem item) || stack.has(DataComponents.BLOCK_ENTITY_DATA) ||
-            stack.has(DataComponents.CONTAINER) && !stack.get(DataComponents.CONTAINER).equals(
-                net.minecraft.world.item.component.ItemContainerContents.EMPTY)) {
+            (!isShulker && stack.has(DataComponents.CONTAINER) && !stack.get(DataComponents.CONTAINER).equals(
+                net.minecraft.world.item.component.ItemContainerContents.EMPTY))) {
             Helm.fail(player,"attached"); return;
         }
         var state=item.getBlock().defaultBlockState();
@@ -118,12 +135,13 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
         var p=hit.part().pos().relative(face);
         Direction front=Direction.fromYRot(player.getYRot()-ship.getYRot());
         // Allow relocating the helm onto any open deck block of the player's own ship!
-        if (state.is(Fleet.wheel)) {
+        if (Helm.isHelm(state)) {
             if (!canEdit(ship, player, p) || ship.layout.at.containsKey(p) || !clear(ship, p) || !HullData.fits(p)) {
                 Helm.fail(player, "space");
                 return;
             }
-            ship.relocateHelm(p, front.getOpposite());
+            ship.relocateHelm(p, front.getOpposite(), state.getBlock());
+            if (!player.hasInfiniteMaterials()) stack.shrink(1);
             return;
         }
         if(!Part.allowed(state)) { Helm.fail(player,"material");return; }
@@ -196,7 +214,17 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
             var q=part.pos();
             if(ship.gaps.remove(q)) ship.bilge.repair(q);
             next.add(part);
-            if(Cargo.holds(part.state())) ship.cargo.create(part);
+            if(Cargo.holds(part.state())) {
+                var box = ship.cargo.create(part);
+                if (isShulker && stack.has(DataComponents.CONTAINER)) {
+                    var contents = stack.get(DataComponents.CONTAINER);
+                    if (contents != null) {
+                        var items = net.minecraft.core.NonNullList.withSize(box.getContainerSize(), ItemStack.EMPTY);
+                        contents.copyInto(items);
+                        for (int s = 0; s < items.size(); s++) box.setItem(s, items.get(s));
+                    }
+                }
+            }
         }
         Mast.connectParts(next);
         ship.setHull(next);
@@ -205,12 +233,13 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
     static void remove(Ship ship,ServerPlayer player,Part part) {
         var p=part.pos();
         boolean needsHardTool = part.state().is(Blocks.OBSIDIAN) || part.state().is(Blocks.IRON_BLOCK);
-        if(part.state().is(Fleet.wheel) || !canEdit(ship,player,p) || ship.bilge.holes.contains(p)
+        if(Helm.isHelm(part.state()) || !canEdit(ship,player,p) || ship.bilge.holes.contains(p)
                 || (needsHardTool && !player.hasInfiniteMaterials() && !player.hasCorrectToolForDrops(part.state()))) {
             Helm.fail(player,"busy");return;
         }
         var box=ship.cargo.boxes.get(p);
-        if(box!=null && (!box.isEmpty() || box instanceof Cargo.Galley f && f.lit() || box.isLocked())) {
+        boolean shulkerPart = part.state().getBlock() instanceof ShulkerBoxBlock;
+        if(box!=null && ((!shulkerPart && !box.isEmpty()) || box instanceof Cargo.Galley f && f.lit() || box.isLocked())) {
             Helm.fail(player,"busy");return;
         }
         var removed=new HashSet<BlockPos>();
@@ -225,22 +254,30 @@ record DeckActions(int id,BlockPos target,boolean dismantle) implements CustomPa
             var above=next.get(q.above());
             if(above!=null && above.state().is(BlockTags.BEDS)) { Helm.fail(player,"busy");return; }
         }
-        if(part.state().is(Blocks.CHEST) && part.state().getValue(ChestBlock.TYPE)!=ChestType.SINGLE) {
+        if((part.state().is(Blocks.CHEST) || part.state().is(Blocks.TRAPPED_CHEST)) && part.state().getValue(ChestBlock.TYPE)!=ChestType.SINGLE) {
             var other=p.relative(ChestBlock.getConnectedDirection(part.state()));
             var block=next.get(other);
             if(block!=null) {
                 var single=block.state().setValue(ChestBlock.TYPE,ChestType.SINGLE);
                 next.put(other,new Part(other,single));
-                ship.cargo.boxes.get(other).setBlockState(single);
+                var oBox = ship.cargo.boxes.get(other);
+                if (oBox != null) oBox.setBlockState(single);
             }
         }
-        ship.cargo.boxes.remove(p);
+        var removedBox = ship.cargo.boxes.remove(p);
         var remaining = new ArrayList<>(next.values());
         Mast.connectParts(remaining);
         ship.setHull(remaining);
         if(!player.hasInfiniteMaterials()) {
             player.getMainHandItem().mineBlock(player.level(),part.state(),BlockPos.containing(ship.point(p)),player);
-            player.getInventory().placeItemBackInInventory(new ItemStack(part.state().getBlock()));
+            var dropStack = new ItemStack(part.state().getBlock());
+            if (shulkerPart && removedBox != null && !removedBox.isEmpty()) {
+                var list = new ArrayList<ItemStack>(removedBox.getContainerSize());
+                for (int s = 0; s < removedBox.getContainerSize(); s++) list.add(removedBox.getItem(s));
+                dropStack.set(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(list));
+            }
+            Cannon.refundModules(player, part.state());
+            player.getInventory().placeItemBackInInventory(dropStack);
         }
     }
     static boolean joined(Set<BlockPos> blocks) {

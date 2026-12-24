@@ -1,0 +1,95 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "iron": "tidal_fleet:block/cannon",
+    "rope": "minecraft:block/oak_planks",
+    "particle": "tidal_fleet:block/cannon"
+  },
+  "elements": [
+    {
+      "from": [7.2, 2, 7.2],
+      "to": [8.8, 12, 8.8],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "south": { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "east":  { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "west":  { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "up":    { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "down":  { "uv": [0, 0, 8, 8], "texture": "#iron" }
+      }
+    },
+    {
+      "from": [6.5, 0.5, 6.5],
+      "to": [9.5, 2.5, 9.5],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": "#rope" },
+        "south": { "uv": [0, 0, 8, 8], "texture": "#rope" },
+        "east":  { "uv": [0, 0, 8, 8], "texture": "#rope" },
+        "west":  { "uv": [0, 0, 8, 8], "texture": "#rope" },
+        "up":    { "uv": [0, 0, 8, 8], "texture": "#rope" },
+        "down":  { "uv": [0, 0, 8, 8], "texture": "#rope" }
+      }
+    },
+    {
+      "from": [3.5, 10, 7.3],
+      "to": [12.5, 11.6, 8.7],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "south": { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "east":  { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "west":  { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "up":    { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "down":  { "uv": [0, 0, 8, 8], "texture": "#iron" }
+      }
+    },
+    {
+      "from": [7.3, 10, 3.5],
+      "to": [8.7, 11.6, 12.5],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "south": { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "east":  { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "west":  { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "up":    { "uv": [0, 0, 8, 8], "texture": "#iron" },
+        "down":  { "uv": [0, 0, 8, 8], "texture": "#iron" }
+      }
+    }
+  ],
+    "display": {
+    "gui": {
+      "rotation": [30, 225, 0],
+      "translation": [0, 1.43, 0],
+      "scale": [1.1, 1.1, 1.1]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 3.68, 0],
+      "scale": [0.39, 0.39, 0.39]
+    },
+    "fixed": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 1.22, 0],
+      "scale": [0.7, 0.7, 0.7]
+    },
+    "thirdperson_righthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0, 2.74, 0.88],
+      "scale": [0.52, 0.52, 0.52]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0, 2.74, 0.88],
+      "scale": [0.52, 0.52, 0.52]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 225, 0],
+      "translation": [0.5, 3.23, 0],
+      "scale": [0.59, 0.59, 0.59]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 225, 0],
+      "translation": [0.5, 3.23, 0],
+      "scale": [0.59, 0.59, 0.59]
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " C ",
+                    "IMI",
+                    " C "
+                ],
+    "key":  {
+                "C":  "minecraft:copper_ingot",
+                "M":  "minecraft:sponge",
+                "I":  "minecraft:iron_ingot"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:upg_oil_filter",
+                   "count":  1
+               }
+}

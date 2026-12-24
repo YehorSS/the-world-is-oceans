@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "GCG",
+    "IHI",
+    "IRI"
+  ],
+  "key": {
+    "G": "minecraft:glass_pane",
+    "C": "minecraft:compass",
+    "I": "minecraft:iron_ingot",
+    "H": "tidal_fleet:helm",
+    "R": "minecraft:redstone"
+  },
+  "result": { "id": "tidal_fleet:bridge_helm", "count": 1 }
+}

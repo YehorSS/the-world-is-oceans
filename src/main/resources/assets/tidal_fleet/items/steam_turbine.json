@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:block/steam_turbine",
+                  "type":  "minecraft:model"
+              }
+}

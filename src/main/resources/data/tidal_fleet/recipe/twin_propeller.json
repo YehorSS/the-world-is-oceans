@@ -1,0 +1,17 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " M ",
+                    "MIM",
+                    " M "
+                ],
+    "key":  {
+                "I":  "tidal_fleet:propeller",
+                "M":  "minecraft:diamond"
+            },
+    "result":  {
+                   "id":  "tidal_fleet:twin_propeller",
+                   "count":  1
+               }
+}

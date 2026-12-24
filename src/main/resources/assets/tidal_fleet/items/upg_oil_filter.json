@@ -1,0 +1,6 @@
+{
+    "model":  {
+                  "model":  "tidal_fleet:item/upg_oil_filter",
+                  "type":  "minecraft:model"
+              }
+}

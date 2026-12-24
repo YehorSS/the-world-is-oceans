@@ -9,6 +9,7 @@ final class ShipAudio {
     private static int wakeCd;
     private static int windCd;
     private static int creakCd;
+    private static int propCd;
     private static float lastYardAngle;
     private static float lastBoomAngle;
     private static Vec3 lastDeckLocal = Vec3.ZERO;
@@ -80,7 +81,18 @@ final class ShipAudio {
             creakCd = turningRig ? 14 : 36;
         }
 
-        // 4. Wooden deck footsteps when walking on the ship
+        // 4. Underwater propeller churn sound at high RPM
+        if (propCd > 0) propCd--;
+        float rpm = Math.abs(ship.steamRpm());
+        if (rpm > 6.0f && propCd <= 0) {
+            float pVol = Math.clamp(0.12f + rpm * 0.008f, 0.12f, 0.36f);
+            float pPitch = Math.clamp(0.55f + rpm * 0.018f, 0.55f, 1.35f);
+            level.playLocalSound(player.getX(), player.getY() - 1.2, player.getZ(),
+                SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_AMBIENT, SoundSource.AMBIENT, pVol, pPitch, false);
+            propCd = (int) Math.clamp(22 - rpm * 0.35f, 8, 22);
+        }
+
+        // 5. Wooden deck footsteps when walking on the ship
         Vec3 nowLocal = ship.frame().local(player.position());
         if (!player.isPassenger() && player.onGround() && !player.isInWater()) {
             double moved = Math.hypot(nowLocal.x - lastDeckLocal.x, nowLocal.z - lastDeckLocal.z);

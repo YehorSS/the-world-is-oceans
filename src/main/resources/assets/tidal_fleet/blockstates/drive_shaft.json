@@ -1,0 +1,11 @@
+{
+  "multipart": [
+    { "apply": { "model": "tidal_fleet:block/drive_shaft_core" } },
+    { "when": { "north": "true" }, "apply": { "model": "tidal_fleet:block/drive_shaft_arm", "y": 0 } },
+    { "when": { "east":  "true" }, "apply": { "model": "tidal_fleet:block/drive_shaft_arm", "y": 90 } },
+    { "when": { "south": "true" }, "apply": { "model": "tidal_fleet:block/drive_shaft_arm", "y": 180 } },
+    { "when": { "west":  "true" }, "apply": { "model": "tidal_fleet:block/drive_shaft_arm", "y": 270 } },
+    { "when": { "up":    "true" }, "apply": { "model": "tidal_fleet:block/drive_shaft_up" } },
+    { "when": { "down":  "true" }, "apply": { "model": "tidal_fleet:block/drive_shaft_down" } }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "III",
+    " S ",
+    " L "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "S": "minecraft:string",
+    "L": "minecraft:lead"
+  },
+  "result": {
+    "id": "tidal_fleet:grappling_hook",
+    "count": 1
+  }
+}

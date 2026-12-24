@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "IBI",
+    "B B",
+    "IBI"
+  ],
+  "key": {
+    "I": "minecraft:iron_block",
+    "B": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "tidal_fleet:cannon_heavy_chamber",
+    "count": 1
+  }
+}
