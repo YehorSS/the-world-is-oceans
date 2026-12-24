@@ -21,6 +21,7 @@ public final class CannonScreen {
     static int cannonMods = 0; // bitmask: 1=long_barrel, 2=rifled_breech, 4=heavy_chamber
     static float baseFacingYaw = 0f;
     static float recoil;
+    private static float lastShipYaw = Float.NaN;
 
     public static boolean isManningAny() {
         return manning;
@@ -35,7 +36,30 @@ public final class CannonScreen {
             cannonKind = msg.kind();
             cannonMods = msg.mods();
             baseFacingYaw = msg.facingYaw();
-            if (!manning) recoil = 0f;
+            if (!manning) { recoil = 0f; lastShipYaw = Float.NaN; }
+        });
+        // Smooth client-side breech lock so aiming at 25+ knots never jitters or rubberbands!
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (!manning || shipId < 0 || mc.player == null || mc.level == null) {
+                lastShipYaw = Float.NaN;
+                return;
+            }
+            if (!(mc.level.getEntity(shipId) instanceof Ship s) || !s.isAlive()) return;
+            var part = s.layout.at.get(cannonPos);
+            if (part == null || !part.state().hasProperty(Furniture.FACING)) return;
+            var facing = part.state().getValue(Furniture.FACING);
+            var breech = s.frame().point(cannonPos.relative(facing.getOpposite())).add(0, 0.05, 0);
+            mc.player.setPos(breech.x, breech.y, breech.z);
+            mc.player.setDeltaMovement(s.getDeltaMovement());
+            float sy = s.getYRot();
+            if (!Float.isNaN(lastShipYaw)) {
+                float dYaw = Mth.wrapDegrees(sy - lastShipYaw);
+                if (Math.abs(dYaw) > 0.001f && Math.abs(dYaw) < 25f) {
+                    mc.player.setYRot(mc.player.getYRot() + dYaw);
+                    mc.player.yRotO += dYaw;
+                }
+            }
+            lastShipYaw = sy;
         });
     }
 
@@ -74,7 +98,8 @@ public final class CannonScreen {
         if (shipId >= 0 && mc.level != null && mc.level.getEntity(shipId) instanceof Ship s) {
             var part = s.layout.at.get(cannonPos);
             if (part != null && part.state().hasProperty(Furniture.FACING)) {
-                return s.getYRot() + part.state().getValue(Furniture.FACING).toYRot();
+                float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+                return Mth.rotLerp(pt, s.yRotO, s.getYRot()) + part.state().getValue(Furniture.FACING).toYRot();
             }
         }
         return baseFacingYaw;

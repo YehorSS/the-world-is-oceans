@@ -290,6 +290,7 @@ public final class Ship extends Entity {
     int krakenDragTicks;
     int voyage=-1, stuck;
     int sunkCount;
+    boolean combatDamaged;
     int npcInitialParts, npcHits;
     boolean npcSinking, plundered, npcBoarded, defendersSpawned, pirate, hostileToPlayers;
     int combatCooldown;
@@ -401,7 +402,8 @@ public final class Ship extends Entity {
         int index=updated.indexOf(layout.at.get(p));
         if(index<0) return;
         updated.set(index,new Part(p,state));
-        setHull(updated);
+        // State flips (tank gauge, furnace lit, door open) must never overwrite a saved undamaged blueprint.
+        setHull(updated, false);
     }
 
     /** Record combat hit from an attacking ship/player and trigger progressive sinking on heavily hit NPC ships. */
@@ -546,6 +548,31 @@ public final class Ship extends Entity {
 
     private final Map<BlockPos, Integer> mastHits = new HashMap<>();
 
+    static boolean keepShipInventory(ServerLevel srv) {
+        return Boolean.TRUE.equals(srv.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY));
+    }
+
+    CompoundTag snapshotUpgradesTag() {
+        var upgTag = new CompoundTag();
+        engineUpgrades.forEach((pos, arr) -> upgTag.putIntArray(pos.getX() + "," + pos.getY() + "," + pos.getZ(), arr));
+        return upgTag;
+    }
+
+    void restoreUpgradesTag(CompoundTag tag) {
+        engineUpgrades.clear();
+        if (tag == null || tag.isEmpty()) return;
+        for (String key : tag.keySet()) {
+            String[] sp = key.split(",");
+            if (sp.length == 3) {
+                tag.getIntArray(key).ifPresent(arr -> {
+                    if (arr.length == Machinery.UPGRADE_SLOTS) {
+                        engineUpgrades.put(new BlockPos(Integer.parseInt(sp[0]), Integer.parseInt(sp[1]), Integer.parseInt(sp[2])), arr.clone());
+                    }
+                });
+            }
+        }
+    }
+
     /** Locally destroy a single block on the ship (combat impact). Preserves saved blueprint for repair. */
     boolean breakPart(BlockPos p) {
         if (parts.size() <= 4) return false;
@@ -555,7 +582,8 @@ public final class Ship extends Entity {
         mastHits.remove(p);
         var updated = new ArrayList<>(parts);
         if (!updated.remove(target)) return false;
-        if (level() instanceof ServerLevel srv) cargo.dropAt(srv, p);
+        if (level() instanceof ServerLevel srv && (owner.isEmpty() || !keepShipInventory(srv))) cargo.dropAt(srv, p);
+        combatDamaged = true;
         setHull(updated, false);
         return true;
     }
@@ -577,7 +605,7 @@ public final class Ship extends Entity {
                     updated.add(part);
                 } else {
                     mastHits.remove(p);
-                    if (srvDrop != null) cargo.dropAt(srvDrop, p);
+                    if (srvDrop != null && (owner.isEmpty() || !keepShipInventory(srvDrop))) cargo.dropAt(srvDrop, p);
                     broken++;
                 }
             } else {
@@ -585,6 +613,7 @@ public final class Ship extends Entity {
             }
         }
         if (broken > 0) {
+            combatDamaged = true;
             setHull(updated, false);
             // Sink heavily crippled NPC ships when reduced below 18 blocks
             if (voyage >= 0 && updated.size() < 18 && level() instanceof ServerLevel srv) {
@@ -690,6 +719,7 @@ public final class Ship extends Entity {
         out.putBoolean("Insured", insured);
         out.putInt("InsuredValue", insuredValue);
         out.putBoolean("PumpActive", pumpActive);
+        out.putBoolean("CombatDamaged", combatDamaged);
         var upgTag = new CompoundTag();
         engineUpgrades.forEach((pos, arr) -> upgTag.putIntArray(pos.getX() + "," + pos.getY() + "," + pos.getZ(), arr));
         out.store("EngineUpgrades", CompoundTag.CODEC, upgTag);
@@ -742,6 +772,7 @@ public final class Ship extends Entity {
         insured = in.getBooleanOr("Insured", false);
         insuredValue = in.getIntOr("InsuredValue", 0);
         pumpActive = in.getBooleanOr("PumpActive", false);
+        combatDamaged = in.getBooleanOr("CombatDamaged", false);
         steamTicks = in.getIntOr("SteamTicks", 0);
         entityData.set(STEAM_TELEGRAPH, Math.clamp(in.getIntOr("SteamTelegraph", 0), -1, 4));
         entityData.set(STEAM_PRESSURE, Math.clamp(in.getIntOr("SteamPressure", 0), 0, 100));
@@ -939,6 +970,11 @@ public final class Ship extends Entity {
                 getX(), getY() + 1.0, getZ(), 60, 2.5, 1.2, 2.5, 0.2);
             srv.playSound(null, getX(), getY(), getZ(), net.minecraft.sounds.SoundEvents.GENERIC_SPLASH,
                 net.minecraft.sounds.SoundSource.BLOCKS, 1.6f, 0.7f);
+            boolean keepInv = !owner.isEmpty() && keepShipInventory(srv);
+            if (keepInv && !registered) {
+                registered = true;
+                ShipRegistry.registerOrUpdate(srv, this);
+            }
             if (!owner.isEmpty() && (insured || registered)) {
                 if (registered) ShipRegistry.markLost(srv, this);
                 if (insured) {
@@ -957,7 +993,7 @@ public final class Ship extends Entity {
                     } catch (IllegalArgumentException ignored) {}
                 }
             }
-            cargo.dropAll(srv);
+            if (!keepInv) cargo.dropAll(srv);
             creditKill(srv);
             discard();
             return;

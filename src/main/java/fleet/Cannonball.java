@@ -78,7 +78,17 @@ public final class Cannonball extends ThrowableItemProjectile {
 
         if (++age > spec.maxAge()) { discard(); return; }
 
-        // 1. Unified SeaPhysics + Ballistics integration
+        // Server-authoritative offload: client only smoothly extrapolates projectile motion & smoke trail;
+        // all heavy ballistics, wind drag, ricochets, ship raycasts, and damage run strictly on the server!
+        if (level().isClientSide()) {
+            setPos(prevPos.add(vel));
+            if (spec.heavy() && age % 2 == 0) {
+                level().addParticle(ParticleTypes.SMOKE, prevPos.x, prevPos.y, prevPos.z, 0, 0.01, 0);
+            }
+            return;
+        }
+
+        // 1. Unified SeaPhysics + Ballistics integration (server-side)
         SeaState sea = SeaPhysics.forLevel(level());
         double waterY = SeaPhysics.surfaceAt(level(), sea, prevPos.x, prevPos.y, prevPos.z);
         boolean inWaterNow = !Double.isNaN(waterY) && prevPos.y <= waterY;

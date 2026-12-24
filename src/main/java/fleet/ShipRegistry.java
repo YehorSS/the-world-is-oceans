@@ -33,7 +33,8 @@ final class ShipRegistry extends SavedData {
     }
 
     record Record(String id, String code, String owner, List<Part> hull, List<String> crew,
-                  int value, boolean insured, boolean lost, int lastX, int lastZ, int sunk) {
+                  int value, boolean insured, boolean lost, int lastX, int lastZ, int sunk,
+                  net.minecraft.nbt.CompoundTag cargo, net.minecraft.nbt.CompoundTag upgrades, int steamTicks) {
         static final Codec<Record> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.fieldOf("id").forGetter(Record::id),
             Codec.STRING.fieldOf("code").forGetter(Record::code),
@@ -45,7 +46,10 @@ final class ShipRegistry extends SavedData {
             Codec.BOOL.optionalFieldOf("lost", false).forGetter(Record::lost),
             Codec.INT.optionalFieldOf("lastX", 0).forGetter(Record::lastX),
             Codec.INT.optionalFieldOf("lastZ", 0).forGetter(Record::lastZ),
-            Codec.INT.optionalFieldOf("sunk", 0).forGetter(Record::sunk)
+            Codec.INT.optionalFieldOf("sunk", 0).forGetter(Record::sunk),
+            net.minecraft.nbt.CompoundTag.CODEC.optionalFieldOf("cargo", new net.minecraft.nbt.CompoundTag()).forGetter(Record::cargo),
+            net.minecraft.nbt.CompoundTag.CODEC.optionalFieldOf("upgrades", new net.minecraft.nbt.CompoundTag()).forGetter(Record::upgrades),
+            Codec.INT.optionalFieldOf("steamTicks", 0).forGetter(Record::steamTicks)
         ).apply(i, Record::new));
 
         int restoreCost() { return insured ? 0 : Math.max(5, value / 3); }
@@ -167,10 +171,11 @@ final class ShipRegistry extends SavedData {
         int debt = eco.loans.getOrDefault(uid, 0);
         int fleetRoutes = (int) eco.routes.stream().filter(r -> uid.equals(r.owner)).count();
         var entries = new ArrayList<Entry>();
+        boolean keepInv = Ship.keepShipInventory(world);
         for (var rec : reg.records) {
             if (!uid.equals(rec.owner)) continue;
             entries.add(new Entry(rec.code, rec.hull.size(), rec.lost, rec.insured,
-                rec.restoreCost(), rec.lastX, rec.lastZ, rec.sunk, rec.crew));
+                keepInv ? 0 : rec.restoreCost(), rec.lastX, rec.lastZ, rec.sunk, rec.crew));
         }
         ServerPlayNetworking.send(player, new Summary(crowns, debt, fleetRoutes, entries));
     }
@@ -189,13 +194,19 @@ final class ShipRegistry extends SavedData {
         String code = ship.registryCode.isEmpty() ? ship.number() : ship.registryCode;
         ship.registryCode = code;
         var crew = ensureCrewNames(ship);
-        var updated = new Record(ship.getStringUUID(), code, ship.owner, List.copyOf(ship.parts),
-            crew, Port.value(ship), ship.insured, false, ship.blockPosition().getX(), ship.blockPosition().getZ(), ship.sunkCount);
         int idx = -1;
         for (int i = 0; i < reg.records.size(); i++) {
             var r = reg.records.get(i);
             if (r.code.equals(code) && r.owner.equals(ship.owner)) { idx = i; break; }
         }
+        // Never overwrite the saved intact hull shape with a combat-damaged hull during battle/crew/tank updates!
+        List<Part> hullToSave = (idx >= 0 && ship.combatDamaged && reg.records.get(idx).hull.size() > ship.parts.size())
+            ? reg.records.get(idx).hull
+            : List.copyOf(ship.parts);
+        var emptyTag = new net.minecraft.nbt.CompoundTag();
+        var updated = new Record(ship.getStringUUID(), code, ship.owner, hullToSave,
+            crew, Port.value(ship), ship.insured, false, ship.blockPosition().getX(), ship.blockPosition().getZ(), ship.sunkCount,
+            emptyTag, emptyTag, 0);
         if (idx >= 0) reg.records.set(idx, updated);
         else reg.records.add(updated);
         reg.setDirty();
@@ -265,6 +276,7 @@ final class ShipRegistry extends SavedData {
                 target.setHull(new ArrayList<>(saved.hull), false);
                 restoredBlocks = missing;
             }
+            target.combatDamaged = false;
             target.sailDamage(0);
             if (target.bilge != null) {
                 Arrays.fill(target.bilge.amounts, 0);
@@ -309,11 +321,16 @@ final class ShipRegistry extends SavedData {
         if (!ship.registered || ship.owner.isEmpty()) return;
         var reg = get(world);
         String code = ship.registryCode.isEmpty() ? ship.number() : ship.registryCode;
+        boolean keepInv = Ship.keepShipInventory(world);
         for (int i = 0; i < reg.records.size(); i++) {
             var r = reg.records.get(i);
             if (r.code.equals(code) && r.owner.equals(ship.owner)) {
+                var savedCargo = keepInv ? ship.cargo.snapshotTag() : new net.minecraft.nbt.CompoundTag();
+                var savedUpg = keepInv ? ship.snapshotUpgradesTag() : new net.minecraft.nbt.CompoundTag();
+                int savedFuel = keepInv ? ship.steamTicks : 0;
                 reg.records.set(i, new Record(r.id, r.code, r.owner, r.hull, r.crew,
-                    r.value, r.insured, true, ship.blockPosition().getX(), ship.blockPosition().getZ(), Math.max(r.sunk, ship.sunkCount)));
+                    r.value, r.insured, true, ship.blockPosition().getX(), ship.blockPosition().getZ(),
+                    Math.max(r.sunk, ship.sunkCount), savedCargo, savedUpg, savedFuel));
                 reg.setDirty();
                 syncByUuid(world, ship.owner);
                 return;
@@ -364,7 +381,7 @@ final class ShipRegistry extends SavedData {
             return false;
         }
 
-        int cost = rec.restoreCost();
+        int cost = Ship.keepShipInventory(world) ? 0 : rec.restoreCost();
         BlockPos berth = findWaterBerth(world, player.blockPosition(), rec.hull);
         if (berth == null) {
             Helm.fail(player, "restoreWater");
@@ -383,7 +400,11 @@ final class ShipRegistry extends SavedData {
         ship.sailors = rec.crew.size();
         ship.crewNames.addAll(rec.crew);
         ship.ensureCrewFromLegacy();
-        ship.setHull(rec.hull);
+        ship.combatDamaged = false;
+        ship.setHull(rec.hull, false);
+        if (!rec.cargo.isEmpty()) ship.cargo.restoreFromTag(rec.cargo);
+        if (!rec.upgrades.isEmpty()) ship.restoreUpgradesTag(rec.upgrades);
+        if (rec.steamTicks > 0) ship.steamTicks = rec.steamTicks;
         ship.setPos(berth.getX() + 0.5, berth.getY() + 1, berth.getZ() + 0.5);
         if (!world.addFreshEntity(ship)) {
             if (cost > 0) Wallet.change(player, cost);
@@ -391,8 +412,9 @@ final class ShipRegistry extends SavedData {
             return false;
         }
 
+        var emptyTag = new net.minecraft.nbt.CompoundTag();
         reg.records.set(idx, new Record(ship.getStringUUID(), rec.code, uid, rec.hull, rec.crew,
-            rec.value, false, false, berth.getX(), berth.getZ(), rec.sunk));
+            rec.value, false, false, berth.getX(), berth.getZ(), rec.sunk, emptyTag, emptyTag, 0));
         reg.setDirty();
         sync(player);
         guide(player, ship);

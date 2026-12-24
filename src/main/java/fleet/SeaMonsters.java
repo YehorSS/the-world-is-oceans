@@ -47,6 +47,7 @@ final class SeaMonsters {
     }
 
     private static void tryNaturalSpawn(ServerLevel world) {
+        if (world.getDifficulty() == Difficulty.PEACEFUL) return;
         if (world.getRandom().nextInt(world.isThundering() ? 4 : 14) != 0) return;
         var eco = Economy.get(world);
         for (ServerPlayer p : world.players()) {
@@ -64,6 +65,7 @@ final class SeaMonsters {
     }
 
     static int spawnKraken(ServerLevel world, Ship targetShip) {
+        if (world.getDifficulty() == Difficulty.PEACEFUL) return 0;
         if (targetShip == null || !targetShip.isAlive() || ACTIVE.containsKey(targetShip.getUUID())) return 0;
         Encounter enc = new Encounter(targetShip.getUUID());
         int count = 4;
@@ -101,7 +103,7 @@ final class SeaMonsters {
         while (it.hasNext()) {
             Encounter enc = it.next().getValue();
             Entity se = world.getEntity(enc.shipId);
-            if (!(se instanceof Ship ship) || !ship.isAlive()) {
+            if (world.getDifficulty() == Difficulty.PEACEFUL || !(se instanceof Ship ship) || !ship.isAlive()) {
                 enc.bar.removeAllPlayers();
                 for (UUID tid : enc.tentacles) {
                     Entity te = world.getEntity(tid);

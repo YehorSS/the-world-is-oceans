@@ -54,7 +54,7 @@ final class Voyages {
             int kind = random.nextInt(NAMES.length);
             float yaw = (float) Math.toDegrees(Math.atan2(-(destPort.getX() - p.getX()), destPort.getZ() - p.getZ()));
             if (!navigable(level, p.getCenter(), yaw, kind)) continue;
-            boolean pirateSpawn = random.nextInt(4) == 0;
+            boolean pirateSpawn = level.getDifficulty() != net.minecraft.world.Difficulty.PEACEFUL && random.nextInt(4) == 0;
             Ship s = new Ship(Fleet.ship, level);
             s.setVoyage(kind);
             s.pirate = pirateSpawn;

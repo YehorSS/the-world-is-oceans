@@ -65,6 +65,7 @@ final class Boarding {
             int cls = Math.clamp(npcShip.voyage + 1, 1, Shipyard.CLASSES);
             int count = cls <= 4 ? 2 : (cls <= 10 ? 3 : 4);
             String tag = DEFENDER_TAG_PREFIX + npcShip.getStringUUID();
+            if (srv.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) return;
             for (int i = 0; i < count; i++) {
                 Vindicator guard = EntityType.VINDICATOR.create(srv, EntitySpawnReason.EVENT);
                 if (guard == null) continue;

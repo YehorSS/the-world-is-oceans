@@ -109,6 +109,7 @@ final class Piracy extends SavedData {
     // --- 1. NPC Ship Broadside Naval Combat AI ---
 
     static void tickNpcCombat(ServerLevel world, Ship npc) {
+        if (world.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) return;
         if (npc.npcSinking || npc.npcBoarded || npc.cannonParts.isEmpty()) return;
         if (npc.combatCooldown > 0) npc.combatCooldown--;
         if ((npc.tickCount + npc.getId()) % 10 != 0) return;
@@ -270,6 +271,7 @@ final class Piracy extends SavedData {
     // --- 3. Coastal Fort / Harbor Artillery Defense ---
 
     private static void tickCoastalDefenses(ServerLevel world) {
+        if (world.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) return;
         var eco = Economy.get(world);
         if (eco.towns.isEmpty()) return;
         for (ServerPlayer player : world.players()) {

@@ -299,11 +299,15 @@ final class Cannon extends Furniture {
                     sendSync(p, false, false, -1, BlockPos.ZERO, 0, 0, 0f);
                     continue;
                 }
-                if (p.position().distanceToSqr(breech) > 0.04) {
+                Vec3 shipVel = (g.shipId >= 0 && p.level().getEntity(g.shipId) instanceof Ship sh)
+                    ? sh.getDeltaMovement() : Vec3.ZERO;
+                // Velocity-scaled tolerance + matching ship velocity eliminates 20Hz rubberband jitter at 25+ knots!
+                double tolSq = Math.max(0.45, shipVel.lengthSqr() * 6.5);
+                if (p.position().distanceToSqr(breech) > tolSq) {
                     p.setPos(breech.x, breech.y, breech.z);
-                    p.setDeltaMovement(Vec3.ZERO);
-                    p.resetFallDistance();
                 }
+                p.setDeltaMovement(shipVel);
+                p.resetFallDistance();
                 if (p.tickCount % 5 == 0) {
                     boolean isLoaded = loaded.containsKey(g.key()) || p.hasInfiniteMaterials();
                     p.sendOverlayMessage(Component.translatable(isLoaded ? "fleet.cannonHudReady" : "fleet.cannonHudEmpty"));

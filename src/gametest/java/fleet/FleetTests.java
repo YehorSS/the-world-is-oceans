@@ -1333,10 +1333,32 @@ public class FleetTests {
                 throw new AssertionError("Class 16 Steam Corvette missing steam machinery!");
             ship.setTelegraph(0);
 
-            // 4. Anti-dupe unloaded ship restore check (discards `ship` first so water channel is free for motorLaunch!)
+            // 4. Anti-dupe unloaded ship restore check + combat-damage blueprint preservation!
             owner.setPos(ship.getX(), ship.getY() + 1, ship.getZ());
+            int intactCount = ship.parts.size();
             if (!ShipRegistry.registerFromUi(owner, "Аврора"))
                 throw new AssertionError("Failed to register test ship");
+            // Simulate combat hit + tank/furnace state flip + crew update: saved blueprint MUST keep intactCount!
+            ship.breakPart(new BlockPos(2, -1, 2));
+            ShipRegistry.registerOrUpdate(world, ship);
+            var savedBeforeSink = ShipRegistry.get(world).records.stream()
+                .filter(r -> "Аврора".equals(r.code())).findFirst().orElseThrow();
+            if (savedBeforeSink.hull().size() != intactCount)
+                throw new AssertionError("Combat damage overwrote saved hull blueprint: " + savedBeforeSink.hull().size() + " vs " + intactCount);
+            // Verify keepInventory snapshots cargo + upgrades + fuel on markLost!
+            boolean prevKeep = Ship.keepShipInventory(world);
+            world.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, world.getServer());
+            try {
+                ship.engineUpgrades.put(new BlockPos(0, 0, 2), new int[]{2, 5, 0, 0, 0, 0});
+                ShipRegistry.markLost(world, ship);
+                var lostRec = ShipRegistry.get(world).records.stream()
+                    .filter(r -> "Аврора".equals(r.code())).findFirst().orElseThrow();
+                if (!lostRec.lost() || lostRec.cargo().isEmpty() || lostRec.upgrades().isEmpty())
+                    throw new AssertionError("keepInventory failed to snapshot ship cargo & engine upgrades on sink");
+            } finally {
+                world.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, prevKeep, world.getServer());
+                ShipRegistry.registerOrUpdate(world, ship);
+            }
             ship.discard();
             ship = null;
             if (ShipRegistry.restore(owner, "Аврора"))

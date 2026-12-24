@@ -264,6 +264,34 @@ public final class Cargo {
             if(box!=null) entry.read("Contents",CompoundTag.CODEC).ifPresent(tag->copyInto(box,tag));
         }
     }
+
+    /** Full NBT snapshot of every container on the ship (chests, barrels, furnaces, fuel tanks, coal bunkers) for keepInventory. */
+    CompoundTag snapshotTag() {
+        var root = new CompoundTag();
+        boxes.forEach((p, box) -> {
+            if (!box.isEmpty()) {
+                root.put(Integer.toString(HullData.pack(p)), box.saveWithoutMetadata(ship.registryAccess()));
+            }
+        });
+        return root;
+    }
+
+    /** Restore all saved containers & items onto the ship after keepInventory respawn. */
+    void restoreFromTag(CompoundTag root) {
+        if (root == null || root.isEmpty()) return;
+        for (var part : ship.parts) {
+            if (holds(part.state()) && !boxes.containsKey(part.pos())) create(part);
+        }
+        for (String key : root.keySet()) {
+            try {
+                BlockPos pos = HullData.unpack(Integer.parseInt(key));
+                var box = boxes.get(pos);
+                if (box != null) root.getCompound(key).ifPresent(tag -> copyInto(box, tag));
+            } catch (NumberFormatException ignored) {}
+        }
+        weigh();
+        syncTankLevels();
+    }
     boolean busy() {
         viewers.entrySet().removeIf(e->e.getKey().containerMenu!=e.getValue() || e.getKey().isRemoved());
         return !viewers.isEmpty();

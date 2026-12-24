@@ -1,7 +1,7 @@
 plugins {
     id 'net.fabricmc.fabric-loom' version '1.17.17'
 }
-version = '1.26.0'
+version = '1.26.1'
 group = 'fleet'
 dependencies {
     minecraft 'com.mojang:minecraft:26.1.2'
@@ -21,5 +21,61 @@ fabricApi {
         enableGameTests = true
         eula = false
     }
+}
+
+// Dedicated Server-Only JAR: strips all client rendering/screens/assets/client mixins and runs
+// all heavy ballistics, ship physics, combat AI, and worldgen strictly on the server.
+tasks.register('serverJar', Jar) {
+    dependsOn tasks.named('classes')
+    archiveClassifier = 'server'
+    from(sourceSets.main.output) {
+        exclude 'assets/**'
+        exclude 'fabric.mod.json'
+        exclude 'tidal_fleet.mixins.json'
+        exclude 'fleet/*Screen*.class'
+        exclude 'fleet/*Renderer*.class'
+        exclude 'fleet/*Client*.class'
+        exclude 'fleet/HullMesh*.class'
+        exclude 'fleet/SeaVisuals*.class'
+        exclude 'fleet/DeckVisuals*.class'
+        exclude 'fleet/CostumeLayer*.class'
+        exclude 'fleet/ShipAudio*.class'
+        exclude 'fleet/mixin/DeckUseMixin*.class'
+        exclude 'fleet/mixin/DeckWalkMixin*.class'
+        exclude 'fleet/mixin/Firearm*.class'
+    }
+    def genDir = layout.buildDirectory.dir('generated/serverMeta')
+    doFirst {
+        def dir = genDir.get().asFile
+        dir.mkdirs()
+        new File(dir, 'fabric.mod.json').setText("""{
+  "schemaVersion": 1,
+  "id": "tidal_fleet",
+  "version": "${project.version}",
+  "name": "The World Is Oceans (Dedicated Server)",
+  "description": "Server-only build handling authoritative ballistics, ship physics, powertrain, and naval AI.",
+  "mixins": ["tidal_fleet.mixins.json"],
+  "environment": "server",
+  "entrypoints": {
+    "main": ["fleet.Fleet"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "26.1.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
+""", 'UTF-8')
+        new File(dir, 'tidal_fleet.mixins.json').setText("""{
+  "required": true,
+  "package": "fleet.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["DeckMixin","EntityDeckMixin","SleepMixin","FurnaceMixin","ShipFluidMixin","DeckStepMixin"],
+  "injectors": {"defaultRequire":1}
+}
+""", 'UTF-8')
+    }
+    from(genDir)
 }
 
