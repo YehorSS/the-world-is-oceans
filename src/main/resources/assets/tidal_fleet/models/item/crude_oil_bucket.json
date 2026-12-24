@@ -1,29 +1,224 @@
-{
-  "parent": "minecraft:block/block",
-  "textures": {
-    "iron": "minecraft:block/iron_block",
-    "oil": "minecraft:block/coal_block"
-  },
-  "elements": [
-    { "from": [4.5, 2, 4.5], "to": [11.5, 11, 11.5], "faces": {
-      "north": { "texture": "#iron" }, "south": { "texture": "#iron" }, "east": { "texture": "#iron" },
-      "west": { "texture": "#iron" }, "up": { "texture": "#oil" }, "down": { "texture": "#iron" }
-    }},
-    { "from": [4, 10, 4], "to": [12, 11.5, 12], "faces": {
-      "north": { "texture": "#iron" }, "south": { "texture": "#iron" }, "east": { "texture": "#iron" },
-      "west": { "texture": "#iron" }, "up": { "texture": "#oil" }, "down": { "texture": "#iron" }
-    }},
-    { "from": [4, 11.5, 7.5], "to": [12, 14.5, 8.5], "faces": {
-      "north": { "texture": "#iron" }, "south": { "texture": "#iron" }, "east": { "texture": "#iron" }, "west": { "texture": "#iron" }, "up": { "texture": "#iron" }
-    }}
-  ],
-  "display": {
-    "gui":                   { "rotation": [30, 225, 0], "translation": [0, 0, 0], "scale": [0.9, 0.9, 0.9] },
-    "ground":                { "rotation": [0, 0, 0],    "translation": [0, 2, 0], "scale": [0.45, 0.45, 0.45] },
-    "fixed":                 { "rotation": [0, 0, 0],    "translation": [0, 0, 0], "scale": [0.75, 0.75, 0.75] },
-    "thirdperson_righthand": { "rotation": [65, 45, 0],  "translation": [0, 2, 1], "scale": [0.55, 0.55, 0.55] },
-    "thirdperson_lefthand":  { "rotation": [65, 45, 0],  "translation": [0, 2, 1], "scale": [0.55, 0.55, 0.55] },
-    "firstperson_righthand": { "rotation": [0, 45, 0],   "translation": [0, 1, 0], "scale": [0.65, 0.65, 0.65] },
-    "firstperson_lefthand":  { "rotation": [0, 225, 0],  "translation": [0, 1, 0], "scale": [0.65, 0.65, 0.65] }
-  }
+﻿{
+    "parent":  "minecraft:block/block",
+    "textures":  {
+                     "iron":  "minecraft:block/iron_block",
+                     "oil":  "minecraft:block/coal_block",
+                     "particle":  "minecraft:block/iron_block"
+                 },
+    "elements":  [
+                     {
+                         "from":  [
+                                      4.5,
+                                      2,
+                                      4.5
+                                  ],
+                         "to":  [
+                                    11.5,
+                                    11,
+                                    11.5
+                                ],
+                         "faces":  {
+                                       "north":  {
+                                                     "texture":  "#iron"
+                                                 },
+                                       "south":  {
+                                                     "texture":  "#iron"
+                                                 },
+                                       "east":  {
+                                                    "texture":  "#iron"
+                                                },
+                                       "west":  {
+                                                    "texture":  "#iron"
+                                                },
+                                       "up":  {
+                                                  "texture":  "#oil"
+                                              },
+                                       "down":  {
+                                                    "texture":  "#iron"
+                                                }
+                                   }
+                     },
+                     {
+                         "from":  [
+                                      4,
+                                      10,
+                                      4
+                                  ],
+                         "to":  [
+                                    12,
+                                    11.5,
+                                    12
+                                ],
+                         "faces":  {
+                                       "north":  {
+                                                     "texture":  "#iron"
+                                                 },
+                                       "south":  {
+                                                     "texture":  "#iron"
+                                                 },
+                                       "east":  {
+                                                    "texture":  "#iron"
+                                                },
+                                       "west":  {
+                                                    "texture":  "#iron"
+                                                },
+                                       "up":  {
+                                                  "texture":  "#oil"
+                                              },
+                                       "down":  {
+                                                    "texture":  "#iron"
+                                                }
+                                   }
+                     },
+                     {
+                         "from":  [
+                                      4,
+                                      11.5,
+                                      7.5
+                                  ],
+                         "to":  [
+                                    12,
+                                    14.5,
+                                    8.5
+                                ],
+                         "faces":  {
+                                       "north":  {
+                                                     "texture":  "#iron"
+                                                 },
+                                       "south":  {
+                                                     "texture":  "#iron"
+                                                 },
+                                       "east":  {
+                                                    "texture":  "#iron"
+                                                },
+                                       "west":  {
+                                                    "texture":  "#iron"
+                                                },
+                                       "up":  {
+                                                  "texture":  "#iron"
+                                              }
+                                   }
+                     }
+                 ],
+    "display":  {
+                    "gui":  {
+                                "rotation":  [
+                                                 30,
+                                                 225,
+                                                 0
+                                             ],
+                                "translation":  [
+                                                    0,
+                                                    0,
+                                                    0
+                                                ],
+                                "scale":  [
+                                              0.9,
+                                              0.9,
+                                              0.9
+                                          ]
+                            },
+                    "ground":  {
+                                   "rotation":  [
+                                                    0,
+                                                    0,
+                                                    0
+                                                ],
+                                   "translation":  [
+                                                       0,
+                                                       2,
+                                                       0
+                                                   ],
+                                   "scale":  [
+                                                 0.45,
+                                                 0.45,
+                                                 0.45
+                                             ]
+                               },
+                    "fixed":  {
+                                  "rotation":  [
+                                                   0,
+                                                   0,
+                                                   0
+                                               ],
+                                  "translation":  [
+                                                      0,
+                                                      0,
+                                                      0
+                                                  ],
+                                  "scale":  [
+                                                0.75,
+                                                0.75,
+                                                0.75
+                                            ]
+                              },
+                    "thirdperson_righthand":  {
+                                                  "rotation":  [
+                                                                   65,
+                                                                   45,
+                                                                   0
+                                                               ],
+                                                  "translation":  [
+                                                                      0,
+                                                                      2,
+                                                                      1
+                                                                  ],
+                                                  "scale":  [
+                                                                0.55,
+                                                                0.55,
+                                                                0.55
+                                                            ]
+                                              },
+                    "thirdperson_lefthand":  {
+                                                 "rotation":  [
+                                                                  65,
+                                                                  45,
+                                                                  0
+                                                              ],
+                                                 "translation":  [
+                                                                     0,
+                                                                     2,
+                                                                     1
+                                                                 ],
+                                                 "scale":  [
+                                                               0.55,
+                                                               0.55,
+                                                               0.55
+                                                           ]
+                                             },
+                    "firstperson_righthand":  {
+                                                  "rotation":  [
+                                                                   0,
+                                                                   45,
+                                                                   0
+                                                               ],
+                                                  "translation":  [
+                                                                      0,
+                                                                      1,
+                                                                      0
+                                                                  ],
+                                                  "scale":  [
+                                                                0.65,
+                                                                0.65,
+                                                                0.65
+                                                            ]
+                                              },
+                    "firstperson_lefthand":  {
+                                                 "rotation":  [
+                                                                  0,
+                                                                  225,
+                                                                  0
+                                                              ],
+                                                 "translation":  [
+                                                                     0,
+                                                                     1,
+                                                                     0
+                                                                 ],
+                                                 "scale":  [
+                                                               0.65,
+                                                               0.65,
+                                                               0.65
+                                                           ]
+                                             }
+                }
 }

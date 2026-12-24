@@ -40,6 +40,10 @@ final class Cannon extends Furniture {
         return false;
     }
 
+    static boolean isGunner(ServerPlayer player) {
+        return player != null && gunners.containsKey(player.getUUID());
+    }
+
     static int modMask(BlockState state) {
         if (state == null || !isCannon(state)) return 0;
         int m = 0;
@@ -287,26 +291,27 @@ final class Cannon extends Furniture {
             while (it.hasNext()) {
                 var e = it.next();
                 ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
+                Gunner g = e.getValue();
                 if (p == null || !p.isAlive() || p.isSpectator() || p.isShiftKeyDown()) {
                     it.remove();
-                    if (p != null) sendSync(p, false, false, -1, BlockPos.ZERO, 0, 0, 0f);
+                    if (p != null) {
+                        if (g.shipId >= 0 && p.level().getEntity(g.shipId) instanceof Ship sh && sh.isAlive()) {
+                            Vec3 wakeAt = breechPos(p.level(), g);
+                            if (wakeAt != null) DeckStep.wake(p, sh, wakeAt);
+                        }
+                        sendSync(p, false, false, -1, BlockPos.ZERO, 0, 0, 0f);
+                    }
                     continue;
                 }
-                Gunner g = e.getValue();
                 Vec3 breech = breechPos(p.level(), g);
                 if (breech == null) {
                     it.remove();
                     sendSync(p, false, false, -1, BlockPos.ZERO, 0, 0, 0f);
                     continue;
                 }
-                Vec3 shipVel = (g.shipId >= 0 && p.level().getEntity(g.shipId) instanceof Ship sh)
-                    ? sh.getDeltaMovement() : Vec3.ZERO;
-                // Velocity-scaled tolerance + matching ship velocity eliminates 20Hz rubberband jitter at 25+ knots!
-                double tolSq = Math.max(0.45, shipVel.lengthSqr() * 6.5);
-                if (p.position().distanceToSqr(breech) > tolSq) {
-                    p.setPos(breech.x, breech.y, breech.z);
-                }
-                p.setDeltaMovement(shipVel);
+                // Server owns gunner breech position (DeckStep.project mirrors Berths so multiplayer ping never rubberbands).
+                p.setPos(breech.x, breech.y, breech.z);
+                p.setDeltaMovement(Vec3.ZERO);
                 p.resetFallDistance();
                 if (p.tickCount % 5 == 0) {
                     boolean isLoaded = loaded.containsKey(g.key()) || p.hasInfiniteMaterials();

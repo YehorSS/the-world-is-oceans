@@ -22,13 +22,16 @@ public final class CannonScreen {
     static float baseFacingYaw = 0f;
     static float recoil;
     private static float lastShipYaw = Float.NaN;
+    private static net.minecraft.world.phys.Vec3 lastBreech = null;
 
     public static boolean isManningAny() {
         return manning;
     }
 
     static void initNetwork() {
+        Ship.clientGunnerCheck = p -> manning && p == Minecraft.getInstance().player;
         ClientPlayNetworking.registerGlobalReceiver(Cannon.Sync.TYPE, (msg, ctx) -> {
+            boolean changed = !msg.active() || shipId != msg.shipId() || !cannonPos.equals(msg.pos());
             manning = msg.active();
             loaded = msg.loaded();
             shipId = msg.shipId();
@@ -36,27 +39,37 @@ public final class CannonScreen {
             cannonKind = msg.kind();
             cannonMods = msg.mods();
             baseFacingYaw = msg.facingYaw();
-            if (!manning) { recoil = 0f; lastShipYaw = Float.NaN; }
+            if (changed) { recoil = 0f; lastShipYaw = Float.NaN; lastBreech = null; }
         });
-        // Smooth client-side breech lock so aiming at 25+ knots never jitters or rubberbands!
+        // Smooth client-side breech lock with exact xo/yo/zo alignment so aiming at 25+ knots has zero 20Hz jitter!
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (!manning || shipId < 0 || mc.player == null || mc.level == null) {
                 lastShipYaw = Float.NaN;
+                lastBreech = null;
                 return;
             }
-            if (!(mc.level.getEntity(shipId) instanceof Ship s) || !s.isAlive()) return;
+            if (!(mc.level.getEntity(shipId) instanceof Ship s) || !s.isAlive()) {
+                lastBreech = null;
+                return;
+            }
             var part = s.layout.at.get(cannonPos);
             if (part == null || !part.state().hasProperty(Furniture.FACING)) return;
             var facing = part.state().getValue(Furniture.FACING);
-            var breech = s.frame().point(cannonPos.relative(facing.getOpposite())).add(0, 0.05, 0);
-            mc.player.setPos(breech.x, breech.y, breech.z);
-            mc.player.setDeltaMovement(s.getDeltaMovement());
+            var breechBlock = cannonPos.relative(facing.getOpposite());
+            var currBreech = s.frame().point(breechBlock).add(0, 0.05, 0);
+            var prevBreech = lastBreech != null ? lastBreech : s.prevFrame().point(breechBlock).add(0, 0.05, 0);
+            mc.player.xo = prevBreech.x;
+            mc.player.yo = prevBreech.y;
+            mc.player.zo = prevBreech.z;
+            mc.player.setPos(currBreech.x, currBreech.y, currBreech.z);
+            mc.player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+            mc.player.setOnGround(true);
+            lastBreech = currBreech;
             float sy = s.getYRot();
             if (!Float.isNaN(lastShipYaw)) {
                 float dYaw = Mth.wrapDegrees(sy - lastShipYaw);
                 if (Math.abs(dYaw) > 0.001f && Math.abs(dYaw) < 25f) {
                     mc.player.setYRot(mc.player.getYRot() + dYaw);
-                    mc.player.yRotO += dYaw;
                 }
             }
             lastShipYaw = sy;

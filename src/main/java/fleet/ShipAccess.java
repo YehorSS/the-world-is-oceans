@@ -1,20 +1,131 @@
 package fleet;
 
 import com.mojang.brigadier.arguments.*;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.*;
+import net.minecraft.world.level.saveddata.*;
 
-/** Multiplayer ship co-ownership, crew permissions and /ship command for LAN / Radmin co-op. */
+/** Multiplayer ship co-ownership, persistent fleet teams, crew permissions and /ship command. */
 final class ShipAccess {
     static final int NONE = 0, CREW = 1, CO_OWNER = 2, OWNER = 3;
+
+    /** Persistent captain -> (memberUuid -> accessLevel) team store saved in Overworld data storage. */
+    static final class TeamStore extends SavedData {
+        private static final Codec<Map<String, Integer>> MEMBER_MAP = Codec.unboundedMap(Codec.STRING, Codec.INT);
+        private static final Codec<Map<String, Map<String, Integer>>> TEAMS_CODEC = Codec.unboundedMap(Codec.STRING, MEMBER_MAP);
+        private static final Codec<Map<String, String>> NAMES_CODEC = Codec.unboundedMap(Codec.STRING, Codec.STRING);
+        private static final Codec<TeamStore> CODEC = RecordCodecBuilder.create(i -> i.group(
+            TEAMS_CODEC.optionalFieldOf("teams", Map.of()).forGetter(s -> s.teams),
+            NAMES_CODEC.optionalFieldOf("names", Map.of()).forGetter(s -> s.names)
+        ).apply(i, TeamStore::new));
+        static final SavedDataType<TeamStore> TYPE = new SavedDataType<>(Fleet.id("player_teams"), TeamStore::new, CODEC, null);
+
+        final Map<String, Map<String, Integer>> teams = new HashMap<>();
+        final Map<String, String> names = new HashMap<>();
+
+        TeamStore() {}
+        TeamStore(Map<String, Map<String, Integer>> loadedTeams, Map<String, String> loadedNames) {
+            loadedTeams.forEach((owner, members) -> teams.put(owner, new HashMap<>(members)));
+            names.putAll(loadedNames);
+        }
+
+        static TeamStore get(ServerLevel world) {
+            return world.getServer().overworld().getDataStorage().computeIfAbsent(TYPE);
+        }
+    }
+
+    static int teamLevel(ServerLevel world, String ownerUuid, String memberUuid) {
+        if (ownerUuid == null || ownerUuid.isEmpty() || memberUuid == null || memberUuid.isEmpty()) return NONE;
+        var map = TeamStore.get(world).teams.get(ownerUuid);
+        return map == null ? NONE : map.getOrDefault(memberUuid, NONE);
+    }
+
+    static int addTeamMember(ServerPlayer owner, ServerPlayer friend, int level) {
+        if (friend.getUUID().equals(owner.getUUID())) { Helm.fail(owner, "changed"); return 0; }
+        int clamped = Math.clamp(level, CREW, CO_OWNER);
+        var store = TeamStore.get(owner.level());
+        store.teams.computeIfAbsent(owner.getStringUUID(), k -> new HashMap<>()).put(friend.getStringUUID(), clamped);
+        store.names.put(friend.getStringUUID(), friend.getGameProfile().name());
+        store.setDirty();
+        Ship nearby = nearestOwned(owner);
+        if (nearby != null) nearby.members.put(friend.getStringUUID(), clamped);
+        var roleText = Component.translatable(clamped >= CO_OWNER ? "fleet.accessCoOwner" : "fleet.accessCrew");
+        owner.sendSystemMessage(Component.translatable("fleet.teamAdded", friend.getDisplayName(), roleText));
+        friend.sendSystemMessage(Component.translatable("fleet.teamAddedTarget", owner.getDisplayName(), roleText));
+        return 1;
+    }
+
+    static int removeTeamMember(ServerPlayer owner, ServerPlayer friend) {
+        var store = TeamStore.get(owner.level());
+        var map = store.teams.get(owner.getStringUUID());
+        boolean removed = map != null && map.remove(friend.getStringUUID()) != null;
+        if (removed) {
+            if (map.isEmpty()) store.teams.remove(owner.getStringUUID());
+            store.setDirty();
+        }
+        Ship nearby = nearestOwned(owner);
+        if (nearby != null && nearby.members.remove(friend.getStringUUID()) != null) removed = true;
+        if (!removed) {
+            owner.sendSystemMessage(Component.translatable("fleet.teamNotMember", friend.getDisplayName()));
+            return 0;
+        }
+        owner.sendSystemMessage(Component.translatable("fleet.teamRemoved", friend.getDisplayName()));
+        friend.sendSystemMessage(Component.translatable("fleet.teamRemovedTarget", owner.getDisplayName()));
+        return 1;
+    }
+
+    static int clearTeam(ServerPlayer owner) {
+        var store = TeamStore.get(owner.level());
+        if (store.teams.remove(owner.getStringUUID()) != null) store.setDirty();
+        owner.sendSystemMessage(Component.translatable("fleet.teamCleared"));
+        return 1;
+    }
+
+    static int listTeam(ServerPlayer owner) {
+        var store = TeamStore.get(owner.level());
+        var map = store.teams.get(owner.getStringUUID());
+        if (map == null || map.isEmpty()) {
+            owner.sendSystemMessage(Component.translatable("fleet.teamEmpty"));
+            return 1;
+        }
+        owner.sendSystemMessage(Component.translatable("fleet.teamHeader", map.size()));
+        for (var e : map.entrySet()) {
+            String label = store.names.getOrDefault(e.getKey(), e.getKey().substring(0, 8));
+            var roleText = Component.translatable(e.getValue() >= CO_OWNER ? "fleet.accessCoOwner" : "fleet.accessCrew");
+            owner.sendSystemMessage(Component.literal("  • " + label + " — ").append(roleText));
+        }
+        return 1;
+    }
 
     static void setup() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) -> {
             dispatcher.register(Commands.literal("ship")
+                .then(Commands.literal("team")
+                    .then(Commands.literal("add")
+                        .then(Commands.argument("player", EntityArgument.player())
+                            .executes(ctx -> addTeamMember(ctx.getSource().getPlayerOrException(),
+                                EntityArgument.getPlayer(ctx, "player"), CO_OWNER))
+                            .then(Commands.argument("role", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    String r = StringArgumentType.getString(ctx, "role").toLowerCase(Locale.ROOT);
+                                    int level = r.startsWith("crew") || r.startsWith("мат") ? CREW : CO_OWNER;
+                                    return addTeamMember(ctx.getSource().getPlayerOrException(),
+                                        EntityArgument.getPlayer(ctx, "player"), level);
+                                }))))
+                    .then(Commands.literal("remove")
+                        .then(Commands.argument("player", EntityArgument.player())
+                            .executes(ctx -> removeTeamMember(ctx.getSource().getPlayerOrException(),
+                                EntityArgument.getPlayer(ctx, "player")))))
+                    .then(Commands.literal("list")
+                        .executes(ctx -> listTeam(ctx.getSource().getPlayerOrException())))
+                    .then(Commands.literal("clear")
+                        .executes(ctx -> clearTeam(ctx.getSource().getPlayerOrException()))))
                 .then(Commands.literal("invite")
                     .then(Commands.argument("player", EntityArgument.player())
                         .executes(ctx -> invite(ctx.getSource().getPlayerOrException(),
@@ -94,26 +205,11 @@ final class ShipAccess {
     }
 
     static int invite(ServerPlayer owner, ServerPlayer friend, int level) {
-        Ship ship = nearestOwned(owner);
-        if (ship == null) { Helm.fail(owner, "noShipNearby"); return 0; }
-        if (friend.getUUID().equals(owner.getUUID())) { Helm.fail(owner, "changed"); return 0; }
-        ship.members.put(friend.getStringUUID(), Math.clamp(level, CREW, CO_OWNER));
-        var roleText = Component.translatable(level >= CO_OWNER ? "fleet.accessCoOwner" : "fleet.accessCrew");
-        owner.sendSystemMessage(Component.translatable("fleet.shipInvited",
-            friend.getDisplayName(), ship.number(), roleText));
-        friend.sendSystemMessage(Component.translatable("fleet.shipInvitedTarget",
-            owner.getDisplayName(), ship.number(), roleText));
-        return 1;
+        return addTeamMember(owner, friend, level);
     }
 
     static int kick(ServerPlayer owner, ServerPlayer friend) {
-        Ship ship = nearestOwned(owner);
-        if (ship == null) { Helm.fail(owner, "noShipNearby"); return 0; }
-        if (ship.members.remove(friend.getStringUUID()) == null) return 0;
-        owner.sendSystemMessage(Component.translatable("fleet.shipKicked",
-            friend.getDisplayName(), ship.number()));
-        friend.sendSystemMessage(Component.translatable("fleet.shipKickedTarget", ship.number()));
-        return 1;
+        return removeTeamMember(owner, friend);
     }
 
     static int setPublic(ServerPlayer owner, boolean enabled) {

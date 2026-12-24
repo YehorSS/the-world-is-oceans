@@ -43,6 +43,8 @@ public final class Ship extends Entity {
         entityData.set(PITCH,pitch);
     }
     HullFrame frame() { return new HullFrame(position(),getYRot(),roll(),pitch()); }
+    HullFrame prevFrame() { return new HullFrame(new Vec3(xo,yo,zo),yRotO,lastRenderRoll,lastRenderPitch); }
+    static java.util.function.Predicate<Player> clientGunnerCheck = p -> false;
     double weather() { return level().getRainLevel(1)*.3+level().getThunderLevel(1)*.7; }
     private final Map<Entity,Integer> footing=new WeakHashMap<>();
     boolean aboveDeck(Entity who) {
@@ -210,7 +212,7 @@ public final class Ship extends Entity {
     }
     record Carry(Entity entity, int entityTick, double dx, double dy, double dz, float dYaw) {}
     static final List<Carry> clientCarries = new ArrayList<>();
-    private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
+    private final InterpolationHandler interpolation = new InterpolationHandler(this, 3);
     Hydrostatics hydro;
     float roll() { return entityData.get(ROLL); }
     float pitch() { return entityData.get(PITCH); }
@@ -308,6 +310,9 @@ public final class Ship extends Entity {
     int accessOf(Player player) {
         if (ownedBy(player)) return ShipAccess.OWNER;
         int lvl = members.getOrDefault(player.getStringUUID(), ShipAccess.NONE);
+        if (lvl < ShipAccess.CO_OWNER && !owner.isEmpty() && level() instanceof ServerLevel srv) {
+            lvl = Math.max(lvl, ShipAccess.teamLevel(srv, owner, player.getStringUUID()));
+        }
         if (lvl > ShipAccess.NONE) return lvl;
         return publicAccess ? ShipAccess.CREW : ShipAccess.NONE;
     }
@@ -844,6 +849,7 @@ public final class Ship extends Entity {
     private boolean clear(Vec3 origin, float yaw) { return clear(origin,yaw,Vec3.ZERO); }
 
     private List<Ship> traffic=List.of();
+    private boolean openWaterTick;
     String lastObstacle="";
     private int obstacleNoticeTick = -100;
     private boolean occupied(AABB area) {
@@ -867,7 +873,15 @@ public final class Ship extends Entity {
     }
 
     private boolean clear(Vec3 origin, float yaw, Vec3 impact) {
+        if (openWaterTick && origin.distanceToSqr(position()) <= 4.0) return true;
         var frame=new HullFrame(origin,yaw,roll(),pitch());
+        if (traffic.isEmpty()) {
+            AABB whole = layout.bounds(origin);
+            if (level().getWorldBorder().isWithinBounds(whole)
+                    && !level().getBlockCollisions(this, whole).iterator().hasNext()) {
+                return true;
+            }
+        }
         for(var section:layout.sections) {
             if(section.parts.size()>2) {
                 var region=section.bounds(frame);
@@ -924,6 +938,10 @@ public final class Ship extends Entity {
         }
         traffic=level().getEntitiesOfClass(Ship.class,area.inflate(HullData.SEARCH),
                 ship->ship!=this && ship.isAlive() && ship.extent().intersects(area));
+        AABB sweepBox = area.inflate(1.5);
+        openWaterTick = traffic.isEmpty()
+            && level().getWorldBorder().isWithinBounds(sweepBox)
+            && !level().getBlockCollisions(this, sweepBox).iterator().hasNext();
         var body=frame();
         double flowX=0,flowZ=0;
         double seaRef=SeaPhysics.surfaceAt(level(),sea,getX(),getY(),getZ());
@@ -1185,7 +1203,7 @@ public final class Ship extends Entity {
                     : boilerCap * 0.45 + Math.min(boilerCap * 1.4, steamEngPow) * 0.92;
                 double icMech = (pt.gasEngines() * 1.35 + pt.petrolEngines() * 1.65 + pt.dieselEngines() * 2.10
                     + pt.v8Engines() * 2.45 + pt.electricMotors() * 1.80 + pt.radialEngines() * 2.85) * exhaustBonus;
-                double mechPower = Math.min(14.0, (steamMech + icMech) * upg.powerMult());
+                double mechPower = Math.min(40.0, (steamMech + icMech) * upg.powerMult());
 
                 int wetPaddles = 0, coupledPaddles = 0;
                 for (Part pw : paddleParts) {
@@ -1314,7 +1332,8 @@ public final class Ship extends Entity {
         across*=1-Math.min(.45,response*3.5)*wet;
         Vec3 horizontal=new Vec3(currentX-sx*along+czYaw*across,0,currentZ+czYaw*along+sx*across);
         if(horizontal.horizontalDistanceSqr()<1e-10) horizontal=Vec3.ZERO;
-        if(horizontal.horizontalDistance()>.8) horizontal=horizontal.normalize().scale(.8);
+        // Safety bound (~136 kn) prevents chunk/collision tunneling without capping high-power vessels at 31 kn.
+        if(horizontal.horizontalDistance()>3.5) horizontal=horizontal.normalize().scale(3.5);
         horizontal=mooring.restrain(horizontal);
         if(horizontal.horizontalDistanceSqr()>1e-10 && !clear(position().add(horizontal),getYRot(),horizontal)) {
             if (rowing) {
@@ -1380,8 +1399,11 @@ public final class Ship extends Entity {
         boolean skipDeckScan = voyage >= 0 && !npcBoarded
             && level().getNearestPlayer(getX(), getY(), getZ(), layout.radius + 10.0, false) == null;
         if (!skipDeckScan) {
-            for(Entity e:level().getEntities(this,extent().inflate(1),e->(e instanceof LivingEntity && !(e instanceof Crew.Sailor)) ||
-                    e instanceof net.minecraft.world.entity.item.ItemEntity)) {
+            boolean clientSide = level().isClientSide();
+            // Server is authoritative for all mobs, items, and other players; client only predicts the local player's deck carry.
+            for(Entity e:level().getEntities(this,extent().inflate(1),e-> clientSide
+                    ? (e instanceof Player pl && pl.isLocalPlayer())
+                    : ((e instanceof LivingEntity && !(e instanceof Crew.Sailor)) || e instanceof net.minecraft.world.entity.item.ItemEntity))) {
                 if(e.isPassenger() || e.isSpectator() || e instanceof Player p && p.getAbilities().flying ||
                     e instanceof LivingEntity living && living.isSleeping()) {
                     footing.remove(e); continue;
@@ -1471,6 +1493,8 @@ public final class Ship extends Entity {
         var now=frame();
         float dYaw=getYRot()-yaw;
         for(var e:standing.keySet()) {
+            if (e instanceof ServerPlayer sp && Cannon.isGunner(sp)) continue;
+            if (level().isClientSide() && e instanceof Player pl && clientGunnerCheck.test(pl)) continue;
             var local=before.local(e.position());
             double lf=standing.get(e);
             // A jump inherits the moving frame without cancelling vanilla vertical motion.
@@ -1700,8 +1724,9 @@ public final class Ship extends Entity {
                 return;
             }
         }
-        // Throttle world-water hold draining on big ships (every 6 ticks or when moved > 1.2 blocks)
-        if (tickCount % 6 != 0 && position().distanceToSqr(lastPumpOrigin) < 1.44) return;
+        // Throttle world-water hold draining (even lighter during active turns to avoid chunk-mesh rebuild spikes)
+        int pumpPeriod = Math.abs(turnRate) > 0.35 ? 16 : 6;
+        if (tickCount % pumpPeriod != 0 && (Math.abs(turnRate) > 0.35 || position().distanceToSqr(lastPumpOrigin) < 1.44)) return;
         lastPumpOrigin = position();
         if (pumping && bilge != null && (bilge.water > 0 || !bilge.holes.isEmpty())) {
             Arrays.fill(bilge.amounts, 0);

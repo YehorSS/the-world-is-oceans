@@ -30,22 +30,25 @@ public record DeckStep(int id,Vec3 world,Vec3 local) implements CustomPacketPayl
     }
     public static ServerboundMovePlayerPacket project(ServerPlayer player,ServerboundMovePlayerPacket move) {
         var step=pending.remove(player);
-        // A sleeping client sees an interpolated ship. Only the server moves its berth.
-        if(player.isSleeping() && move.hasPosition() && Berths.location(player)!=null) {
+        // A sleeping or cannon-manning client sees an interpolated ship. Only the server moves its station.
+        if((player.isSleeping() && Berths.location(player)!=null || Cannon.isGunner(player)) && move.hasPosition()) {
             return new ServerboundMovePlayerPacket.PosRot(player.position(),move.getYRot(player.getYRot()),
-                move.getXRot(player.getXRot()),move.isOnGround(),move.horizontalCollision());
+                move.getXRot(player.getXRot()),true,false);
         }
         if(step==null || !move.hasPosition() || player.isSleeping() || player.isPassenger() || player.isSpectator()
             || !(player.level().getEntity(step.id) instanceof Ship ship) || !ship.isAlive()
-            || !step.world.equals(new Vec3(move.getX(0),move.getY(0),move.getZ(0)))
-            || !(step.world.distanceToSqr(player.position())<64)) return move;
+            || !step.world.equals(new Vec3(move.getX(0),move.getY(0),move.getZ(0)))) return move;
+        double velSq = ship.getDeltaMovement().lengthSqr();
+        double worldTolSq = Math.max(64.0, velSq * 48.0);
+        if(!(step.world.distanceToSqr(player.position()) < worldTolSq)) return move;
         var point=ship.frame().world(step.local);
         // The confirmation of the vanilla wake teleport can arrive several
         // ticks later, when the bed has already sailed past its old location.
         var landing=landings.get(player);
         boolean rejoin=landing!=null && landing.id==step.id && player.level().getGameTime()<=landing.until &&
-            landing.local.distanceToSqr(step.local)<2.25 && point.distanceToSqr(player.position())<64;
-        if(!rejoin && !(point.distanceToSqr(player.position())<16.0)) return move;
+            landing.local.distanceToSqr(step.local)<2.25 && point.distanceToSqr(player.position())<worldTolSq;
+        double localTolSq = Math.max(16.0, velSq * 25.0);
+        if(!rejoin && !(point.distanceToSqr(player.position()) < localTolSq)) return move;
         double lf=DeckPhysics.localFloorY(ship.layout,step.local.x,step.local.y,step.local.z,player.getBbWidth()*0.5);
         Vec3 dest;
         if(!Double.isNaN(lf) && (move.isOnGround() || Math.abs(lf-step.local.y)<0.18)) {

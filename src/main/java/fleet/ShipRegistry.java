@@ -226,16 +226,6 @@ final class ShipRegistry extends SavedData {
     }
 
     static boolean dockAction(ServerPlayer player, int action) {
-        boolean ownerOnly = action == 3 || action == 4;
-        Ship target = findNearestManaged(player, ownerOnly);
-        if (target == null) {
-            Helm.fail(player, "noShipNearby");
-            return false;
-        }
-        if (action == 3) {
-            ShipAccess.setPublic(player, !target.publicAccess);
-            return true;
-        }
         if (action == 4) {
             ServerPlayer friend = player.level().players().stream()
                 .filter(p -> !p.getUUID().equals(player.getUUID()) && !p.isSpectator()
@@ -246,7 +236,17 @@ final class ShipRegistry extends SavedData {
                 Helm.fail(player, "noFriendNearby");
                 return false;
             }
-            ShipAccess.invite(player, friend, ShipAccess.CO_OWNER);
+            ShipAccess.addTeamMember(player, friend, ShipAccess.CO_OWNER);
+            return true;
+        }
+        boolean ownerOnly = action == 3;
+        Ship target = findNearestManaged(player, ownerOnly);
+        if (target == null) {
+            Helm.fail(player, "noShipNearby");
+            return false;
+        }
+        if (action == 3) {
+            ShipAccess.setPublic(player, !target.publicAccess);
             return true;
         }
         if (action == 1) {

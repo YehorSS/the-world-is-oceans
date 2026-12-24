@@ -9,7 +9,7 @@ import org.lwjgl.glfw.GLFW;
 
 public final class DeckClient {
     public static void walk(net.minecraft.client.player.LocalPlayer player) {
-        if(player.isPassenger() || player.isSleeping() || player.isSpectator()) return;
+        if(player.isPassenger() || player.isSleeping() || player.isSpectator() || CannonScreen.manning) return;
         var ship=Course.frame(player,true);
         if(ship!=null) ClientPlayNetworking.send(new DeckStep(ship.getId(),player.position(),
             ship.frame().local(player.position())));
@@ -21,6 +21,7 @@ public final class DeckClient {
             // previous-tick pose regardless of entity tick order, eliminating high-speed 20Hz sawtooth jitter.
             for (var c : Ship.clientCarries) {
                 var e = c.entity();
+                if (e == mc.player && CannonScreen.manning) continue;
                 if (!e.isRemoved() && e.tickCount > c.entityTick()) {
                     e.xo -= c.dx();
                     e.yo -= c.dy();

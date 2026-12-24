@@ -1195,8 +1195,12 @@ public class FleetTests {
         if (!ship.canUse(friend) || ship.canBuild(friend)) throw new AssertionError("crew access mismatch");
         ShipAccess.invite(owner, friend, ShipAccess.CO_OWNER);
         if (!ship.canUse(friend) || !ship.canBuild(friend)) throw new AssertionError("co-owner access mismatch");
+        Ship ship2 = new Ship(Fleet.ship, world);
+        ship2.owner = owner.getStringUUID();
+        if (!ship2.canUse(friend) || !ship2.canBuild(friend))
+            throw new AssertionError("persistent team did not carry over to new ship");
         ShipAccess.kick(owner, friend);
-        if (ship.canUse(friend)) throw new AssertionError("kick failed");
+        if (ship.canUse(friend) || ship2.canUse(friend)) throw new AssertionError("kick failed");
         ShipAccess.setPublic(owner, true);
         if (!ship.canUse(friend) || ship.canBuild(friend)) throw new AssertionError("public access mismatch");
 
